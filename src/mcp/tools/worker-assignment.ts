@@ -14,18 +14,18 @@ function text(view: AssignmentView): ToolResult {
 }
 
 export const workerAssignmentTool: Tool = {
-  name: "aide_worker_assignment",
+  name: "get_worker_assignment",
   description:
     "aide の worker ジョブ（Zaim巡回・天気・gmail-watch 等）をいまどのホスト（subpc＝DeskMini／macmini＝Mac mini）が担当しているかを返す。" +
     "モード（auto＝主のDeskMiniが止まったら自動でMac miniへ／subpc・macmini＝固定）、各ホストが最後にAIDEへ問い合わせた時刻と生存判定、" +
     "最後の切り替え（時刻・理由 failover/failback/manual）を含む。**読み取り専用**。" +
-    "切り替えは aide_set_worker_assignment を使う。",
+    "切り替えは set_worker_assignment を使う。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => text(await readAssignmentView()),
 };
 
 export const setWorkerAssignmentTool: Tool = {
-  name: "aide_set_worker_assignment",
+  name: "set_worker_assignment",
   description:
     "aide の worker ジョブの担当ホストのモードを切り替える。**書き込みツール**。" +
     "mode=subpc（DeskMiniに固定）／macmini（Mac miniに固定）は、止まっていても自動では移さず解除するまで続く" +

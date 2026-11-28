@@ -50,7 +50,7 @@ function section(
 }
 
 export const hostStatusTool: Tool = {
-  name: "aide_host_status",
+  name: "get_host_status",
   description:
     "VPS・DeskMini・Mac miniのホストごとの稼働状況を返す。死活とCPU・メモリ・Swap・ディスク・温度、" +
     "落ちている systemd サービス、再起動待ち、セキュリティ更新の件数を含む。" +
@@ -59,9 +59,9 @@ export const hostStatusTool: Tool = {
     "problems に異常が1行ずつ入るので、まずそこを見ること。ok が true なら判定できた範囲で異常なし。" +
     "complete が false のときは取得できなかったソースがあり、判定範囲が限定的であることを意味する。" +
     "履歴・上位プロセスは返さない（必要なら ops-dashboard の画面を見る）。" +
-    "**外形監視は aide_uptime_monitors、AI・GitHub・1Password の残枠は aide_service_quotas。**" +
+    "**外形監視は list_uptime_monitors、AI・GitHub・1Password の残枠は get_service_quotas。**" +
     "tmuxセッションは件数だけで、worker のホスト（DeskMini／Mac mini）で動いている Claude Code の内訳と" +
-    "リモートコントロールのURLは aide_claude_sessions が返す。",
+    "リモートコントロールのURLは list_claude_sessions が返す。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const status = await buildOpsStatus();
@@ -70,7 +70,7 @@ export const hostStatusTool: Tool = {
 };
 
 export const uptimeMonitorsTool: Tool = {
-  name: "aide_uptime_monitors",
+  name: "list_uptime_monitors",
   description:
     "外形監視（Uptime Kuma / UptimeRobot）の状況を返す。監視対象の数、停止しているものの名前、" +
     "確認中の件数を含む。" +
@@ -78,7 +78,7 @@ export const uptimeMonitorsTool: Tool = {
     "「監視は何件あるか」を尋ねられたときに呼ぶ。" +
     "一時停止中・メンテナンス中のものは意図して止めているため数に入れていない。" +
     "monitors が null なら監視の情報そのものを取得できておらず、**停止が無いという意味ではない**。" +
-    "**ホストのCPU・メモリ・ディスクは aide_host_status、各サービスの残枠は aide_service_quotas。**",
+    "**ホストのCPU・メモリ・ディスクは get_host_status、各サービスの残枠は get_service_quotas。**",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const status = await buildOpsStatus();
@@ -87,7 +87,7 @@ export const uptimeMonitorsTool: Tool = {
 };
 
 export const serviceQuotasTool: Tool = {
-  name: "aide_service_quotas",
+  name: "get_service_quotas",
   description:
     "AI・GitHub Actions・1Password の残枠を返す。枠ごとの残り割合（remainingPercent）と" +
     "リセット時刻（resetsAt。分からなければ null）、枠の長さ（windowSeconds。秒。分からなければ null）を含み、" +
@@ -97,7 +97,7 @@ export const serviceQuotasTool: Tool = {
     "problems には残りが少ない枠だけが入る（35%以下で warn、15%以下で danger）。" +
     "quotas が空なら残枠の情報を取得できておらず、**枠が無い・余裕があるという意味ではない**" +
     "（理由は unavailable に入る）。" +
-    "**ホストのCPU・メモリ・ディスクは aide_host_status、外形監視は aide_uptime_monitors。**",
+    "**ホストのCPU・メモリ・ディスクは get_host_status、外形監視は list_uptime_monitors。**",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const status = await buildOpsStatus();

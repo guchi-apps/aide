@@ -2,21 +2,21 @@
 
 dotが**明示的に報告した利用者向けの節目**をAIDEで受け取り、保存し、読み戻せるようにする。
 全活動の自動収集は対象外。MCPアクセス履歴（`data/mcp-access.json`）から作業状況は復元できず、
-通知（`aide_create_notification`）や正式タスク/タスク候補の登録でも代用しない。
+通知（`create_notification`）や正式タスク/タスク候補の登録でも代用しない。
 親Issue: guchi-apps/status-hub#574。
 
 ## 公開するもの
 
 | 経路 | 用途 | 認可 |
 |---|---|---|
-| MCP `aide_report_work` | 作業の節目を報告する（書き込み。承認単位は**1回の報告**） | OAuth scope `work-reports:write` |
-| MCP `aide_work_reports` | 保存済みの作業を読み戻す | OAuth scope `work-reports:read` |
+| MCP `report_work` | 作業の節目を報告する（書き込み。承認単位は**1回の報告**） | OAuth scope `work-reports:write` |
+| MCP `list_work_reports` | 保存済みの作業を読み戻す | OAuth scope `work-reports:read` |
 | `GET /api/work-reports` | StatusHubが同じ正本を読む | `AIDE_WORK_REPORTS_READ_SECRET`（`AIDE_READ_SECRET`・`AIDE_STATUS_SECRET` とは別の値） |
 
 読み取りと書き込みは別ツール・別scope（既存の方針。クライアントで読み取りを「常に許可」にしても書き込みは素通しにならない）。
 既存ツールのscopeは変えない。
 
-## 契約（`aide_report_work`）
+## 契約（`report_work`）
 
 | 項目 | 必須 | 内容 |
 |---|---|---|
@@ -57,7 +57,7 @@ dotが**明示的に報告した利用者向けの節目**をAIDEで受け取り
 ## 安全な再送
 
 応答に `saved: true` が無いものは保存済みと扱わない（受付だけを成功としない）。
-応答を失ったら、**同じ `eventId`・同じ内容で再送**するか、`aide_work_reports`（`workId` 指定）で読み戻す。
+応答を失ったら、**同じ `eventId`・同じ内容で再送**するか、`list_work_reports`（`workId` 指定）で読み戻す。
 `saved:true`・`result:duplicate` が返れば、二重登録されていない。保存に失敗したときは `kind: storage_error`（`saved:false`）。
 
 ## 保存
@@ -93,7 +93,7 @@ dotが**明示的に報告した利用者向けの節目**をAIDEで受け取り
 
 1. 1Password `op://apps/aide/work-reports-read-secret` を作成し、GitHub secret `AIDE_WORK_REPORTS_READ_SECRET` へ同期する（`71.manual-step`。未登録でマージすると本番デプロイの値検査で落ちる）。StatusHub側にも同じ値を渡す。
 2. PRをマージして `main` へリリースする（`develop` 止まりは本番に出ない）。
-3. 公開と再接続: AIDEのMCP接続を**再接続して `work-reports:read` / `work-reports:write` を明示的に許可**する（既存トークンには新scopeが付かない）。公開カタログ（`tools/list`）に `aide_report_work`・`aide_work_reports` が出ることを確認する。
+3. 公開と再接続: AIDEのMCP接続を**再接続して `work-reports:read` / `work-reports:write` を明示的に許可**する（既存トークンには新scopeが付かない）。公開カタログ（`tools/list`）に `report_work`・`list_work_reports` が出ることを確認する。
 4. 実際のdot接続から、**別途承認された無害なテスト1件**で報告→読み戻しを確認する。
 5. 上記3・4が済むまでは「未公開・再接続待ち」として未完了のまま残す。
 

@@ -72,12 +72,12 @@ export interface DevPullRequestRef extends DevIssueRef {
 /**
  * リポジトリに定義されているラベル1件。
  *
- * **`aide_create_issue` に渡す候補**として返す。GitHubのIssue作成APIは未知のラベル名を
+ * **`create_issue` に渡す候補**として返す。GitHubのIssue作成APIは未知のラベル名を
  * 渡すとラベルごと新規作成してしまうため（`src/core/connectors/github/write.ts`）、
  * 起票の前に実在する名前を確かめられる口が要る（#122）。
  */
 export interface DevLabel {
-  /** そのまま `aide_create_issue` の `labels` に渡せる表記。 */
+  /** そのまま `create_issue` の `labels` に渡せる表記。 */
   name: string;
   /** `#rrggbb`。GitHubは `#` 無しで返すので、ここで付けている。 */
   color: string;
@@ -251,7 +251,7 @@ function toCommit(node: { messageHeadline: string; committedDate: string }): Dev
  * ラベル定義を候補として使える形へ畳む。
  *
  * 色は `#` を補うだけで、名前と説明はGitHubの表記をそのまま渡す
- * （**加工すると `aide_create_issue` にそのまま渡せなくなる**）。
+ * （**加工すると `create_issue` にそのまま渡せなくなる**）。
  */
 function toLabels(nodes: (GitHubRepositoryLabel | null)[]): DevLabel[] {
   return nodes
@@ -374,7 +374,7 @@ export function summarizeDev(raw: GitHubDevRaw, options: SummarizeDevOptions, no
   } else {
     notes.push(
       "detail.labels はそのリポジトリに実在するラベル。" +
-        "aide_create_issue の labels にはここにある名前だけを渡すこと。",
+        "create_issue の labels にはここにある名前だけを渡すこと。",
     );
     // **省いたなら省いたと書く。** 100件で切れていることに気づかないまま
     // 「候補はこれで全部」と読まれると、実在するラベルを無いものとして扱ってしまう。

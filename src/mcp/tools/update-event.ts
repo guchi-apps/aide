@@ -8,7 +8,7 @@ import type { Tool, ToolResult } from "../types.ts";
 /**
  * 既存の予定の変更（aide#493）。起点は guchi-apps/aide-bot#372。
  *
- * `aide_create_event`（aide#243）の続き。対象は `aide_schedule` が返した予定の `id` と
+ * `create_event`（aide#243）の続き。対象は `list_events` が返した予定の `id` と
  * `calendarId` で必ず名指しさせる。**送った項目だけが変わる**（省略は「変えない」）。
  * 繰り返しの親（シリーズ全体）はDaySpan側が `409` で断る。日をまたぐ時刻予定は
  * `date` と `endDate` を指定して変更する。
@@ -24,12 +24,12 @@ function json(payload: unknown): ToolResult {
 }
 
 export const updateEventTool: Tool = {
-  name: "aide_update_event",
+  name: "update_event",
   description:
     "既存の予定を1件変更する（タイトル・日付・時刻・場所・仮/確定）。**書き込みを伴うツール。**" +
     "「予定を動かして」「時間を変更して」と明示的に頼まれたときだけ呼ぶ。" +
-    "対象は **aide_schedule が返した予定の id と calendarId をそのまま** eventId・calendarId に渡して指す" +
-    "（先に aide_schedule で予定を引くこと。IDを推測しない）。" +
+    "対象は **list_events が返した予定の id と calendarId をそのまま** eventId・calendarId に渡して指す" +
+    "（先に list_events で予定を引くこと。IDを推測しない）。" +
     "**変更前に「どの予定を、どう変えるか」を復唱し、利用者に確認を取ってから呼ぶこと。**" +
     "送った項目だけが変わり、省いた項目は今のまま。startTime・endTime は両方指定する。" +
     "日をまたぐ時刻予定は date に開始日、endDate に終了日を指定する。" +
@@ -37,15 +37,15 @@ export const updateEventTool: Tool = {
     "場所を消すなら location に空文字を渡す。" +
     "同じ内容での再送は結果が変わらない（冪等）ので、タイムアウト時はそのまま呼び直してよい（idempotencyKey は無い）。" +
     "繰り返しの元の予定（シリーズ全体）は変更できない（1回分の id を指定する）。" +
-    "予定を消すのは aide_delete_event。" +
+    "予定を消すのは delete_event。" +
     "**内容があやふやなときは dryRun: true で呼ぶ**と、変更せずに「何を送るか」だけを返す。",
   inputSchema: {
     type: "object",
     properties: {
-      eventId: { type: "string", description: "変更する予定の id（aide_schedule の events[].id）。" },
+      eventId: { type: "string", description: "変更する予定の id（list_events の events[].id）。" },
       calendarId: {
         type: "string",
-        description: "その予定のあるカレンダーID（aide_schedule の events[].calendarId）。",
+        description: "その予定のあるカレンダーID（list_events の events[].calendarId）。",
       },
       title: { type: "string", description: "新しいタイトル。変えないなら省く。" },
       date: { type: "string", description: "新しい日付（YYYY-MM-DD）。変えないなら省く。" },

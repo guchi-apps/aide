@@ -10,7 +10,7 @@ import type { Tool, ToolResult } from "../types.ts";
  * 部屋の照明などの操作（aide#317）。myroom に登録済みの Nature Remo のボタンを押す。
  * README「書き込みをどこまで持つか」の3条件は `src/core/connectors/myroom/control.ts` を参照。
  *
- * **一覧（`aide_room_buttons`）と押す（`aide_room_press`）を分けている。** Zaim（#135）と同じ理由で、
+ * **一覧（`list_room_buttons`）と押す（`press_room_button`）を分けている。** Zaim（#135）と同じ理由で、
  * 1本に畳むとClaude Code側で「常に許可」にしたときに操作まで素通しになる。
  *
  * 誤操作を防ぐため、押すときは次の2つを確かめる。
@@ -44,13 +44,13 @@ function json(payload: unknown): ToolResult {
 const NOT_CONFIGURED = "未設定（AIDE_MYROOM_CONTROL_TOKEN が無いため、myroom へは何も送っていません）";
 
 export const roomButtonsTool: Tool = {
-  name: "aide_room_buttons",
+  name: "list_room_buttons",
   description:
     "部屋の照明など、AIDEから操作できる機器のボタンの一覧を返す（myroom に登録済みの Nature Remo のボタン）。" +
     "「電気をつけて」「照明を消して」のように機器の操作を頼まれたら、まずこれを呼んで押すボタンを探す。" +
-    "各ボタンの name（「グループ名 / ボタン名」）と id を aide_room_press に渡す。" +
-    "読み取りだけで、機器は操作しない。部屋の室温・照度などの測定値は aide_room_sensors、" +
-    "エアコンの運転状態は aide_aircon_status、エアコンの操作は aide_aircon_control（このボタンでは操作できない）。",
+    "各ボタンの name（「グループ名 / ボタン名」）と id を press_room_button に渡す。" +
+    "読み取りだけで、機器は操作しない。部屋の室温・照度などの測定値は get_room_sensors、" +
+    "エアコンの運転状態は get_aircon_status、エアコンの操作は control_aircon（このボタンでは操作できない）。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const config = await readMyRoomControlConfig();
@@ -70,16 +70,16 @@ export const roomButtonsTool: Tool = {
 };
 
 export const roomPressTool: Tool = {
-  name: "aide_room_press",
+  name: "press_room_button",
   description:
     "部屋の照明などのボタンを1つ押す（myroom 経由で Nature Remo から赤外線を送る）。" +
     "**実際に部屋の機器を操作するツール。**" +
     "利用者が機器の操作を明示的に頼んだときだけ呼ぶ。会話に照明の話が出ただけでは呼ばない。" +
-    "先に aide_room_buttons で一覧を取り、依頼に合うボタンが1つに決まらなければ候補を示して利用者に選んでもらう。" +
+    "先に list_room_buttons で一覧を取り、依頼に合うボタンが1つに決まらなければ候補を示して利用者に選んでもらう。" +
     "**押す前に、押すボタンの name を利用者に伝えて確認を取ること。**" +
     "id と expectedName（一覧の name をそのまま）の両方を渡す。今の登録と食い違うと押さずに返す。" +
     "結果は「送信を依頼できたか」までで、赤外線は片方向のため機器が反応したかは分からない。" +
-    "反応を確かめたいときは利用者に尋ねるか、照明なら aide_room_sensors の照度の変化を見る" +
+    "反応を確かめたいときは利用者に尋ねるか、照明なら get_room_sensors の照度の変化を見る" +
     "（照度の測定は数分おきなので、すぐには変わらない）。" +
     "kind が unknown のときは送れたか分からないので、**再送せず**利用者に機器の様子を確認してもらう。" +
     "同じボタンを30秒以内に続けて押すと断る。利用者が続けて押すことを望んだときだけ allowRepeat: true を付ける" +
@@ -89,10 +89,10 @@ export const roomPressTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      id: { type: "string", description: "押すボタンのID（aide_room_buttons の id）。" },
+      id: { type: "string", description: "押すボタンのID（list_room_buttons の id）。" },
       expectedName: {
         type: "string",
-        description: "押すボタンの名前（aide_room_buttons の name。例: 「照明 / 点ける」）。",
+        description: "押すボタンの名前（list_room_buttons の name。例: 「照明 / 点ける」）。",
       },
       allowRepeat: {
         type: "boolean",
@@ -114,7 +114,7 @@ export const roomPressTool: Tool = {
     const id = typeof args["id"] === "string" ? args["id"].trim() : "";
     const expectedName = typeof args["expectedName"] === "string" ? args["expectedName"].trim() : "";
     if (!id || !expectedName) {
-      return json({ ok: false, kind: "invalid", reason: "id と expectedName が必要です（aide_room_buttons で確かめてください）" });
+      return json({ ok: false, kind: "invalid", reason: "id と expectedName が必要です（list_room_buttons で確かめてください）" });
     }
 
     const config = await readMyRoomControlConfig();

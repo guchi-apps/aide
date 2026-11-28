@@ -14,7 +14,7 @@ import type { Tool } from "../types.ts";
  * 持たず、`POST /api/issues` はCookie認証のため素で叩けない。
  *
  * README「Core と MCP層の境界」でいうと、ClaudeアプリにGitHubの公式コネクタが無いため
- * MCP層に出してよい対象にあたる（`aide_dev_status` と同じ理由）。
+ * MCP層に出してよい対象にあたる（`get_dev_status` と同じ理由）。
  *
  * **編集・close・コメントは持たない。** それらはissue-deckの画面とClaude Codeの仕事。
  *
@@ -22,7 +22,7 @@ import type { Tool } from "../types.ts";
  * 起票前に「どのリポジトリへ何を出すか」だけを確かめられるようにしてある。
  */
 export const createIssueTool: Tool = {
-  name: "aide_create_issue",
+  name: "create_issue",
   description:
     "guchi-apps のリポジトリに GitHub の Issue を新規作成する。**書き込みを伴うツール。**" +
     "「Issueにしておいて」「起票して」「あとで対応したいので残しておいて」と明示的に頼まれたときだけ呼ぶ。" +
@@ -41,7 +41,7 @@ export const createIssueTool: Tool = {
         description:
           "起票先のリポジトリ名（owner は含めない。例: aide, issue-deck, car-care）。" +
           "**必ず指定する。** どのアプリの話か会話から決まらない思いつき・要望・質問は question を指定すること。" +
-          "リポジトリ名が分からない場合は aide_dev_status で一覧を確認するか、利用者に尋ねる。",
+          "リポジトリ名が分からない場合は get_dev_status で一覧を確認するか、利用者に尋ねる。",
       },
       title: {
         type: "string",
@@ -59,7 +59,7 @@ export const createIssueTool: Tool = {
         description:
           `付けるラベル名。省略時は ${DEFAULT_LABELS.join(" / ")}。` +
           "対象リポジトリに実在するものだけが付く（存在しないラベルを勝手に作らないため）。" +
-          "**どのラベルがあるか分からない場合は、先に aide_dev_status を repo 付きで呼び、" +
+          "**どのラベルがあるか分からない場合は、先に get_dev_status を repo 付きで呼び、" +
           "detail.labels の名前から選ぶこと。** 落ちたラベルがあったときは、" +
           "droppedLabels と実在するラベル名（availableLabels）を返す。",
       },
@@ -68,7 +68,7 @@ export const createIssueTool: Tool = {
         description:
           "**起票せずに、何が起票されるかだけを返す。** 利用者に内容を確かめてもらってから、" +
           "dryRun を外して呼び直す。**実在しないラベルが落ちるかどうかはここでは分からない**" +
-          "（GitHubへ問い合わせないため）。ラベルの候補は aide_repo_labels で確かめる。",
+          "（GitHubへ問い合わせないため）。ラベルの候補は list_repo_labels で確かめる。",
       },
     },
     required: ["repo", "title"],

@@ -77,7 +77,7 @@ describe("入力の検証", () => {
   });
 });
 
-describe("asset_manager_salary_preview", () => {
+describe("preview_salary", () => {
   it("給与専用トークンで解析を依頼し、保存していないと明示する", async () => {
     const { deps, calls } = fake(() =>
       json(200, { status: "ok", blockers: [], canSave: true, previewToken: "tok", previewId: "clxp1", approvalPath: "/salaries/agent/approvals/clxp1" }),
@@ -117,7 +117,7 @@ describe("asset_manager_salary_preview", () => {
   });
 });
 
-describe("asset_manager_salary_commit", () => {
+describe("commit_salary", () => {
   it("画面で承認されていなければ、approved: true を付けても保存を送らない（#728）", async () => {
     for (const approval of ["pending", "rejected", "consumed", "expired"]) {
       const { deps, calls } = approvedThen(() => json(201, { status: "created", salaryId: "clx1abc" }), approval);
@@ -231,7 +231,7 @@ describe("asset_manager_salary_commit", () => {
     assert.equal(r.isError, true);
     assert.equal(body["status"], "unknown");
     assert.equal(body["registered"], "unknown");
-    assert.match(String(body["nextStep"]), /asset_manager_salary_preview/);
+    assert.match(String(body["nextStep"]), /preview_salary/);
     assert.match(String(body["nextStep"]), /alreadyImportedSalaryId/);
   });
 
@@ -243,7 +243,7 @@ describe("asset_manager_salary_commit", () => {
   });
 });
 
-describe("asset_manager_salary_approval_status", () => {
+describe("get_salary_approval_status", () => {
   it("画面での承認状態を読み、approved のときだけ保存へ進めると返す", async () => {
     for (const approval of ["pending", "approved", "rejected", "consumed", "expired"]) {
       const { deps, calls } = approvedThen(() => json(500, {}), approval);
@@ -276,7 +276,7 @@ describe("asset_manager_salary_approval_status", () => {
   });
 });
 
-describe("asset_manager_salary_lookup", () => {
+describe("get_salary", () => {
   it("Salary ID で読み戻す", async () => {
     const { deps, calls } = fake(() => json(200, { status: "ok", salary: { id: "clx1abc", salaryDate: "2026-10-25" } }));
     const body = parse(await run(createSalaryLookupTool(deps), { salaryId: "clx1abc" }));

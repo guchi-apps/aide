@@ -71,7 +71,7 @@ function fake(opts: {
 
 const parse = (r: { content: { text: string }[] }) => JSON.parse(r.content[0]!.text);
 
-describe("aide_mail_search", () => {
+describe("search_mail", () => {
   it("一覧を返す。snippetは200字で切り、HTMLの文字参照を戻す。0件は messages: []", async () => {
     const long = "あ".repeat(500);
     const f = fake({
@@ -175,7 +175,7 @@ describe("本人照合の4つの失敗は、どれも『メール0件』と読�
   });
 });
 
-describe("aide_mail_get", () => {
+describe("get_mail", () => {
   const get = (f: Fake, ids: unknown) => createMailGetTool(f.deps).handler({ ids }, ctx());
 
   it("本文・notice・missing を返す。見つからないIDは missing へ（全体は失敗にしない）", async () => {

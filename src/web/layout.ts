@@ -255,6 +255,26 @@ ${ARRIVE_KEYFRAMES("arrive-again")}
 .feature-trigger{padding:0;background:none;border:0;cursor:pointer;text-align:left}
 .feature-trigger:hover{text-decoration:underline}.feature-detail{margin:auto;width:min(42rem,calc(100% - 2rem));max-height:calc(100vh - 2rem);overflow:auto;padding:.9rem 1rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 .8rem 2rem #0004}
 .feature-detail::backdrop{background:#0003}.feature-detail>p{font-size:.84rem;color:var(--ink-2);margin:.7rem 0}.feature-detail h3{font-size:.8rem;margin:1rem 0 .35rem}.feature-detail pre{margin:0;padding:.65rem .75rem;background:var(--panel-2);border:1px solid var(--line-2);font-family:${FONT_MONO};font-size:.73rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.feature-responses{list-style:none;margin:0;padding:0}.feature-responses li{padding:.55rem 0;border-top:1px solid var(--line-2);display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:.5rem;font-size:.8rem}.feature-responses b{color:var(--accent)}.feature-responses span{color:var(--ink-2);overflow-wrap:anywhere}
+.tool-areas{grid-column:1/-1;display:flex;flex-direction:column;gap:.9rem}
+@media (min-width:720px){.tool-areas{display:block;columns:2;column-gap:1.1rem}.tool-areas>.card{break-inside:avoid;margin-bottom:1.1rem}}
+.ftags{display:flex;flex-wrap:wrap;gap:.25rem;margin:.15rem 0 .1rem}
+.ftag{font-size:.68rem;line-height:1.5;padding:0 .4rem;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);white-space:nowrap}
+.ftag.read{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.ftag.reversible{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.ftag.irreversible{background:var(--wr-bg);color:var(--wr);border-color:transparent;font-weight:700}
+.ftag.scope,.ftag.alias{font-family:${FONT_MONO}}
+.ftag.caller{border-style:dashed}
+.ftag.alias{color:var(--muted)}
+.items .ds.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tool-matrix{overflow-x:auto}
+.tool-matrix table{border-collapse:collapse;width:100%;font-size:.8rem}
+.tool-matrix th,.tool-matrix td{border-bottom:1px solid var(--line-2);padding:.35rem .4rem;text-align:right;white-space:nowrap;font-weight:400}
+.tool-matrix th[scope=row],.tool-matrix thead th:first-child{text-align:left}
+.tool-matrix thead th{color:var(--muted);font-size:.72rem;font-weight:600}
+.tool-matrix a{color:var(--accent)}
+.tool-matrix tfoot th,.tool-matrix tfoot td{font-weight:700;border-bottom:0}
+.tag-legend{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin:0;font-size:.74rem;color:var(--muted)}
+.tag-legend>span{display:inline-flex;align-items:center;gap:.3rem}
 .notice{margin:0;padding:.55rem .7rem;background:var(--bad-bg);border-left:3px solid var(--bad);font-size:.86rem}
 
 /* ---- 機能の同期（アプリ連携。#355） ---- */

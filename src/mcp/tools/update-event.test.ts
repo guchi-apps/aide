@@ -10,7 +10,7 @@ function parse(result: ToolResult): Record<string, unknown> {
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
 }
 
-describe("aide_update_event の宣言", () => {
+describe("update_event の宣言", () => {
   it("日またぎ予定の終了日を指定できる", () => {
     const properties = updateEventTool.inputSchema["properties"] as Record<string, unknown>;
     assert.ok(properties["endDate"]);
@@ -18,7 +18,7 @@ describe("aide_update_event の宣言", () => {
   });
 });
 
-describe("aide_update_event ハンドラ", () => {
+describe("update_event ハンドラ", () => {
   beforeEach(() => {
     delete process.env["AIDE_DAYSPAN_WRITE_TOKEN"];
     process.env["AIDE_DAYSPAN_TARGET_EMAIL"] = "me@example.com";

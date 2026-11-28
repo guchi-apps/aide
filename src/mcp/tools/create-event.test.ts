@@ -15,10 +15,10 @@ function parse(result: ToolResult): Record<string, unknown> {
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
 }
 
-describe("aide_create_event の宣言", () => {
+describe("create_event の宣言", () => {
   it("修正・取り消しは別のツールである旨を説明文に書いている", () => {
-    assert.match(createEventTool.description, /aide_update_event/);
-    assert.match(createEventTool.description, /aide_delete_event/);
+    assert.match(createEventTool.description, /update_event/);
+    assert.match(createEventTool.description, /delete_event/);
   });
 
   it("知らない引数を受け付けない", () => {
@@ -35,7 +35,7 @@ describe("aide_create_event の宣言", () => {
 
   it("内容に合うカレンダーを予定一覧から選び、候補がなければ既定先へ戻すことを説明している", () => {
     const properties = createEventTool.inputSchema["properties"] as Record<string, { description?: string }>;
-    assert.match(createEventTool.description, /aide_schedule/);
+    assert.match(createEventTool.description, /list_events/);
     assert.match(createEventTool.description, /calendarName/);
     assert.match(createEventTool.description, /calendarId/);
     assert.match(createEventTool.description, /既定の保存先/);
@@ -43,7 +43,7 @@ describe("aide_create_event の宣言", () => {
   });
 });
 
-describe("aide_create_event ハンドラ", () => {
+describe("create_event ハンドラ", () => {
   beforeEach(() => {
     delete process.env["AIDE_DAYSPAN_WRITE_TOKEN"];
     process.env["AIDE_DAYSPAN_TARGET_EMAIL"] = "me@example.com";
@@ -131,7 +131,7 @@ describe("aide_create_event ハンドラ", () => {
   });
 });
 
-describe("aide_create_event の冪等キー", () => {
+describe("create_event の冪等キー", () => {
   it("idempotencyKey は任意（required に含めない）で、スキーマに宣言している", () => {
     const properties = createEventTool.inputSchema["properties"] as Record<string, unknown>;
     assert.ok(properties["idempotencyKey"]);
@@ -151,7 +151,7 @@ describe("aide_create_event の冪等キー", () => {
   });
 });
 
-describe("aide_create_event の結果不明（#833）", () => {
+describe("create_event の結果不明（#833）", () => {
   it("タイムアウト後の同じキー・同じ内容の再送は、POSTし直さず結果不明を返す", async () => {
     process.env["AIDE_DAYSPAN_WRITE_TOKEN"] = "dummy";
     process.env["AIDE_DAYSPAN_TARGET_EMAIL"] = "me@example.com";
@@ -169,7 +169,7 @@ describe("aide_create_event の結果不明（#833）", () => {
       for (const payload of [first, second]) {
         assert.equal(payload["ok"], false);
         assert.equal(payload["outcomeUnknown"], true);
-        assert.match(String(payload["note"]), /aide_schedule/);
+        assert.match(String(payload["note"]), /list_events/);
       }
       assert.equal(second["replayed"], true);
     } finally {

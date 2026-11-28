@@ -38,6 +38,10 @@ AIDE_AUTH_DISABLED=1 PORT=19211 node --env-file-if-exists=.env src/server.ts
 `/mcp` は Bearer 認証の後ろにあるため、`AIDE_AUTH_DISABLED=1` を付けないと `tools/list` も
 `tools/call` も401で終わり、ツールの動作を確かめられない。
 
+**手元で起動したサーバーへMCPを呼ぶと、worktreeの `data/mcp-access.json` にアクセスの記録が残り、
+そのあとの `npm test` で `transport.test.ts` の「MCPのやり取りの記録」が落ちる**（#927で実際に起きた）。
+確かめ終えたら、自分の呼び出しで作られたこのファイルを消してからテストを流す。
+
 **型ストリッピングは「型注釈を消すだけ」で、実行時に別のコードを生む構文は使えない。**
 `tsc --noEmit` は通るのに実行時だけ `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` で落ちるため、
 型チェックだけでは気づけない。該当するのは constructor 引数への修飾子（parameter property。

@@ -8,7 +8,7 @@ const run = async (scopes: readonly string[] | undefined, clientId: string | nul
   return { res, body: JSON.parse(res.content[0]!.text) };
 };
 
-describe("aide_connection_permissions", () => {
+describe("get_connection_permissions", () => {
   it("scopeを要求しない", () => {
     assert.equal(tool.requiredScopes, undefined);
   });

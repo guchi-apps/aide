@@ -20,12 +20,12 @@ function result(payload: unknown, isError = false): ToolResult {
  * **`dryRun` を持つ**（#373）。検査は本番と同じものを通し、IssueDeck へ送る直前で止める。
  */
 export const issueDeckUploadImageTool: Tool = {
-  name: "issue_deck_upload_image",
+  name: "upload_issue_image",
   description:
     "画像を1枚 IssueDeck の画像置き場へアップロードし、Issue本文に貼れる画像URLを返す。**書き込みを伴うツール。**" +
     "「この画像をIssueDeckに添付して」「生成した画像をIssueに使いたい」と明示的に頼まれたときだけ呼ぶ。" +
     `png / jpeg / gif / webp / svg で ${MAX_IMAGE_BYTES / 1024 / 1024}MB まで。` +
-    "返ったURLを aide_create_issue の body へ `![説明](URL)` として書けば、Issueに画像が載る。" +
+    "返ったURLを create_issue の body へ `![説明](URL)` として書けば、Issueに画像が載る。" +
     "アップロードのたびに新しいファイルが増え、この経路から削除・上書きはできない。" +
     "**送る前に利用者へ確かめたいときは dryRun: true で呼ぶ**（検査だけ行い、アップロードしない）。",
   inputSchema: {

@@ -292,7 +292,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "server",
       configured: (await readOpsDashboardConfig()) !== null,
       probeable: true,
-      note: "VPS・DeskMini・Mac miniの稼働状況の取得元（aide_host_status / aide_uptime_monitors / aide_service_quotas）。",
+      note: "VPS・DeskMini・Mac miniの稼働状況の取得元（get_host_status / list_uptime_monitors / get_service_quotas）。",
     },
     {
       key: "github",
@@ -300,7 +300,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "server",
       configured: readGitHubConfig() !== null,
       probeable: true,
-      note: "開発状況の取得元（aide_dev_status / aide_repo_status / aide_repo_labels）。読み取り専用。",
+      note: "開発状況の取得元（get_dev_status / get_repo_status / list_repo_labels）。読み取り専用。",
     },
     {
       key: "github-write",
@@ -310,7 +310,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       configured: readGitHubWriteConfig() !== null,
       // 疎通の確認が「実際にIssueを1件立てる」ことになるため、押せる確認は用意しない。
       probeable: false,
-      note: "Issue起票の書き込み用トークン（aide_create_issue）。疎通の確認が実際の起票になるため確認しない。",
+      note: "Issue起票の書き込み用トークン（create_issue）。疎通の確認が実際の起票になるため確認しない。",
     },
     {
       key: "myroom",
@@ -318,7 +318,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "server",
       configured: (await readMyRoomConfig()) !== null,
       probeable: true,
-      note: "部屋の状態（室温・湿度・CO2・エアコン）の取得元（aide_room_sensors / aide_aircon_status）。",
+      note: "部屋の状態（室温・湿度・CO2・エアコン）の取得元（get_room_sensors / get_aircon_status）。",
     },
     {
       key: "myroom-control",
@@ -327,7 +327,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       // 読み取り用とは別のトークン（#317）。読み取りだけ設定されていても、ここは未設定になる。
       configured: (await readMyRoomControlConfig()) !== null,
       probeable: false,
-      note: "照明・エアコンの操作用トークン（aide_room_buttons / aide_room_press / aide_aircon_control）。部屋の機器を動かす経路のため、ここからは確認しない。",
+      note: "照明・エアコンの操作用トークン（list_room_buttons / press_room_button / control_aircon）。部屋の機器を動かす経路のため、ここからは確認しない。",
     },
     {
       key: "dayspan",
@@ -335,7 +335,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "server",
       configured: (await readDaySpanConfig()) !== null,
       probeable: true,
-      note: "予定・タスク・日付リマインド・移動の取得元（aide_schedule）。",
+      note: "予定・タスク・日付リマインド・移動の取得元（list_events）。",
     },
     {
       key: "asset-manager",
@@ -343,7 +343,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "server",
       configured: (await readAssetManagerConfig()) !== null,
       probeable: true,
-      note: "月額固定費の取得元（aide_fixed_costs）と、サブスクの読み書き・請求メールの取り込み先（asset_manager_*）。",
+      note: "月額固定費の取得元（get_fixed_costs）と、サブスクの読み書き・請求メールの取り込み先（list_subscriptions ほか Asset Manager向けのツール）。",
     },
     {
       key: "zaim",

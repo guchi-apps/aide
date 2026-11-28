@@ -16,7 +16,7 @@ function tool(name: string) {
 }
 const call = (name: string, args: Record<string, unknown>) => tool(name).handler(args, { sessionId: null });
 
-describe("issue_deck_* 全体レビュー・修正API", () => {
+describe("issue-deckの全体レビュー・修正API", () => {
   beforeEach(() => {
     process.env["AIDE_ISSUE_DECK_URL"] = "https://deck.example.test/";
     process.env["AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN"] = TOKEN;
@@ -30,13 +30,13 @@ describe("issue_deck_* 全体レビュー・修正API", () => {
   it("issue-deckの9ツールすべてを、同名で1対1に公開する", () => {
     assert.deepEqual(
       issueDeckReviewAgentTools.map((t) => t.name),
-      REVIEW_AGENT_TOOLS.map((name) => `issue_deck_${name}`),
+      [...REVIEW_AGENT_TOOLS],
     );
   });
 
   it("更新系は idempotencyKey と agent を必須として宣言する", () => {
     for (const name of ["claim_fix", "release_fix", "pause_fix", "resume_fix", "report_fix_test", "report_fix_review"]) {
-      const required = tool(`issue_deck_${name}`).inputSchema["required"] as string[];
+      const required = tool(name).inputSchema["required"] as string[];
       assert.ok(required.includes("idempotencyKey") && required.includes("agent"), name);
     }
   });
@@ -44,7 +44,7 @@ describe("issue_deck_* 全体レビュー・修正API", () => {
   it("未設定なら送信せず not_configured を返す", async () => {
     delete process.env["AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN"];
     const fetchMock = mock.method(globalThis, "fetch", async () => new Response("{}"));
-    assert.equal(parsed(await call("issue_deck_get_fix_status", { repository: "a/b", issue: 1 }))["status"], "not_configured");
+    assert.equal(parsed(await call("get_fix_status", { repository: "a/b", issue: 1 }))["status"], "not_configured");
     assert.equal(fetchMock.mock.callCount(), 0);
   });
 
@@ -57,7 +57,7 @@ describe("issue_deck_* 全体レビュー・修正API", () => {
       assert.deepEqual(JSON.parse(init?.body as string), args);
       return Response.json({ epoch: 3 });
     });
-    const result = await call("issue_deck_claim_fix", args);
+    const result = await call("claim_fix", args);
     assert.equal(fetchMock.mock.callCount(), 1);
     assert.equal(result.isError, false);
     assert.deepEqual(parsed(result), { epoch: 3 });
@@ -67,7 +67,7 @@ describe("issue_deck_* 全体レビュー・修正API", () => {
     mock.method(globalThis, "fetch", async () =>
       Response.json({ error: "stale_sha", message: "古い", refetchRequired: true, details: { currentSha: "a".repeat(40) } }, { status: 409 }),
     );
-    const result = await call("issue_deck_report_fix_test", { repository: "a/b", issue: 1 });
+    const result = await call("report_fix_test", { repository: "a/b", issue: 1 });
     assert.equal(result.isError, true);
     const body = parsed(result);
     assert.equal(body["httpStatus"], 409);
@@ -79,7 +79,7 @@ describe("issue_deck_* 全体レビュー・修正API", () => {
     mock.method(globalThis, "fetch", async () => {
       throw new Error("connect ECONNREFUSED https://deck.example.test/");
     });
-    const result = await call("issue_deck_list_release_candidates", { repository: "a/b" });
+    const result = await call("list_release_candidates", { repository: "a/b" });
     assert.equal(result.isError, true);
     assert.ok(!result.content[0]!.text.includes("deck.example.test"));
   });

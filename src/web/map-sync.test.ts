@@ -31,9 +31,9 @@ describe("isAppFacingApi", () => {
 describe("collectSync", () => {
   it("図に載っていないMCPツールとAPIを、追加として集める", () => {
     const result = collectSync({
-      tools: [tool("aide_ping"), tool("aide_new")],
+      tools: [tool("ping"), tool("aide_new")],
       endpoints: [endpoint("/api/money/summary"), endpoint("/api/room/status")],
-      declared: [{ owner: "Claude", uses: ["aide_ping", "/api/money/summary"] }],
+      declared: [{ owner: "Claude", uses: ["ping", "/api/money/summary"] }],
     });
     assert.deepEqual(
       result.added.map((feature) => [feature.name, feature.kind]),
@@ -49,10 +49,10 @@ describe("collectSync", () => {
 
   it("図に残っているのに実在しない機能を、どこに載っているかと併せて削除として集める", () => {
     const result = collectSync({
-      tools: [tool("aide_ping")],
+      tools: [tool("ping")],
       endpoints: [endpoint("/api/money/summary")],
       declared: [
-        { owner: "Claude", uses: ["aide_ping", "aide_old"] },
+        { owner: "Claude", uses: ["ping", "aide_old"] },
         { owner: "Asset Manager", uses: ["/api/money/summary", "/api/gone"] },
         // 使う側と繋ぐ先の両方に同じ名前で載っていても、ひとつとして数える。
         { owner: "Asset Manager", uses: ["/api/gone"] },
@@ -87,9 +87,9 @@ describe("collectSync", () => {
 
   it("差が無ければ、変更なしの数だけを返す", () => {
     const result = collectSync({
-      tools: [tool("aide_ping")],
+      tools: [tool("ping")],
       endpoints: [endpoint("/api/money/summary")],
-      declared: [{ owner: "x", uses: ["aide_ping", "/api/money/summary"] }],
+      declared: [{ owner: "x", uses: ["ping", "/api/money/summary"] }],
     });
     assert.equal(hasDifference(result), false);
     assert.equal(result.same, 2);

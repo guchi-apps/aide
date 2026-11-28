@@ -9,10 +9,11 @@ import type { Tool, ToolAnnotations, ToolDefinition } from "./types.ts";
  *
  * **判断の基準は「Claudeアプリにコネクタがあるか」ではない**（aide#173）。あれはAnthropic製品側の
  * 機能で、Messages APIを叩く自前のクライアント（`guchi-apps/aide-bot`）からは利用できない。
- * Googleカレンダーがこれにあたるため、予定は `aide_schedule` として出している。
+ * Googleカレンダーがこれにあたるため、予定は `list_events` として出している。
  */
 export class ToolRegistry {
   readonly #tools = new Map<string, Tool>();
+  readonly #aliases = new Map<string, string>();
 
   register(tool: Tool): void {
     if (this.#tools.has(tool.name)) {
@@ -37,7 +38,24 @@ export class ToolRegistry {
     tool.annotations = annotations;
   }
 
+  /**
+   * 改名前の名前を、今の名前の道具へ通す（#927）。**`list()` には出さない**（同じ道具が2つ並ぶと
+   * ツールの選択が曖昧になる）。`get()` だけが旧名でも引けるので、`tools/call` はそのまま通り、
+   * scope・annotations も今の名前の道具のものが効く。
+   */
+  alias(oldName: string, newName: string): void {
+    if (this.#tools.has(oldName)) throw new Error(`旧名が今のツール名と重なっています: ${oldName}`);
+    if (!this.#tools.has(newName)) throw new Error(`旧名の行き先が未登録です: ${oldName} → ${newName}`);
+    if (this.#aliases.has(oldName)) throw new Error(`旧名が重複しています: ${oldName}`);
+    this.#aliases.set(oldName, newName);
+  }
+
+  /** 旧名→今の名前の対応。機能一覧で旧名を添えるために使う。 */
+  aliases(): ReadonlyMap<string, string> {
+    return this.#aliases;
+  }
+
   get(name: string): Tool | undefined {
-    return this.#tools.get(name);
+    return this.#tools.get(name) ?? this.#tools.get(this.#aliases.get(name) ?? "");
   }
 }

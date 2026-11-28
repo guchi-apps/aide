@@ -17,9 +17,9 @@ describe("resolveGarbageDate", () => {
   });
 });
 
-describe("aide_garbage_collection の宣言", () => {
-  it("収集日専用で、予定の問いは aide_schedule へ分けることを説明する", () => {
-    assert.match(garbageCollectionTool.description, /aide_schedule/);
+describe("get_garbage_collection の宣言", () => {
+  it("収集日専用で、予定の問いは list_events へ分けることを説明する", () => {
+    assert.match(garbageCollectionTool.description, /list_events/);
     assert.match(garbageCollectionTool.description, /予定・タスク・空き時間は返さない/);
     assert.match(garbageCollectionTool.description, /offsetDays/);
   });

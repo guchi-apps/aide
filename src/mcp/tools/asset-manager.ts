@@ -345,7 +345,7 @@ async function callAssetManager(path: string, request: { method: "GET" | "POST" 
 }
 
 export const assetManagerImportPaymentTool: Tool = {
-  name: "asset_manager_import_payment",
+  name: "import_payment",
   description:
     "Gmailから抽出した請求情報をAsset Managerへ取り込む。Asset Managerが" +
     "重複判定・信頼度判定・反映待ち登録を行う。" +
@@ -468,8 +468,8 @@ export const assetManagerImportPaymentTool: Tool = {
  *
  * 応答は既定で契約ごとの履歴だけを省き（#489。`includeHistory: true` で全部返す）、それ以外は加工せず返す。
  * 月額換算・次回請求日・契約状況・円換算は向こうが計算済みで、
- * こちらで再計算すればズレる（`aide_fixed_costs` と同じ「計算はしない」方針）。
- * `aide_fixed_costs` も同じAPIを読み、月額・支払方法別・31日以内の支払予定へ畳んで返す（#347）。
+ * こちらで再計算すればズレる（`get_fixed_costs` と同じ「計算はしない」方針）。
+ * `get_fixed_costs` も同じAPIを読み、月額・支払方法別・31日以内の支払予定へ畳んで返す（#347）。
  */
 /**
  * 契約ごとの履歴（`priceHistory`・`paymentMethodHistory`）を省く（#489）。
@@ -521,7 +521,7 @@ function filterSubscriptionsByName(payload: unknown, query: string): unknown {
 }
 
 export const assetManagerSubscriptionsTool: Tool = {
-  name: "asset_manager_subscriptions",
+  name: "list_subscriptions",
   description:
     "Asset Manager（サブスク管理の移管先）が持つサブスクの一覧を返す。合計（月額・年額・件数）、次に請求されるもの、" +
     "契約ごとの明細（1回あたりの請求額・月あたりの金額・請求サイクル・次回請求日・支払方法・ラベル・契約期間・メモ）を含む。" +
@@ -535,7 +535,7 @@ export const assetManagerSubscriptionsTool: Tool = {
     "summary.monthlyTotalJpy などは、保険・税金・分割払いを含む解約済みを除く全契約の集計（区分は廃止済み）。summary.fixedCost* は同じ値を返す互換項目なので、両者を足し合わせない。" +
     "引き落とし先の口座は家計簿の口座で返る（asset-manager#878）。契約ごとの accountLink（LINKED=口座あり / NO_ACCOUNT=口座を持たない支払方法 / UNSET=未設定）・ledgerAccountId・ledgerAccountName と、口座別の集計 summary.byLedgerAccount を使う。" +
     "旧項目の zaimLink・zaimAccountName・zaimAccountId・summary.byZaimAccount は廃止予定（zaimAccountId は常に null）なので読まない。" +
-    "aide_fixed_costs は同じデータを、固定費全体の月額合計（通貨別）・支払方法別・家計簿の口座別の合計・31日以内の支払予定へ畳んだ要約で、" +
+    "get_fixed_costs は同じデータを、固定費全体の月額合計（通貨別）・支払方法別・家計簿の口座別の合計・31日以内の支払予定へ畳んだ要約で、" +
     "「毎月の固定費はいくらか」「どのカードから毎月いくら落ちるか」「どの口座から毎月いくら引き落とされるか」だけを知りたいときはそちらが軽い。契約ごとの詳細・料金履歴が要るときはこのツールを呼ぶ。" +
     "既定では応答を小さくするため、契約ごとの料金履歴（priceHistory）と支払方法の履歴（paymentMethodHistory）は省き、" +
     "今日より先に適用される料金改定だけを scheduledPriceChanges で返す（無ければ項目自体が無い）。" +
@@ -595,13 +595,13 @@ export const assetManagerSubscriptionsTool: Tool = {
 
 /** サブスクと初回料金を新規登録する（#346。Asset Manager 側は asset-manager#502）。 */
 export const assetManagerCreateSubscriptionTool: Tool = {
-  name: "asset_manager_create_subscription",
+  name: "create_subscription",
   description:
     "Asset Managerへサブスクと最初の料金を新規登録する書き込みツール。既存のサブスク・料金は変更も削除もできない。" +
-    "登録前に asset_manager_subscriptions の paymentMethod で支払い方法の名前を確認し、paymentMethodName にはその名前を正確に指定する。" +
-    "料金は「1回あたりの請求額」を amount に入れ、プラン名が分かるときは planName に入れ（メモと分ける）、プラン変更・値上げはこのツールで作り直さず asset_manager_add_subscription_price を使う。" +
+    "登録前に list_subscriptions の paymentMethod で支払い方法の名前を確認し、paymentMethodName にはその名前を正確に指定する。" +
+    "料金は「1回あたりの請求額」を amount に入れ、プラン名が分かるときは planName に入れ（メモと分ける）、プラン変更・値上げはこのツールで作り直さず add_subscription_price を使う。" +
     "登録前に同名・類似名の既存契約（解約済みを含む）を自動で確認し、候補があれば登録せず status: duplicateCandidates と候補を返す。" +
-    "既存契約の名前・メモ・終了日・解約情報の更新はこのツールではなく asset_manager_update_subscription / asset_manager_record_subscription_cancellation を使う。" +
+    "既存契約の名前・メモ・終了日・解約情報の更新はこのツールではなく update_subscription / record_subscription_cancellation を使う。" +
     "実行すると契約と初回料金が作成されるため、内容を利用者に確認してから呼ぶ。",
   inputSchema: {
     type: "object",
@@ -625,7 +625,7 @@ export const assetManagerCreateSubscriptionTool: Tool = {
       allowDuplicate: {
         type: "boolean",
         description:
-          "同名・類似名の既存契約があっても新規登録するときだけ true。省略時は重複候補があると登録せず候補を返す（既存契約の編集は asset_manager_update_subscription を使う）。",
+          "同名・類似名の既存契約があっても新規登録するときだけ true。省略時は重複候補があると登録せず候補を返す（既存契約の編集は update_subscription を使う）。",
       },
     },
     required: ["name", "paymentMethodName", "startDate", "amount", "currency", "billingCycle", "billingInterval", "billingDay", "effectiveFrom"],
@@ -647,7 +647,7 @@ export const assetManagerCreateSubscriptionTool: Tool = {
         return result({
           status: "duplicateCandidates",
           applied: false,
-          reason: "同名・類似名の既存契約があるため登録していません。同じ契約なら asset_manager_update_subscription で更新し、別契約なら allowDuplicate: true で再実行してください",
+          reason: "同名・類似名の既存契約があるため登録していません。同じ契約なら update_subscription で更新し、別契約なら allowDuplicate: true で再実行してください",
           candidates: candidates.map(snapshotOf),
         });
       }
@@ -658,16 +658,16 @@ export const assetManagerCreateSubscriptionTool: Tool = {
 
 /** 既存サブスクへ料金改定の履歴を追加する（#346。Asset Manager 側は asset-manager#502）。 */
 export const assetManagerAddSubscriptionPriceTool: Tool = {
-  name: "asset_manager_add_subscription_price",
+  name: "add_subscription_price",
   description:
     "Asset Managerの既存サブスクへ、プラン変更・値上げ・値下げ後の料金を履歴として追加する書き込みツール。" +
-    "既存料金を上書きしない。プラン変更のときは新しいプラン名を planName に入れる（変更理由は memo）。対象は asset_manager_subscriptions の id で指定し、適用開始日 effectiveFrom を必ず指定する。" +
-    "同じ適用開始日の料金は追加できない。既存の適用開始日は asset_manager_subscriptions を includeHistory: true で呼んで priceHistory の effectiveFrom を確かめる。" +
+    "既存料金を上書きしない。プラン変更のときは新しいプラン名を planName に入れる（変更理由は memo）。対象は list_subscriptions の id で指定し、適用開始日 effectiveFrom を必ず指定する。" +
+    "同じ適用開始日の料金は追加できない。既存の適用開始日は list_subscriptions を includeHistory: true で呼んで priceHistory の effectiveFrom を確かめる。" +
     "内容を利用者に確認してから呼ぶ。",
   inputSchema: {
     type: "object",
     properties: {
-      subscriptionId: { type: "integer", minimum: 1, description: "asset_manager_subscriptions が返したサブスク ID。" },
+      subscriptionId: { type: "integer", minimum: 1, description: "list_subscriptions が返したサブスク ID。" },
       amount: { type: "number", minimum: 0, description: "1回あたりの改定後の請求額。" },
       currency: { type: "string", enum: ["JPY", "USD"] },
       billingCycle: { type: "string", enum: ["MONTHLY", "YEARLY"] },
@@ -831,7 +831,7 @@ function parseTarget(args: Record<string, unknown>): { subscriptionId: number; e
     return "subscriptionId は正の整数で指定してください";
   }
   const expectedName = typeof args["expectedName"] === "string" ? args["expectedName"].trim() : "";
-  if (!expectedName) return "expectedName は必須です（asset_manager_subscriptions で確認した契約名を指定してください）";
+  if (!expectedName) return "expectedName は必須です（list_subscriptions で確認した契約名を指定してください）";
   return { subscriptionId, expectedName };
 }
 
@@ -908,7 +908,7 @@ async function updateSubscription(
   const after = reread.ok ? reread.subscriptions.find((entry) => entry["id"] === target.subscriptionId) : undefined;
   const warnings: string[] = [];
   if (after && after["status"] === "ENDED") warnings.push("終了日が過ぎているため、この契約は終了（ENDED）として扱われます");
-  if (!after) warnings.push("更新後の再取得に失敗しました。asset_manager_subscriptions で反映を確認してください");
+  if (!after) warnings.push("更新後の再取得に失敗しました。list_subscriptions で反映を確認してください");
   return result({
     status: "updated",
     applied: true,
@@ -929,26 +929,26 @@ function withNotApplied(failure: ToolResult, fallbackReason?: string): ToolResul
   if ((httpStatus === 404 || httpStatus === 405) && /^Asset ManagerがHTTP/.test(reason)) {
     reason = `${reason}。Asset Manager側に契約編集API（PATCH /api/subscriptions/:id）が未反映の可能性があります`;
   }
-  if (httpStatus === 409) reason = `${reason}（直前に別の更新があった可能性があります。asset_manager_subscriptions で最新の状態を確認してから再実行してください）`;
+  if (httpStatus === 409) reason = `${reason}（直前に別の更新があった可能性があります。list_subscriptions で最新の状態を確認してから再実行してください）`;
   return { content: [{ type: "text", text: JSON.stringify({ ...body, status: "error", applied: false, reason: `${reason}。変更は反映されていません` }, null, 2) }], isError: failure.isError };
 }
 
 const TARGET_PROPERTIES = {
-  subscriptionId: { type: "integer", minimum: 1, description: "asset_manager_subscriptions が返した契約ID。" },
+  subscriptionId: { type: "integer", minimum: 1, description: "list_subscriptions が返した契約ID。" },
   expectedName: {
     type: "string",
-    description: "対象の契約名（asset_manager_subscriptions で確認した名前）。IDの契約名と一致しなければ何も変更しない。",
+    description: "対象の契約名（list_subscriptions で確認した名前）。IDの契約名と一致しなければ何も変更しない。",
   },
 } as const;
 
 export const assetManagerUpdateSubscriptionTool: Tool = {
-  name: "asset_manager_update_subscription",
+  name: "update_subscription",
   description:
     "Asset Managerの既存サブスク（契約）の項目を編集する書き込みツール。**指定した項目だけを変更し、未指定の項目と料金・支払方法の履歴は保持する。**" +
     "編集できるのは名前・支払方法・ラベル・メモ・開始日・終了日・自動更新・解約予定（cancelPlanned）。削除と料金の上書きはできない。" +
-    "使い分け: 新しい契約は asset_manager_create_subscription、値上げ・プラン変更は asset_manager_add_subscription_price（履歴を足す）、" +
-    "解約の記録は asset_manager_record_subscription_cancellation、それ以外の契約情報の修正はこのツール。" +
-    "呼ぶ前に asset_manager_subscriptions（name で絞れる）で対象を確かめ、候補が複数ある・名前が曖昧なときは利用者に選んでもらう。" +
+    "使い分け: 新しい契約は create_subscription、値上げ・プラン変更は add_subscription_price（履歴を足す）、" +
+    "解約の記録は record_subscription_cancellation、それ以外の契約情報の修正はこのツール。" +
+    "呼ぶ前に list_subscriptions（name で絞れる）で対象を確かめ、候補が複数ある・名前が曖昧なときは利用者に選んでもらう。" +
     "subscriptionId と expectedName の両方が一致しないと変更しない。変更内容を利用者に確認してから呼ぶ。" +
     "支払方法を変えるときは適用開始日 paymentMethodEffectiveFrom も渡す（支払方法の履歴に1件追加される）。" +
     "labels は渡した配列で置き換える（全件を渡す）。endDate: null で終了日を消す。memo: null でメモを消す。" +
@@ -982,7 +982,7 @@ export const assetManagerUpdateSubscriptionTool: Tool = {
 };
 
 export const assetManagerRecordSubscriptionCancellationTool: Tool = {
-  name: "asset_manager_record_subscription_cancellation",
+  name: "record_subscription_cancellation",
   description:
     "Asset Managerの契約へ、解約の記録を残す書き込みツール。**台帳の記録だけで、事業者サイトでの解約手続きそのものは行わない**" +
     "（「解約した」ではなく「解約手続き済みと記録した」と報告する）。" +
@@ -991,9 +991,9 @@ export const assetManagerRecordSubscriptionCancellationTool: Tool = {
     "procedure_completed＝事業者での解約手続きが終わった（自動更新を停止し、終了日 usableUntil＝利用できる最終日を設定し、メモに手続き完了を追記する。" +
     "終了日までは利用中・過ぎると終了として表示され、停止後の更新請求は出ない）。" +
     "利用が終わった（ENDED）状態は終了日が過ぎれば自動でなるので、別途記録しない。" +
-    "解約を取り消すときは asset_manager_update_subscription（cancelPlanned: false・autoRenew: true・endDate: null）を使う。" +
+    "解約を取り消すときは update_subscription（cancelPlanned: false・autoRenew: true・endDate: null）を使う。" +
     "メモは既存の内容を残して1行追記する。同じ内容の再実行は status: unchanged。" +
-    "呼ぶ前に asset_manager_subscriptions で対象を確かめ、subscriptionId と expectedName が一致しないと変更しない。内容を利用者に確認してから呼ぶ。",
+    "呼ぶ前に list_subscriptions で対象を確かめ、subscriptionId と expectedName が一致しないと変更しない。内容を利用者に確認してから呼ぶ。",
   inputSchema: {
     type: "object",
     properties: {
@@ -1028,7 +1028,7 @@ export const assetManagerRecordSubscriptionCancellationTool: Tool = {
     return updateSubscription(target, (before) => {
       const existing = memoOf(before["memo"]);
       const memo = existing?.includes(line) ? existing : existing ? `${existing}\n${line}` : line;
-      if (memo.length > MAX_MEMO_LENGTH) return `メモが${MAX_MEMO_LENGTH}文字を超えるため追記できません。asset_manager_update_subscription でメモを整理してください`;
+      if (memo.length > MAX_MEMO_LENGTH) return `メモが${MAX_MEMO_LENGTH}文字を超えるため追記できません。update_subscription でメモを整理してください`;
       return { autoRenew: false, cancelPlanned: true, endDate: usableUntil, memo };
     });
   },
@@ -1046,7 +1046,7 @@ const MAX_CARD_WITHDRAWAL_AMOUNT = 100_000_000;
  * メールの確定額との食い違いを見つけるための読み取りで、何も書かない。
  */
 export const assetManagerCardWithdrawalsTool: Tool = {
-  name: "asset_manager_card_withdrawals",
+  name: "list_card_withdrawals",
   description:
     "Asset Managerが持つ、今後のカード引き落とし予定（見込み）を返す。読み取り専用。" +
     "予定ごとに、請求額（billedAmountJpy: 確定額があればそれ、無ければ引き落としの振替の額、それも無ければ推計）・" +
@@ -1056,7 +1056,7 @@ export const assetManagerCardWithdrawalsTool: Tool = {
     "カード会社のメールの確定額と見込みが食い違っていないかを確かめるときに呼ぶ。" +
     "メールの額と比べるのは billedAmountJpy（引き落とし後は amountJpy が残りの0円などになるため、amountJpy と比べると食い違いと誤判定する）。" +
     "billedAmountJpy が無い応答（Asset Manager が asset-manager#1653 より前）では amountJpy が請求額。" +
-    "食い違いがあって確定額で上書きするときは、別ツール asset_manager_confirm_card_withdrawal を使う（このツールは書き込まない）。" +
+    "食い違いがあって確定額で上書きするときは、別ツール confirm_card_withdrawal を使う（このツールは書き込まない）。" +
     "days は今後何日分か（1〜62。省略時はAsset Managerの既定の30日）。",
   inputSchema: {
     type: "object",
@@ -1088,10 +1088,10 @@ const CONFIRM_CARD_WITHDRAWAL_FIELDS = ["cardId", "cardName", "paymentDate", "am
  * 入力は固定の項目だけを通し、知らない項目は黙って捨てず拒否する（Morrowの許可リストと承認カードから呼ぶ前提）。
  */
 export const assetManagerConfirmCardWithdrawalTool: Tool = {
-  name: "asset_manager_confirm_card_withdrawal",
+  name: "confirm_card_withdrawal",
   description:
     "カード会社のメールに書かれた確定の引き落とし額で、Asset Managerのカード引き落とし見込みを上書きする書き込みツール。" +
-    "先に asset_manager_card_withdrawals で見込みと食い違っていることを確かめ、利用者の承認を得てから呼ぶ。" +
+    "先に list_card_withdrawals で見込みと食い違っていることを確かめ、利用者の承認を得てから呼ぶ。" +
     "カードは cardId（cards で確かめた id）か cardName（口座名か短い名前と完全一致）のどちらかで指定する。" +
     "sourceKey にはメールの Message-ID など、そのメールを一意に表す値を入れる。これが冪等キーで、" +
     "同じ sourceKey・同じ内容の再送は何も変えない（result: unchanged）。同じ sourceKey で内容が違うと取り違えの疑いとして上書きせず status: error を返す。" +

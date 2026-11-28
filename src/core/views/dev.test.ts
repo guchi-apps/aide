@@ -333,8 +333,8 @@ describe("summarizeDev", () => {
       { name: "00.check-user", color: "#d73a4a", description: "ユーザーの確認・指示が必要" },
       { name: "11.local", color: "#0e8a16", description: null },
     ]);
-    // 起票に使う候補であることが読み取れること（aide_create_issue の labels に渡す名前）。
-    assert.match(detailed.note, /aide_create_issue/);
+    // 起票に使う候補であることが読み取れること（create_issue の labels に渡す名前）。
+    assert.match(detailed.note, /create_issue/);
   });
 
   it("俯瞰ではラベルを返さない（26リポジトリぶんは要らない）", () => {

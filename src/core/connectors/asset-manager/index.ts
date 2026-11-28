@@ -11,7 +11,7 @@ import type { AssetManagerSubscriptionsSnapshot } from "./types.ts";
  * 月額換算・次回請求日・契約状況・円換算は向こうが計算済みで、こちらで再実装すれば必ずズレる。
  * そのため**計算済みの値を受け取る**（相手の仕様は `docs/subscriptions.md`）。
  *
- * 認証・宛先は MCP の `asset_manager_*` ツール（取り込み・サブスクの読み書き）と同じ
+ * 認証・宛先は MCP のAsset Manager向けツール（`import_payment`・サブスクの読み書き）と同じ
  * `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` と `AIDE_ASSET_MANAGER_URL`。**新しい環境変数・secret は要らない。**
  * `fetch` しか使わないので実行時依存も増えない。
  */

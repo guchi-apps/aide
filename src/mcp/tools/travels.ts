@@ -11,7 +11,7 @@ import type { Tool, ToolResult } from "../types.ts";
 /**
  * YoteiFlowの「移動」（TravelPlan）の作成と読戻し（aide#707）。
  *
- * **通常のGoogleカレンダー予定は作らない。** 予定は `aide_create_event` の役割で、ここは移動専用。
+ * **通常のGoogleカレンダー予定は作らない。** 予定は `create_event` の役割で、ここは移動専用。
  * 既存の予定・推定移動は変更も削除もしない（作成専用。更新・削除の口を持たない）。
  * 読み取り（`travel:read`）と書き込み（`travel:write`）はOAuth scopeも別。
  * 契約の正本は dayspan の docs/internal-api.md。
@@ -34,14 +34,14 @@ const NEXT: Record<TravelFailureKind, string> = {
   invalid: "入力が拒否されました（未登録）。内容を直して、同じ idempotencyKey のまま呼び直せます。",
   not_found: "該当の移動がありません。",
   duplicate:
-    "同じ内容の移動が既にあります（未登録）。existingTravelId を aide_get_travel で確認し、同じ移動なら何もしない。" +
+    "同じ内容の移動が既にあります（未登録）。existingTravelId を get_travel で確認し、同じ移動なら何もしない。" +
     "別の移動として作る場合だけ、利用者の確認後に confirmDuplicate: true を付けて呼び直す。",
   idempotency_conflict: "同じ idempotencyKey で内容が違います。内容を変えるなら新しい idempotencyKey を使う。",
   in_progress: "同じ idempotencyKey の処理が実行中です。retryAfterSeconds 後に**同じ idempotencyKey・同じ内容**で再送する。",
   unavailable: "YoteiFlow側が移動APIを受け付けていません（未登録）。時間を置いて再試行する。",
   result_unknown:
     "**登録されたか不明です。** 新しい idempotencyKey で作り直さず、**同じ idempotencyKey・同じ内容**で再送する" +
-    "（保存済みなら二重には作られない）。再送後は aide_get_travel か aide_schedule の対象日で確認する。",
+    "（保存済みなら二重には作られない）。再送後は get_travel か list_events の対象日で確認する。",
 };
 
 function failure(result: Extract<TravelApiResult, { ok: false }>): ToolResult {
@@ -60,13 +60,13 @@ function failure(result: Extract<TravelApiResult, { ok: false }>): ToolResult {
 }
 
 export const createTravelTool: Tool = {
-  name: "aide_create_travel",
+  name: "create_travel",
   requiredScopes: TRAVEL_WRITE,
   description:
     "航空便などの移動を、YoteiFlowの「移動」（TravelPlan）として1件登録する。**書き込みを伴うツール。**" +
-    "通常のGoogleカレンダー予定は作らない（予定は aide_create_event）。既存の予定・推定移動は変更・削除しない。" +
+    "通常のGoogleカレンダー予定は作らない（予定は create_event）。既存の予定・推定移動は変更・削除しない。" +
     "「移動として登録して」と明示的に頼まれたときだけ呼ぶ。会話に移動の話が出ただけでは呼ばない。" +
-    "**呼ぶ前に、先に aide_schedule で同日の既存の移動・予定との重複を確認し、" +
+    "**呼ぶ前に、先に list_events で同日の既存の移動・予定との重複を確認し、" +
     "出発地・目的地・交通手段・出発/到着日時（タイムゾーン）を復唱して利用者の確認を取ること。**" +
     "航空便の便名・座席・予約番号は note に入れてよい（応答や会話の要約に再掲しない）。" +
     "交通手段は mode（" + TRAVEL_MODES.join("/") + "）。**航空便は OTHER で登録し、PUBLIC_TRANSIT にしない**" +
@@ -75,9 +75,9 @@ export const createTravelTool: Tool = {
     "**同じ値・同じ内容**で再送する（作り直さない）。内容が変わるときだけ新しい値にする。" +
     "応答は saved（保存成否）と googleExport（Google書き出しの成否）が別。書き出しが failed でも移動は保存済みで、" +
     "同じ idempotencyKey で再送すると書き出しだけやり直す。" +
-    "**ツール応答だけで成功と断定せず**、travelId を aide_get_travel で読み戻すか、aide_schedule の対象日で確認すること。" +
+    "**ツール応答だけで成功と断定せず**、travelId を get_travel で読み戻すか、list_events の対象日で確認すること。" +
     "確認なしで登録したくないときは dryRun: true（YoteiFlowへは送らず、形式検査と正規化後の内容だけ返す。" +
-    "**同一内容の既存移動（重複）は実登録時に初めて分かる**ので、重複は先に aide_schedule で確認する）。",
+    "**同一内容の既存移動（重複）は実登録時に初めて分かる**ので、重複は先に list_events で確認する）。",
   inputSchema: {
     type: "object",
     properties: {
@@ -113,7 +113,7 @@ export const createTravelTool: Tool = {
         duplicateChecked: false,
         note:
           "登録していません。形式検査のみで、同一内容の既存移動（重複）は未確認です。" +
-          "同日の既存の移動・予定を aide_schedule で確認し、利用者がよければ dryRun を外して呼び直してください。",
+          "同日の既存の移動・予定を list_events で確認し、利用者がよければ dryRun を外して呼び直してください。",
       });
     }
 
@@ -129,21 +129,21 @@ export const createTravelTool: Tool = {
         (exportStatus === "failed"
           ? "移動は保存済みですが、Googleカレンダーへの書き出しに失敗しています。同じ idempotencyKey・同じ内容で再送すると書き出しだけやり直します。"
           : "") +
-        "成功を断定せず、travelId を aide_get_travel で読み戻すか aide_schedule の対象日で確認してください。",
+        "成功を断定せず、travelId を get_travel で読み戻すか list_events の対象日で確認してください。",
     });
   },
 };
 
 export const getTravelTool: Tool = {
-  name: "aide_get_travel",
+  name: "get_travel",
   requiredScopes: TRAVEL_READ,
   description:
     "YoteiFlowの移動（TravelPlan）を travelId で1件読み戻す読み取りツール。" +
-    "aide_create_travel の登録結果の確認に使う。出発地・目的地・交通手段・日時・メモとGoogle書き出し状態（googleExport）を返す。" +
-    "aide_schedule の travels と同じ正本。変更はしない。",
+    "create_travel の登録結果の確認に使う。出発地・目的地・交通手段・日時・メモとGoogle書き出し状態（googleExport）を返す。" +
+    "list_events の travels と同じ正本。変更はしない。",
   inputSchema: {
     type: "object",
-    properties: { travelId: { type: "string", description: "aide_create_travel が返した travelId。" } },
+    properties: { travelId: { type: "string", description: "create_travel が返した travelId。" } },
     required: ["travelId"],
     additionalProperties: false,
   },

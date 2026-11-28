@@ -10,11 +10,11 @@ import type { Tool, ToolResult } from "../types.ts";
  * 予定の新規作成（aide#243）。
  *
  * 起点は guchi-apps/aide-bot#184——秘書（aide-bot）から声で予定を登録できるようにしたい、
- * という要望。予定の読み取りは `aide_schedule`（aide#173）で既に届いているが、登録の道具が
+ * という要望。予定の読み取りは `list_events`（aide#173）で既に届いているが、登録の道具が
  * 無かった。README「書き込みをどこまで持つか」の3条件は
  * `src/core/connectors/dayspan/write.ts` を参照。
  *
- * **このツールは作成だけ。** 変更・削除は `aide_update_event` / `aide_delete_event`（aide#493）が
+ * **このツールは作成だけ。** 変更・削除は `update_event` / `delete_event`（aide#493）が
  * 別に持つ（読み取り・書き込みを分けるのと同じ理由で、操作ごとに道具を分けている）。
  *
  * **`dryRun` を持つ**（#373）。登録前に「何が入るか」だけを
@@ -30,15 +30,15 @@ function json(payload: unknown): ToolResult {
 }
 
 export const createEventTool: Tool = {
-  name: "aide_create_event",
+  name: "create_event",
   description:
     "予定を1件、Googleカレンダー（DaySpan経由）へ新規作成する。" +
     "**書き込みを伴うツール。**" +
     "「予定を入れて」「カレンダーに登録して」と明示的に頼まれたときだけ呼ぶ。" +
     "会話に予定の話が出ただけでは呼ばない。" +
     "**登録前にタイトル・日時を復唱し、利用者に確認を取ってから呼ぶこと**" +
-    "（間違えたときの修正は aide_update_event・aide_delete_event になり、手数が増えるため）。" +
-    "**登録先も内容から選ぶ。** 仕事・遊びなど予定の性質が分かるときは、先に aide_schedule で既存予定を確認し、" +
+    "（間違えたときの修正は update_event・delete_event になり、手数が増えるため）。" +
+    "**登録先も内容から選ぶ。** 仕事・遊びなど予定の性質が分かるときは、先に list_events で既存予定を確認し、" +
     "events の calendarName と calendarId から対応するカレンダーを選んで calendarId を明示して渡すこと。" +
     "候補が返らない、または内容から選べないときは calendarId を省き、DaySpan側の既定の保存先を使うこと。" +
     "startTime・endTime は両方指定するか両方省略する（省略すると終日の予定になる）。" +
@@ -48,7 +48,7 @@ export const createEventTool: Tool = {
     "1回の登録につき1つ決め、再送では**同じ値・同じ内容**で呼ぶと、予定を重複して作らず最初の結果を返す" +
     "（内容を変えるなら新しいキー。同じキーで内容が違うと idempotency_conflict）。" +
     "**タイムアウト・通信断で結果不明（outcomeUnknown: true）になったときは、予定が作られている可能性がある。**" +
-    "同じキーで再送しても作成は再実行せず、同じ結果不明を返すだけ。先に aide_schedule で予定が作られたか確認し、" +
+    "同じキーで再送しても作成は再実行せず、同じ結果不明を返すだけ。先に list_events で予定が作られたか確認し、" +
     "無いと分かったときだけ**新しいキー**で作り直すこと（確認せずに作り直すと重複する）。" +
     "**日時があやふやなまま登録したくないときは dryRun: true で呼ぶ**と、" +
     "登録せずに「何が入るか」だけを返す。",
@@ -79,7 +79,7 @@ export const createEventTool: Tool = {
       calendarId: {
         type: "string",
         description:
-          "登録先のカレンダーID。内容に合う既存カレンダーを選べるときは、aide_schedule の events[].calendarId を渡す。" +
+          "登録先のカレンダーID。内容に合う既存カレンダーを選べるときは、list_events の events[].calendarId を渡す。" +
           "候補が無い・分類が曖昧なときは省き、DaySpan側の既定の保存先へ登録する。",
       },
       idempotencyKey: {
@@ -151,7 +151,7 @@ export const createEventTool: Tool = {
           reason: outcome.reason,
           note:
             "予定が作られたか分かりません（DaySpan側で作成済みの可能性があります）。" +
-            "aide_schedule で該当の予定があるか確認してください。" +
+            "list_events で該当の予定があるか確認してください。" +
             (keyResult.key
               ? "同じ idempotencyKey での再送は作成をやり直しません。予定が無いと確認できたときだけ、新しい idempotencyKey で作り直してください。"
               : "確認せずに作り直すと重複します。"),

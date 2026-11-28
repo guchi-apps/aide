@@ -95,7 +95,7 @@ describe("toRoomButtons・normalizeName", () => {
   });
 });
 
-describe("aide_room_press の宣言", () => {
+describe("press_room_button の宣言", () => {
   it("id・expectedName が必須で、知らない引数を受け付けない", () => {
     assert.deepEqual(roomPressTool.inputSchema["required"], ["id", "expectedName"]);
     assert.equal(roomPressTool.inputSchema["additionalProperties"], false);
@@ -106,7 +106,7 @@ describe("aide_room_press の宣言", () => {
   });
 });
 
-describe("aide_room_buttons", () => {
+describe("list_room_buttons", () => {
   it("トークンが無ければ未設定として返し、myroom へは問い合わせない", async () => {
     delete process.env["AIDE_MYROOM_CONTROL_TOKEN"];
     const payload = parse(await roomButtonsTool.handler({}, CTX));
@@ -140,7 +140,7 @@ describe("aide_room_buttons", () => {
   });
 });
 
-describe("aide_room_press", () => {
+describe("press_room_button", () => {
   it("IDと名前が今の登録と一致すれば押す", async () => {
     const payload = parse(await roomPressTool.handler({ id: "l-on", expectedName: "照明/点ける" }, CTX));
     assert.equal(payload["ok"], true);

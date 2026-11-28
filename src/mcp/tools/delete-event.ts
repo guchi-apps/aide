@@ -23,12 +23,12 @@ function json(payload: unknown): ToolResult {
 }
 
 export const deleteEventTool: Tool = {
-  name: "aide_delete_event",
+  name: "delete_event",
   description:
     "既存の予定を1件削除する（Googleカレンダー・DaySpan経由）。**書き込みを伴うツール。この経路から元に戻せない。**" +
     "「予定を消して」「キャンセルして」と明示的に頼まれたときだけ呼ぶ。" +
-    "対象は **aide_schedule が返した予定の id・calendarId・title をそのまま** 渡して指す" +
-    "（先に aide_schedule で予定を引くこと。IDを推測しない）。" +
+    "対象は **list_events が返した予定の id・calendarId・title をそのまま** 渡して指す" +
+    "（先に list_events で予定を引くこと。IDを推測しない）。" +
     "**削除前に「どの予定（日時・タイトル）を消すか」を復唱し、利用者に確認を取ってから呼ぶこと。**" +
     "title には予定の**現在のタイトル**を渡す。DaySpan側が一致を確かめ、違えば何も消さずに" +
     "kind: conflict と currentTitle を返す（その場合は利用者へ伝えて確かめ直す）。" +
@@ -38,14 +38,14 @@ export const deleteEventTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      eventId: { type: "string", description: "削除する予定の id（aide_schedule の events[].id）。" },
+      eventId: { type: "string", description: "削除する予定の id（list_events の events[].id）。" },
       calendarId: {
         type: "string",
-        description: "その予定のあるカレンダーID（aide_schedule の events[].calendarId）。",
+        description: "その予定のあるカレンダーID（list_events の events[].calendarId）。",
       },
       title: {
         type: "string",
-        description: "削除する予定の現在のタイトル（aide_schedule の events[].title）。一致しなければ消えない。",
+        description: "削除する予定の現在のタイトル（list_events の events[].title）。一致しなければ消えない。",
       },
       dryRun: {
         type: "boolean",

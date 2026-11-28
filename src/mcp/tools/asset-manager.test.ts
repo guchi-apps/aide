@@ -19,7 +19,7 @@ function parsed(result: ToolResult): unknown {
   return JSON.parse(result.content[0]!.text);
 }
 
-describe("asset_manager_import_payment", () => {
+describe("import_payment", () => {
   it("入力スキーマでgmailMessageIdとconfidenceを必須にする", () => {
     assert.deepEqual(assetManagerImportPaymentTool.inputSchema.required, ["gmailMessageId", "confidence"]);
   });
@@ -498,7 +498,7 @@ describe("asset_manager_import_payment", () => {
   });
 });
 
-describe("asset_manager_subscriptions", () => {
+describe("list_subscriptions", () => {
   const SUBSCRIPTIONS = {
     status: "ok",
     asOf: "2026-09-20",
@@ -721,15 +721,15 @@ describe("asset_manager_subscriptions", () => {
     }
   });
 
-  it("ツール説明で、金額の読み方・解約予定・excludedFromTotal・aide_fixed_costsとの使い分けを示す", () => {
+  it("ツール説明で、金額の読み方・解約予定・excludedFromTotal・get_fixed_costsとの使い分けを示す", () => {
     const description = assetManagerSubscriptionsTool.description;
-    for (const keyword of ["monthlyAmountJpy", "amount", "SCHEDULED_TO_END", "ENDED", "excludedFromTotal", "aide_fixed_costs", "includeEnded"]) {
+    for (const keyword of ["monthlyAmountJpy", "amount", "SCHEDULED_TO_END", "ENDED", "excludedFromTotal", "get_fixed_costs", "includeEnded"]) {
       assert.ok(description.includes(keyword), keyword);
     }
   });
 });
 
-describe("asset_manager_create_subscription", () => {
+describe("create_subscription", () => {
   const PRICE = {
     amount: 1080,
     currency: "JPY",
@@ -864,7 +864,7 @@ describe("asset_manager_create_subscription", () => {
   });
 });
 
-describe("asset_manager_add_subscription_price", () => {
+describe("add_subscription_price", () => {
   const PRICE = {
     amount: 1490,
     currency: "JPY",
@@ -947,7 +947,7 @@ describe("asset_manager_add_subscription_price", () => {
   });
 });
 
-describe("asset_manager_create_subscription の重複確認（#642）", () => {
+describe("create_subscription の重複確認（#642）", () => {
   it("類似名の既存契約があれば登録せず候補を返す。allowDuplicate: true なら登録する", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
     process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
@@ -978,7 +978,7 @@ describe("asset_manager_create_subscription の重複確認（#642）", () => {
   });
 });
 
-describe("asset_manager_update_subscription / record_subscription_cancellation（#642）", () => {
+describe("update_subscription / record_subscription_cancellation（#642）", () => {
   const BEFORE = {
     id: 5, name: "Claude Pro", status: "AUTO_RENEWING", paymentMethod: "楽天カード",
     startDate: "2026-01-01", endDate: null, autoRenew: true, cancelPlanned: false, memo: "個人用",
@@ -1135,7 +1135,7 @@ describe("asset_manager_update_subscription / record_subscription_cancellation�
   });
 });
 
-describe("asset_manager_subscriptions の name 絞り込み（#642）", () => {
+describe("list_subscriptions の name 絞り込み（#642）", () => {
   it("全角半角・大文字小文字を無視した部分一致で絞り、件数を返す", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
     process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
@@ -1151,7 +1151,7 @@ describe("asset_manager_subscriptions の name 絞り込み（#642）", () => {
   });
 });
 
-describe("asset_manager_card_withdrawals / asset_manager_confirm_card_withdrawal（#855）", () => {
+describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   const ctx = { sessionId: null };
 
   function stubFetch(handler: (url: string, init?: RequestInit) => Response) {

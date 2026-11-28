@@ -168,7 +168,7 @@ describe("parseImportArgs", () => {
   });
 });
 
-describe("kurashio_import_kepco_hourly", () => {
+describe("import_hourly_power_usage", () => {
   it("登録して読み戻し、一致したときだけ created（書込トークンで送る）", async () => {
     const k = fakeKurashio();
     const args = csvLikeArgs("2026-10-01", "2026-10-02");
@@ -311,7 +311,7 @@ describe("kurashio_import_kepco_hourly", () => {
     const k = fakeKurashio({ importResponse: () => json(502, {}) });
     const res = await createKurashioImportKepcoHourlyTool(deps(k.fetchImpl)).handler(ARGS, { sessionId: null });
     assert.equal(body(res)["status"], "unknown");
-    assert.equal(body(res)["lookup"]["tool"], "kurashio_get_kepco_hourly");
+    assert.equal(body(res)["lookup"]["tool"], "get_hourly_power_usage");
   });
 
   it("書込トークンが無ければ not_configured で何も送らない", async () => {
@@ -339,7 +339,7 @@ describe("kurashio_import_kepco_hourly", () => {
   });
 });
 
-describe("kurashio_get_kepco_hourly", () => {
+describe("get_hourly_power_usage", () => {
   it("読み取り用トークンで期間を照会する", async () => {
     const k = fakeKurashio({ stored: [{ date: "2026-10-01", hour: 0, kwh: 0.4 }] });
     const res = await createKurashioGetKepcoHourlyTool(deps(k.fetchImpl)).handler({ start: "2026-10-01", end: "2026-10-02" }, { sessionId: null });

@@ -23,8 +23,8 @@ const parse = (r: { content: { text: string }[] }) => JSON.parse(r.content[0]!.t
 describe("作業報告ツール", () => {
   it("読み取りと書き込みは別scopeで、カタログに登録されている", () => {
     const registry = buildToolRegistry();
-    assert.deepEqual(registry.get("aide_report_work")?.requiredScopes, ["work-reports:write"]);
-    assert.deepEqual(registry.get("aide_work_reports")?.requiredScopes, ["work-reports:read"]);
+    assert.deepEqual(registry.get("report_work")?.requiredScopes, ["work-reports:write"]);
+    assert.deepEqual(registry.get("list_work_reports")?.requiredScopes, ["work-reports:read"]);
   });
 
   it("保存成功の情報を返し、読取ツールから同じ状態が読める", async () => {
