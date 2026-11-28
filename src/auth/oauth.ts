@@ -50,6 +50,9 @@ export const WORKER_ASSIGNMENT_WRITE_SCOPE = "worker-assignment:write";
  * 付与する（認可時にGoogleログインの本人をトークンへ記録する。`AuthorizedSubject`）。
  */
 export const MAIL_READ_SCOPE = "mail:read";
+/** 固定の買い物リスト（#926）。照会と追加・購入済みの切り替えは別の承認単位にする。 */
+export const SHOPPING_READ_SCOPE = "shopping:read";
+export const SHOPPING_WRITE_SCOPE = "shopping:write";
 const SUPPORTED_SCOPES = new Set([
   TASK_READ_SCOPE,
   TASK_WRITE_SCOPE,
@@ -68,6 +71,8 @@ const SUPPORTED_SCOPES = new Set([
   SALARY_AGENT_WRITE_SCOPE,
   WORKER_ASSIGNMENT_WRITE_SCOPE,
   MAIL_READ_SCOPE,
+  SHOPPING_READ_SCOPE,
+  SHOPPING_WRITE_SCOPE,
 ]);
 
 /**

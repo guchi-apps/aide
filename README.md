@@ -56,6 +56,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `aide_update_event` / `aide_delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
 | `aide_create_task` / `aide_update_task` / 状態変更4本（#562） | YoteiFlow経由での固定タスクDBの正式操作 | **狭い例外**（下記） | `AIDE_DAYSPAN_TASKS_WRITE_TOKEN` とOAuth `tasks:write`（読取り双方から分離） | **例外**（下記。YoteiFlowが競合・冪等性・繰り返しを処理） |
 | `aide_create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（更新・削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
+| `aide_shopping_add` / `aide_shopping_purchased`（#926） | 固定の「🛒 買い物リスト」への項目の追加と、購入済みの付け外し | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外しは**例外**（下記。状態の変更。削除の口なし） |
 | `asset_manager_salary_commit`（#725・#728。プレビュー `asset_manager_salary_preview`・承認状態 `asset_manager_salary_approval_status`・読み戻し `asset_manager_salary_lookup` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
 | `aide_room_press`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
 | `aide_aircon_control`（aide#316） | myroom経由でのエアコンの電源・運転モード・設定温度・風量の変更（白くまくんへ運転指示を送る） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（照明の操作と共用。読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
@@ -296,6 +297,31 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 公式Notion MCPは任意ページ・DBを人が直接扱う用途、AIDEは固定タスクDBの安全な業務操作だけを扱う。YoteiFlowの`main`提供確認を先に行い、その後にAIDEをリリースし、MCPクライアントを再接続してscopeとツール定義を更新する。
 
+#### 固定の買い物リストは狭い例外（#926）
+
+`aide_shopping_list` / `aide_shopping_add` / `aide_shopping_purchased` は、Notionの「🛒 買い物リスト」データベースだけを扱う。**AIDEがNotionのAPIを直接叩くのはここだけ**で、「公式のリモートMCPがあるものは出さない」（[Core と MCP層の境界](#core-と-mcp層の境界)）の例外にする。
+
+**例外にする理由**: 利用側（Morrowのチャット）は受信メールも読む。Notionの公式MCPを直接繋ぐと買い物リスト以外のページまで読み書きでき、対象の限定が指示文だけになる。固定タスクDBを `aide_tasks` 系の業務操作に限っているのと同じ考え方で、範囲を次の2つで絞る。
+
+- **コード**: データソースIDを `src/core/connectors/notion/shopping.ts` に固定し、引数で受け取らない。`itemId` は、そのページが固定のデータソースの行だと確かめてから書き換える
+- **Notion側の権限**: 内部インテグレーションに「🛒 買い物リスト」**だけ**を接続し、そのトークンを `AIDE_NOTION_SHOPPING_TOKEN` に置く（親ページに接続すると配下も見えるので避ける）
+
+書き込み3条件の判断:
+
+1. **塞がっている経路か**: 満たさない（公式MCPでも書ける）。範囲を絞るために置く
+2. **別の資格情報か**: 満たさない。読み取りと書き込みは同じトークンで、分離はOAuth scope（`shopping:read` / `shopping:write`）で行う。このトークンで届くのは買い物リストだけ
+3. **作成だけか**: 追加は作成のみ。購入済みの付け外しは状態の変更なので例外（いつでも戻せる。買った記録は残す）。項目の削除・名前やメモの編集は持たない
+
+応答と振る舞い:
+
+- `aide_shopping_list` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
+- `aide_shopping_add` は `name`（必須）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- `aide_shopping_purchased` は `itemId` と `purchased`（省略時 `true`。`false` で取り消し）を受ける。購入済みの一覧は返さないので、取り消しは直前の応答の `id` を使う
+- 失敗は `{ok:false, kind, reason}`。トークン未設定は `unavailable`。Notionのエラー本文は中継しない
+- DBの `ほしい物`・`期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
+- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`）をNotion側で改名すると `invalid` になる
+- **既存の接続は再承認（再接続）するまで新scopeを持たない**
+
 ### 移動の登録（`aide_create_travel` / `aide_get_travel`、#707）
 
 会話から航空便などを、通常のGoogleカレンダー予定ではなくYoteiFlowの「移動」（TravelPlan）として登録する。YoteiFlowの `POST /api/internal/travels`・`GET /api/internal/travels/[id]`（yoteiflow#1432。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継するだけで、更新・削除の口は持たず、既存の通常予定・推定移動には触れない。
@@ -452,7 +478,7 @@ aide-bot向けの3ツールと `aide_research_desk_import_weekly_report` は、*
 | レイヤー | 対象 | 方針 |
 |---|---|---|
 | Core（`src/core/`） | Notion・Google系・Zaim・GitHub **すべて** | 公式APIを直接叩く。ビューとワーカーに必要なので**フルスコープ** |
-| MCP層（`src/mcp/`） | **公開のリモートMCPが無いもの** **のみ**。ツールは**1つの問い**ごとに立てる | 同じ機能のツールが2セット並ぶと、ツール選択が曖昧になりコンテキストも食う。呼び出し側が公式のリモートMCP（Notion等）へ直接繋げるものは、AIDEに口を作らない |
+| MCP層（`src/mcp/`） | **公開のリモートMCPが無いもの** **のみ**。ツールは**1つの問い**ごとに立てる | 同じ機能のツールが2セット並ぶと、ツール選択が曖昧になりコンテキストも食う。呼び出し側が公式のリモートMCP（Notion等）へ直接繋げるものは、AIDEに口を作らない（範囲を絞るための例外は[固定の買い物リスト](#固定の買い物リストは狭い例外926)） |
 
 Core をフルスコープで作っておけば、MCP層で「出す／出さない」は後からいくらでも変えられる。判断を先送りできるので、**Core は広く**始める。
 
@@ -511,7 +537,7 @@ Notion にはそれがあり、**Googleカレンダー・Gmailには無い**（a
 
 | | 公開のリモートMCP | AIDEのMCP層 |
 |---|---|---|
-| Notion | ある | **出さない**（aide-bot から直接繋げる） |
+| Notion | ある | **出さない**（aide-bot から直接繋げる）。例外は固定の買い物リストの3本だけ（[#926](#固定の買い物リストは狭い例外926)） |
 | Googleカレンダーの予定 | 無い | **出す**（`aide_schedule`。[コネクタ: DaySpan](#コネクタ-dayspan予定タスク日付リマインド移動)） |
 | Gmail | 無い | **読み取り2本だけ出す**（`aide_mail_search`・`aide_mail_get`。[メールの検索・取得（MCP）](#メールの検索取得mcp905)）。送信・整理の道具は出さない。経緯は下記 |
 
@@ -657,6 +683,7 @@ ClaudeアプリのカスタムコネクタにこのURLを登録する。**末尾
 | ツール | 内容 |
 |---|---|
 | `aide_ping` | 疎通確認。サーバー時刻・セッションIDに加え、応答中プロセスの本体バージョン（`serverVersion`。`initialize` の `serverInfo.version` と同じ値）と起動時刻（`startedAt`・UTC）を返す。本番のバージョン確認・再起動の確認にも使う |
+| `aide_shopping_list` / `aide_shopping_add` / `aide_shopping_purchased` | 固定の「🛒 買い物リスト」の未購入の一覧（scope `shopping:read`）と、追加・購入済みの付け外し（**書き込みツール**。scope `shopping:write`。`dryRun` あり。削除はしない。詳細は[固定の買い物リスト](#固定の買い物リストは狭い例外926)） |
 | `aide_connection_permissions` | 現在のMCP接続に付与されたOAuth scopeの診断（読み取り専用・scope不要）。**そのリクエストの認証結果**から `authMode`（`oauth` / `auth-disabled`）・付与済み `scopes`・`work-reports:read`/`write` 等の有無（`checks`）を返す。サーバーの対応scope一覧や要求scope、別接続の権限は返さず、入力も取らない。`authMode=auth-disabled` は開発用の認証無効起動で、全権限を仮置きしているだけでOAuthの付与ではない。scopeを判定できないときは `status=indeterminate` かつ `isError` で返し、未許可とは区別する。ツールが一覧に出ないのにscopeがある場合は、ツール公開・登録情報側の問題と切り分けられる |
 | `aide_balances` | いま持っているお金。銀行・電子マネー等の残高一覧、証券口座ごとの保有銘柄、連携口座のZaim側の最終更新。**キャッシュを読むだけ**（取得時刻と経過分数を併せて返す） |
 | `aide_fixed_costs` | 毎月出ていく固定費（サブスク・保険・税金・分割払いなど）。通貨別・支払方法別・家計簿の口座別の月額合計、契約ごとの明細、31日以内の支払予定。Asset Manager を都度叩く |

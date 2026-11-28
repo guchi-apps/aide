@@ -37,6 +37,9 @@ describe("MCPツールの登録簿", () => {
       "aide_repo_labels",
       "aide_tasks",
       "aide_get_task",
+      "aide_shopping_list",
+      "aide_shopping_add",
+      "aide_shopping_purchased",
     ]) {
       assert.ok(NAMES.includes(name), `登録されていない: ${name}`);
     }
@@ -80,6 +83,8 @@ describe("MCPツールの登録簿", () => {
       "aide_aircon_control",
       "kurashio_import_utility_bill",
       "kurashio_import_kepco_hourly",
+      "aide_shopping_add",
+      "aide_shopping_purchased",
     ]) {
       const properties = tool(name).inputSchema["properties"] as Record<string, unknown>;
       assert.ok(properties["dryRun"], `dryRun が無い: ${name}`);
@@ -92,6 +97,14 @@ describe("MCPツールの登録簿", () => {
     assert.deepEqual(registry.get("aide_tasks")?.requiredScopes, ["tasks:read"]);
     for (const name of ["aide_create_task", "aide_update_task", "aide_complete_task", "aide_reopen_task", "aide_skip_task", "aide_unskip_task"]) {
       assert.deepEqual(registry.get(name)?.requiredScopes, ["tasks:write"], name);
+    }
+  });
+
+  it("買い物リストの読み取りと書き込みはOAuth scopeでも分離する", () => {
+    const registry = buildToolRegistry();
+    assert.deepEqual(registry.get("aide_shopping_list")?.requiredScopes, ["shopping:read"]);
+    for (const name of ["aide_shopping_add", "aide_shopping_purchased"]) {
+      assert.deepEqual(registry.get(name)?.requiredScopes, ["shopping:write"], name);
     }
   });
 

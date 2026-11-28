@@ -1,0 +1,140 @@
+import {
+  addItem,
+  listCategories,
+  listUnpurchased,
+  PRIORITIES,
+  readShoppingConfig,
+  setPurchased,
+  type Priority,
+} from "../../core/connectors/notion/shopping.ts";
+import type { Tool, ToolResult } from "../types.ts";
+
+const SHOPPING_READ = ["shopping:read"] as const;
+const SHOPPING_WRITE = ["shopping:write"] as const;
+/** Notionの選択肢名の上限。 */
+const MAX_CATEGORY = 100;
+const MAX_NAME = 200;
+/** Notionのrich textの上限。 */
+const MAX_MEMO = 2000;
+
+function result(payload: unknown): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }], isError: false };
+}
+
+function invalid(reason: string): ToolResult {
+  return result({ ok: false, kind: "invalid", reason });
+}
+
+function unconfigured(): ToolResult {
+  return result({ ok: false, kind: "unavailable", reason: "未設定（AIDE_NOTION_SHOPPING_TOKEN が必要です）" });
+}
+
+/** 下見かどうか。真偽値以外は本番の書き込みへ倒さず断る。 */
+function flag(value: unknown, name: string, fallback: boolean): boolean | ToolResult {
+  if (value === undefined) return fallback;
+  return typeof value === "boolean" ? value : invalid(`${name} は true か false で指定してください`);
+}
+
+/** 省略できる文字列。空文字は省略と同じ。 */
+function optional(value: unknown, name: string, max: number): string | null | ToolResult {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return invalid(`${name} は文字列で指定してください`);
+  const trimmed = value.trim();
+  if (trimmed.length > max) return invalid(`${name} は${max}文字以内で指定してください`);
+  return trimmed || null;
+}
+
+export const shoppingListTool: Tool = {
+  name: "aide_shopping_list",
+  requiredScopes: SHOPPING_READ,
+  description:
+    "固定の「🛒 買い物リスト」の未購入の項目を読む読み取りツール。「買い物リスト見せて」に使う。各項目の id は aide_shopping_purchased に渡す。" +
+    "categories は今あるカテゴリの選択肢で、追加の前に合うものを選ぶ。hasMore が true なら一部だけの結果。購入済みの項目は返さない。タスク（aide_tasks）とは別。",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  handler: async () => {
+    const config = readShoppingConfig();
+    if (!config) return unconfigured();
+    const list = await listUnpurchased(config);
+    if (!list.ok) return result(list);
+    const categories = await listCategories(config);
+    if (!categories.ok) return result(categories);
+    return result({ ok: true, items: list.items, hasMore: list.hasMore, categories: categories.categories });
+  },
+};
+
+export const shoppingAddTool: Tool = {
+  name: "aide_shopping_add",
+  requiredScopes: SHOPPING_WRITE,
+  description:
+    "固定の「🛒 買い物リスト」へ項目を1件追加する書き込みツール。「買い物リストに入れて」に使う（タスクの作成で代用しない）。" +
+    "同名の未購入があれば作らず、created:false とその項目を返す。category は aide_shopping_list の categories から選び、合うものが無いときだけ新しい名前にする。" +
+    "dryRun: true なら作らずに内容と同名の有無だけを返す。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "項目名。数量やブランドは memo に入れる。" },
+      category: { type: "string", description: "カテゴリ（例: 食品・消耗品・日用品・趣味）。省略可。" },
+      priority: { type: "string", enum: [...PRIORITIES], description: "優先度。省略時は 中。" },
+      memo: { type: "string", description: "ブランド・数量・買う日などの補足。省略可。" },
+      dryRun: { type: "boolean", description: "true なら追加せず下見だけ返す。" },
+    },
+    required: ["name"],
+    additionalProperties: false,
+  },
+  handler: async (args) => {
+    const name = optional(args["name"], "name", MAX_NAME);
+    if (name === null) return invalid("name は必須です");
+    if (typeof name !== "string") return name;
+    const category = optional(args["category"], "category", MAX_CATEGORY);
+    if (category && typeof category !== "string") return category;
+    if (category?.includes(",")) return invalid("category にカンマは使えません");
+    const memo = optional(args["memo"], "memo", MAX_MEMO);
+    if (memo && typeof memo !== "string") return memo;
+    const priority = args["priority"] === undefined ? "中" : args["priority"];
+    if (!PRIORITIES.includes(priority as Priority)) return invalid(`priority は ${PRIORITIES.join("・")} のいずれかで指定してください`);
+    const dryRun = flag(args["dryRun"], "dryRun", false);
+    if (typeof dryRun !== "boolean") return dryRun;
+    const config = readShoppingConfig();
+    if (!config) return unconfigured();
+    const added = await addItem(config, { name, category, priority: priority as Priority, memo }, dryRun);
+    if (!added.ok) return result(added);
+    const duplicate = "id" in added.item;
+    return result({
+      ...added,
+      ...(dryRun ? { dryRun: true, wouldCreate: !duplicate } : {}),
+      ...(!added.created && duplicate ? { reason: "同名の未購入の項目があります" } : {}),
+    });
+  },
+};
+
+export const shoppingPurchasedTool: Tool = {
+  name: "aide_shopping_purchased",
+  requiredScopes: SHOPPING_WRITE,
+  description:
+    "固定の「🛒 買い物リスト」の1項目を購入済みにする書き込みツール。「〇〇を買った」に使う。purchased: false で取り消す。項目は削除しない。" +
+    "itemId は aide_shopping_list か追加の応答の id を使う。名前の合う項目が無い・複数あるときは推測で選ばず利用者に確かめる。" +
+    "dryRun: true なら変えずに対象の項目だけを返す。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      itemId: { type: "string", description: "対象の項目の id。" },
+      purchased: { type: "boolean", description: "省略時は true（購入済みにする）。false で未購入へ戻す。" },
+      dryRun: { type: "boolean", description: "true なら変更せず下見だけ返す。" },
+    },
+    required: ["itemId"],
+    additionalProperties: false,
+  },
+  handler: async (args) => {
+    const itemId = args["itemId"];
+    if (typeof itemId !== "string" || !itemId.trim()) return invalid("itemId は必須です");
+    const purchased = flag(args["purchased"], "purchased", true);
+    if (typeof purchased !== "boolean") return purchased;
+    const dryRun = flag(args["dryRun"], "dryRun", false);
+    if (typeof dryRun !== "boolean") return dryRun;
+    const config = readShoppingConfig();
+    if (!config) return unconfigured();
+    const outcome = await setPurchased(config, itemId.trim(), purchased, dryRun);
+    if (!outcome.ok) return result(outcome);
+    return result({ ...outcome, ...(dryRun ? { dryRun: true, wouldChange: outcome.item.purchased !== purchased } : {}) });
+  },
+};
