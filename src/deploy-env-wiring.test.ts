@@ -190,6 +190,7 @@ describe("本番の.envへの配線（deploy.yml）", () => {
       "AIDE_DAYSPAN_TARGET_EMAIL",
       "AIDE_GITHUB_TOKEN",
       "AIDE_GITHUB_ISSUE_TOKEN",
+      "AIDE_NOTION_SHOPPING_TOKEN",
     ]) {
       assert.ok(
         sentLines.includes(`${name}=\${${name}:-}`),
