@@ -304,7 +304,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 **例外にする理由**: 利用側（Morrowのチャット）は受信メールも読む。Notionの公式MCPを直接繋ぐと買い物リスト以外のページまで読み書きでき、対象の限定が指示文だけになる。固定タスクDBを `aide_tasks` 系の業務操作に限っているのと同じ考え方で、範囲を次の2つで絞る。
 
 - **コード**: データソースIDを `src/core/connectors/notion/shopping.ts` に固定し、引数で受け取らない。`itemId` は、そのページが固定のデータソースの行だと確かめてから書き換える
-- **資格情報**: shopping-listアプリの内部インテグレーションのトークン（`op://apps/shopping-list/notion-token`）を共用し、`AIDE_NOTION_SHOPPING_TOKEN` に置く（#931。値は複製しない）。**このトークンは「🛒 買い物リスト」のほかに「Task」データベースにも届く**（2026-11-28に読み取りで確認し、承知のうえで共用）。Notion側では絞れていないので、AIDEが触る範囲を限るのは上のコードの固定だけ。このトークンをローテーションするときは、shopping-listとAIDEの両方へ配り直す
+- **資格情報**: 運用終了した（リポジトリはアーカイブ済み）shopping-listアプリの内部インテグレーションのトークン（`op://apps/shopping-list/notion-token`）を引き続き使い、`AIDE_NOTION_SHOPPING_TOKEN` に置く（#931。値は複製しない）。**shopping-listの運用終了の手順（同リポジトリREADME「運用終了の記録」）には `apps/shopping-list` の削除があるが、`notion-token` とそのIntegrationは削除・失効しない**（消すと買い物リストのツールが使えなくなる）。**このトークンは「🛒 買い物リスト」のほかに「Task」データベースにも届く**（2026-11-28に読み取りで確認し、承知のうえで共用）。Notion側では絞れていないので、AIDEが触る範囲を限るのは上のコードの固定だけ。このトークンをローテーションするときは、AIDEへ同期して再デプロイする
 
 書き込み3条件の判断:
 
