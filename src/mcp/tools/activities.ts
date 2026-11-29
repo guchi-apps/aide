@@ -43,32 +43,74 @@ const NEXT: Record<ActivityFailureKind, string> = {
     "対象がありません（記録中でない・指定の項目や記録が無い）。何も変えていません。get_activity_status か list_activity_records で確かめてください。",
   conflict:
     "現在の状態が指定と違うため、何も変えていません。get_activity_status か list_activity_records で読み直し、利用者に確認してから呼び直してください。",
+  in_progress:
+    "**同じ idempotencyKey の要求が実行中です。記録が変わる可能性があります。** 数秒待ってから、同じ idempotencyKey・同じ内容で呼び直してください（新しいキーは使わない）。",
   unavailable: "YoteiFlow側が活動記録APIを受け付けていません。何も変えていません。時間を置いて再試行してください。",
   failed: "取得できませんでした。時間を置いて再試行してください。",
   result_unknown:
     "**反映されたか不明です。** すぐに再送せず、get_activity_status と list_activity_records で現在の状態を確かめてください。",
 };
 
-function respond(outcome: ActivityOutcome, next?: string): ToolResult {
+/** 開始だけは冪等キーを持つので、再試行の案内が他の書き込みと違う。 */
+function startFailureNext(kind: ActivityFailureKind, body: Record<string, unknown>): string | undefined {
+  // 途中で止まった開始の再送。YoteiFlowは実行し直さないので、同じキーは何度送っても同じ応答になる（#949）。
+  if (kind === "result_unknown" && body["reconciliationRequired"] === true) {
+    return "**反映されたか不明で、YoteiFlowは実行し直していません。同じ idempotencyKey で呼び直さないでください**（何度送っても同じ結果です）。get_activity_status で記録中の状態を確かめて利用者に伝え、改めて始める場合は利用者に確認してから、**新しい idempotencyKey** と、そのとき読んだ running.title・running.startedAt を expectedTitle・expectedStartedAt に渡して呼んでください（running が null なら両方 null）。";
+  }
+  if (kind === "result_unknown") {
+    return "**反映されたか不明です。** get_activity_status と list_activity_records で現在の状態を確かめてください。再試行するときは、**同じ idempotencyKey と、最初と同じ引数（expectedTitle・expectedStartedAt も読み直した値に差し替えない）**で呼びます。新しいキーで呼び直さないでください。";
+  }
+  if (body["error"] === "idempotency_key_reused") {
+    return "同じ idempotencyKey が違う内容で使われたため、この呼び出しでは何も変えていません。同じ操作の再試行なら最初と同じ引数で、別の操作なら get_activity_status で確かめてから新しいキーで呼んでください。";
+  }
+  if (body["error"] === "record_changed") {
+    const saved = body["saved"]
+      ? "**前の記録は予定として保存されました（saved がその時間帯）が、新しい記録は開始していません。** 保存されたことを利用者に伝えてください。"
+      : "記録中の状態が指定と違うため、開始していません。";
+    return `${saved}get_activity_status で読み直し、利用者に確認してから、始めるなら新しい idempotencyKey で呼んでください（同じキーは同じ結果を返すだけです）。`;
+  }
+  return undefined;
+}
+
+function respond(
+  outcome: ActivityOutcome,
+  next?: string,
+  failureNext?: typeof startFailureNext,
+): ToolResult {
   if (outcome === "unconfigured") return json(NOT_CONFIGURED);
   if (outcome.ok) return json({ ok: true, ...outcome.body, ...(next ? { next } : {}) });
   const body = outcome.body ?? {};
-  const pick = ["error", "message", "currentTitle"];
+  const pick = [
+    "error",
+    "message",
+    "currentTitle",
+    "running",
+    "saved",
+    "replayed",
+    "retryAfterSeconds",
+    "retryWithSameKey",
+    "reconciliationRequired",
+  ];
   return json({
     ok: false,
     kind: outcome.kind,
     reason: outcome.reason,
     ...Object.fromEntries(pick.filter((k) => k in body).map((k) => [k, body[k]])),
-    ...(outcome.kind === "result_unknown" ? { executed: "unknown" } : {}),
-    next: NEXT[outcome.kind],
+    ...(outcome.kind === "result_unknown" || outcome.kind === "in_progress" ? { executed: "unknown" } : {}),
+    next: failureNext?.(outcome.kind, body) ?? NEXT[outcome.kind],
   });
 }
+
+const AFTER_WRITE = "変更後の状態は get_activity_status か list_activity_records で確かめられます。";
+const REPLAYED =
+  "replayed: true は、同じ idempotencyKey の最初の実行結果を返したもので、今回は何も実行していません。running はその時点のものなので、今の状態は get_activity_status で確かめてください。";
 
 /** 検査 → dryRun → 実行の順は書き込み4本で共通。 */
 async function runWrite<T>(
   args: Record<string, unknown>,
   normalized: { input: T } | { error: string },
   send: (input: T) => Promise<ActivityOutcome>,
+  failureNext?: typeof startFailureNext,
 ): Promise<ToolResult> {
   if ("error" in normalized) return json({ ok: false, kind: "invalid", reason: normalized.error });
   if (args["dryRun"] === true) {
@@ -79,7 +121,9 @@ async function runWrite<T>(
       note: "何も変えていません（形式検査のみ。現在の記録との照合は実行時に行います）。",
     });
   }
-  return respond(await send(normalized.input), "変更後の状態は get_activity_status か list_activity_records で確かめられます。");
+  const outcome = await send(normalized.input);
+  const replayed = outcome !== "unconfigured" && outcome.ok && outcome.body["replayed"] === true;
+  return respond(outcome, replayed ? REPLAYED : AFTER_WRITE, failureNext);
 }
 
 const TIME_NOTE = "YoteiFlowの設定タイムゾーンの時刻 YYYY-MM-DDTHH:mm（秒・オフセットは付けない）";
@@ -129,6 +173,8 @@ export const startActivityTool: Tool = {
   description:
     "YoteiFlowの活動記録を始める。**書き込みを伴うツール。** 利用者が記録の開始・切り替えを明示的に頼んだときだけ呼ぶ。" +
     "**別の項目を記録中なら、そこまでを予定として保存して切り替える**（saved がその時間帯）ので、先に get_activity_status で確かめて伝える。" +
+    "**直前の get_activity_status の running.title と running.startedAt をそのまま expectedTitle・expectedStartedAt に渡す（running が null なら両方 null）**。" +
+    "idempotencyKey は開始の操作ごとに新しく作り、**同じ操作の再試行では同じキーと同じ引数を使う**。" +
     "同じ項目を記録中なら何もせず status: already_running。項目は title（自由な名前）か presetId（登録済みの項目）の一方。" +
     "dryRun: true なら送らずに内容だけ返す。",
   inputSchema: {
@@ -137,11 +183,24 @@ export const startActivityTool: Tool = {
       title: { type: "string", description: "項目名。presetId とは同時に指定しない。" },
       presetId: { type: "string", description: "get_activity_status の presets[].id。" },
       startedAt: { type: "string", description: `開始時刻。省略時は今。${TIME_NOTE}。` },
+      expectedTitle: {
+        type: ["string", "null"],
+        description: "直前の get_activity_status の running.title。何も記録していなければ null。",
+      },
+      expectedStartedAt: {
+        type: ["string", "null"],
+        description: "直前の get_activity_status の running.startedAt をそのまま。何も記録していなければ null。",
+      },
+      idempotencyKey: {
+        type: "string",
+        description: "この開始操作を表す一意な値（UUIDなど。8〜191文字、空白なし）。再試行では同じ値を使う。",
+      },
       dryRun: DRY_RUN,
     },
+    required: ["expectedTitle", "expectedStartedAt", "idempotencyKey"],
     additionalProperties: false,
   },
-  handler: (args) => runWrite(args, normalizeStartInput(args), startActivity),
+  handler: (args) => runWrite(args, normalizeStartInput(args), startActivity, startFailureNext),
 };
 
 export const stopActivityTool: Tool = {
