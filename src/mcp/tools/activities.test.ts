@@ -144,6 +144,27 @@ describe("活動記録の書き込み", () => {
     assert.deepEqual(sent[0]!.body, { title: "散歩", ...EXPECTED });
   });
 
+  it("要確認の結果不明は、同じキーで再送させず状態の確認と新しいキーを案内する", async () => {
+    respondWith(502, {
+      error: "result_unknown",
+      executed: "unknown",
+      retryWithSameKey: false,
+      reconciliationRequired: true,
+      message: "実行し直していません。",
+    });
+    const result = await run(startActivityTool, START);
+    assert.equal(result["kind"], "result_unknown");
+    assert.equal(result["executed"], "unknown");
+    assert.equal(result["retryWithSameKey"], false);
+    assert.equal(result["reconciliationRequired"], true);
+    const next = String(result["next"]);
+    assert.match(next, /同じ idempotencyKey で呼び直さないでください/);
+    assert.match(next, /get_activity_status/);
+    assert.match(next, /新しい idempotencyKey/);
+    assert.match(next, /expectedTitle・expectedStartedAt/);
+    assert.doesNotMatch(next, /新しいキーで呼び直さないでください/);
+  });
+
   it("実行中の再送は、何も変えていないと案内しない", async () => {
     respondWith(409, { error: "operation_in_progress", retryAfterSeconds: 5 });
     const result = await run(startActivityTool, START);
