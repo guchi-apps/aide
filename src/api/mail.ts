@@ -32,6 +32,8 @@ import { bearerToken, secretMatches } from "./secret.ts";
  * - `GET  /api/mail/messages/<id>/attachments/<attachmentId>` — 添付1件の中身（base64。25MB超は413 `too_large`。#867）
  * - `POST /api/mail/actions` — `{ "action": "...", "ids": ["..."], "labelId": "..." }`。持つ操作は
  *   **元に戻せるものだけ**（既読/未読・アーカイブ・受信トレイへ戻す・スター・ラベル・ゴミ箱の出し入れ）
+ * - `POST /api/mail/archive` — `{ "messageId": "...", "owner": "..." }`。**YoteiFlow専用**（#942）。持つ操作は
+ *   アーカイブだけで、認証は別の共有トークン `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`。`owner` が持ち主と違えば403
  *
  * **一覧は一部のアカウントが読めなくても200で返すが、`partial: true` と `failedAccounts`（アカウント名）を載せる。**
  * `partial` のとき `messages` には欠落がある。Morrowは巡回の成功記録（既読位置など）を進めず、次回に再取得する。
@@ -205,13 +207,36 @@ export interface MailApiDeps extends MailDeps {
   failureDelayMs?: number;
 }
 
-async function authorize(req: IncomingMessage, res: ServerResponse, deps: MailApiDeps): Promise<boolean> {
-  const expected = await (deps.token ?? mailApiToken)();
+/** YoteiFlow専用の口のトークン（#942）。Morrow向けの `AIDE_MAIL_API_TOKEN` とは共用しない。 */
+export async function mailArchiveToken(): Promise<string | null> {
+  const shared = await getSharedToken("YOTEIFLOW_MAIL_ARCHIVE_TOKEN", "aide");
+  if (shared) return shared;
+  return process.env["YOTEIFLOW_MAIL_ARCHIVE_TOKEN"] || null;
+}
+
+interface MailAuth {
+  /** 未設定のときの案内に出すトークン名。 */
+  name: string;
+  /** 認証失敗の回数を数える単位。口ごとに分ける。 */
+  scope: string;
+  token: () => Promise<string | null>;
+}
+
+const MORROW_AUTH: MailAuth = { name: "AIDE_MAIL_API_TOKEN", scope: "mail-api", token: mailApiToken };
+const ARCHIVE_AUTH: MailAuth = { name: "YOTEIFLOW_MAIL_ARCHIVE_TOKEN", scope: "mail-archive", token: mailArchiveToken };
+
+async function authorize(
+  req: IncomingMessage,
+  res: ServerResponse,
+  deps: MailApiDeps,
+  auth: MailAuth = MORROW_AUTH,
+): Promise<boolean> {
+  const expected = await (deps.token ?? auth.token)();
   if (!expected) {
-    json(res, 503, { ok: false, error: "unconfigured", message: "AIDE_MAIL_API_TOKEN が未設定のため利用できません" });
+    json(res, 503, { ok: false, error: "unconfigured", message: `${auth.name} が未設定のため利用できません` });
     return false;
   }
-  const key = `mail-api:${clientKey(req)}`;
+  const key = `${auth.scope}:${clientKey(req)}`;
   const locked = lockedFor(key);
   if (locked !== null) {
     json(res, 429, { ok: false, error: "locked", message: `試行回数の上限に達しています。${locked}秒後に再試行してください` });
@@ -220,7 +245,7 @@ async function authorize(req: IncomingMessage, res: ServerResponse, deps: MailAp
   const presented = bearerToken(req);
   if (!presented || !secretMatches(presented, expected)) {
     recordFailure(key);
-    console.warn(`[mail-api] 認証失敗: ${req.method} from=${key}`);
+    console.warn(`[${auth.scope}] 認証失敗: ${req.method} from=${key}`);
     await new Promise((resolve) => setTimeout(resolve, deps.failureDelayMs ?? FAILURE_DELAY_MS));
     json(res, 401, { ok: false, error: "unauthorized", message: "unauthorized" });
     return false;
@@ -373,25 +398,34 @@ export function parseActionBody(body: unknown): ParsedAction {
   return { action, ids, labelId };
 }
 
+/** JSON本文を読む。大きすぎる・JSONでないときは応答を返して null。 */
+async function readJsonBody(req: IncomingMessage, res: ServerResponse): Promise<{ body: unknown } | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_ACTION_BYTES) {
+      json(res, 413, { ok: false, error: "too_large" });
+      return null;
+    }
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    return { body: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown };
+  } catch {
+    json(res, 400, { ok: false, error: "invalid_json" });
+    return null;
+  }
+}
+
 export async function handleMailApiAction(req: IncomingMessage, res: ServerResponse, deps: MailApiDeps = {}): Promise<void> {
   if (!(await authorize(req, res, deps))) {
     req.resume();
     return;
   }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size > MAX_ACTION_BYTES) return json(res, 413, { ok: false, error: "too_large" });
-    chunks.push(chunk as Buffer);
-  }
-  let body: unknown;
-  try {
-    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    return json(res, 400, { ok: false, error: "invalid_json" });
-  }
-  const parsed = parseActionBody(body);
+  const read = await readJsonBody(req, res);
+  if (!read) return;
+  const parsed = parseActionBody(read.body);
   if ("error" in parsed) return json(res, 400, { ok: false, error: "invalid_request", message: parsed.error });
   const mailbox = await connectMailbox(deps);
   if (!mailbox.ok) return failure(res, mailbox.kind);
@@ -409,4 +443,32 @@ export async function handleMailApiAction(req: IncomingMessage, res: ServerRespo
     return json(res, status, { ok: false, error: result.kind, message: result.reason });
   }
   json(res, 200, { ok: true, owner: mailbox.owner, action: parsed.action, count: parsed.ids.length });
+}
+
+/**
+ * YoteiFlow専用のアーカイブ口（#942）。タスクを完了したときに元メールを受信トレイから外す。
+ * `owner`（YoteiFlowの利用者）がメールボックスの持ち主と違えば、何も変えずに403で断る。
+ */
+export async function handleMailArchive(req: IncomingMessage, res: ServerResponse, deps: MailApiDeps = {}): Promise<void> {
+  if (!(await authorize(req, res, deps, ARCHIVE_AUTH))) {
+    req.resume();
+    return;
+  }
+  const read = await readJsonBody(req, res);
+  if (!read) return;
+  const record = (typeof read.body === "object" && read.body !== null ? read.body : {}) as Record<string, unknown>;
+  const messageId = record["messageId"] as string;
+  const owner = typeof record["owner"] === "string" ? record["owner"].trim().toLowerCase() : "";
+  if (!isMessageId(messageId) || !owner) {
+    return json(res, 400, { ok: false, error: "invalid_request", message: "messageId と owner を指定してください" });
+  }
+  const mailbox = await connectMailbox(deps);
+  if (!mailbox.ok) return failure(res, mailbox.kind);
+  if (owner !== mailbox.owner) return json(res, 403, { ok: false, error: "not_owner" });
+  const result = await mailbox.inbox.archive(messageId);
+  if (!result.ok) {
+    logMailFailure("archive", result.kind, result.reason);
+    return failure(res, result.kind);
+  }
+  json(res, 200, { ok: true });
 }

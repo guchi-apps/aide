@@ -9,6 +9,7 @@ import {
   handleMailApiAttachment,
   handleMailApiList,
   handleMailApiMessage,
+  handleMailArchive,
   isLabelId,
   isMessageId,
   messageIdFromPath,
@@ -77,6 +78,12 @@ function fakeDeps(record: { queries: ListQuery[]; applied: unknown[] }, override
           : attachmentId === "1"
             ? { ok: true, value: { filename: "a.txt", mimeType: "text/plain", size: 3, data: Buffer.from("abc") } }
             : { ok: false, kind: "not_found", reason: "x" },
+      archive: async (id: string) => {
+        if (id === "missing") return { ok: false, kind: "not_found", reason: "" };
+        if (id === "broken") return { ok: false, kind: "failed", reason: "x" };
+        record.applied.push({ ids: [id], action: "archive" });
+        return { ok: true, value: undefined };
+      },
       apply: async (ids: string[], action: string, label: string | null) => {
         record.applied.push({ ids, action, label });
         return { ok: true, value: undefined };
@@ -320,5 +327,45 @@ describe("添付1件の取り出し（#867）", () => {
     const res = response();
     await handleMailApiAttachment(request("/x", {}), res, "/api/mail/messages/m1/attachments/1", deps());
     assert.equal(res.status, 401);
+  });
+});
+
+describe("YoteiFlow専用のアーカイブ口（#942）", () => {
+  let record: { queries: ListQuery[]; applied: unknown[] };
+  beforeEach(() => {
+    resetRateLimits();
+    record = { queries: [], applied: [] };
+  });
+
+  async function call(body: unknown, headers: Record<string, string> = auth, overrides: Partial<MailApiDeps> = {}) {
+    const res = response();
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    await handleMailArchive(request("/api/mail/archive", headers, text, "POST"), res, fakeDeps(record, overrides));
+    return res;
+  }
+
+  const valid = { messageId: "abc123", owner: " ME@example.com " };
+
+  it("持ち主のメールならアーカイブする（大文字小文字は問わない）", async () => {
+    const res = await call(valid);
+    assert.deepEqual([res.status, res.body], [200, { ok: true }]);
+    assert.deepEqual(record.applied, [{ ids: ["abc123"], action: "archive" }]);
+  });
+
+  it("持ち主違い・他のトークン・未設定・不正な本文では何も変えない", async () => {
+    const other = await call({ ...valid, owner: "other@example.com" });
+    assert.deepEqual([other.status, other.body?.["error"]], [403, "not_owner"]);
+    assert.equal((await call(valid, { authorization: "Bearer morrow-token" })).status, 401);
+    assert.equal((await call(valid, auth, { token: async () => null })).status, 503);
+    for (const body of ["{", {}, { messageId: "a/b", owner: "me@example.com" }, { messageId: "abc" }, "null"]) {
+      assert.equal((await call(body)).status, 400, JSON.stringify(body));
+    }
+    assert.deepEqual(record.applied, []);
+  });
+
+  it("見つからなければ404、取得元の失敗は5xx", async () => {
+    const missing = await call({ ...valid, messageId: "missing" });
+    assert.deepEqual([missing.status, missing.body?.["error"]], [404, "not_found"]);
+    assert.equal((await call({ ...valid, messageId: "broken" })).status, 502);
   });
 });

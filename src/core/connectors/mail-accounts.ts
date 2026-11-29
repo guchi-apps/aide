@@ -285,6 +285,13 @@ export class MultiMailInbox implements MailInbox {
     return member.inbox.getAttachment(split.rest, attachmentId);
   }
 
+  async archive(id: string): Promise<GmailResult<void>> {
+    const split = splitId(id);
+    const member = split ? this.find(split.key) : undefined;
+    if (!split || !member) return { ok: false, kind: "not_found", reason: "メールが見つかりません" };
+    return member.inbox.archive(split.rest);
+  }
+
   /**
    * 変更はアカウント単位でしか送れず、複数アカウントにまたがる操作は途中で失敗したときに先行アカウントだけが
    * 変更された状態になる（補償も内訳の返却もできない。#810）。そのため、1回の操作で選べるのは1アカウントのメール

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { handleAppVersion } from "./api/app-version.ts";
 import { handleImageMailSend } from "./api/image-mail.ts";
-import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage } from "./api/mail.ts";
+import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage, handleMailArchive } from "./api/mail.ts";
 import { handleIngest } from "./api/ingest.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
 import { handleTextMailSend } from "./api/text-mail.ts";
@@ -372,6 +372,14 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   }
   if (path === "/api/mail/actions" && req.method === "POST") {
     await handleMailApiAction(req, res);
+    return;
+  }
+
+  // ---- YoteiFlow専用のアーカイブ口（#942） ----
+  // タスクを完了したときに元メールをアーカイブする。持つ操作はそれだけで、トークンも
+  // Morrow向けとは別（YOTEIFLOW_MAIL_ARCHIVE_TOKEN）。
+  if (path === "/api/mail/archive" && req.method === "POST") {
+    await handleMailArchive(req, res);
     return;
   }
 

@@ -312,6 +312,12 @@ export const ENDPOINTS: FeatureItem[] = [
     description: "Morrow向けのメール本文1件（#795）。HTMLは加工せずに返すので、表示側でスクリプトを動かさない枠に閉じ込める。",
   },
   {
+    name: "/api/mail/archive",
+    meta: "POST",
+    description:
+      "YoteiFlow専用のアーカイブ口（#942）。タスクを完了したときに元メールを受信トレイから外す。持つ操作はアーカイブだけで、指定された持ち主がメールボックスの持ち主と違えば何も変えずに断る。専用の共有トークン（YOTEIFLOW_MAIL_ARCHIVE_TOKEN）で認証する。",
+  },
+  {
     name: "/api/mail/actions",
     meta: "POST",
     description:
