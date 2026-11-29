@@ -6,6 +6,7 @@ import type { Tool, ToolAnnotations, ToolDefinition } from "./types.ts";
  * AIDEのMCP層に出すのは「横断ビュー」と「**公開のリモートMCPサーバーが存在しないもの**」に限る。
  * Notionのように公開URLのあるものは、呼び出し側がそちらへ直接繋げるため登録しない
  * （同じ機能のツールが2セット並び、ツール選択が曖昧になりコンテキストも食う）。
+ * 例外は固定の「🛒 買い物リスト」の3本だけ（#926。手の届く範囲をそのDBに絞るために置く）。
  *
  * **判断の基準は「Claudeアプリにコネクタがあるか」ではない**（aide#173）。あれはAnthropic製品側の
  * 機能で、Messages APIを叩く自前のクライアント（`guchi-apps/aide-bot`）からは利用できない。

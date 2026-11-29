@@ -74,6 +74,10 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   // 押したボタンの効果が道具から分からない物理操作。
   press_room_button: { area: "暮らし", access: "irreversible" },
   get_printer_status: { area: "暮らし", access: "read" },
+  list_shopping_items: { area: "暮らし", access: "read" },
+  // Notionの画面で戻せる（ページはゴミ箱から戻せる。購入済みは同じ道具の purchased: false で外せる）。
+  add_shopping_item: { area: "暮らし", access: "reversible" },
+  mark_shopping_item_purchased: { area: "暮らし", access: "reversible" },
 
   search_mail: { area: "メール・知らせ", access: "read" },
   get_mail: { area: "メール・知らせ", access: "read" },
@@ -153,6 +157,9 @@ export const RENAMED_TOOLS: Record<string, string> = {
   aide_reopen_task: "reopen_task",
   aide_skip_task: "skip_task",
   aide_unskip_task: "unskip_task",
+  aide_shopping_list: "list_shopping_items",
+  aide_shopping_add: "add_shopping_item",
+  aide_shopping_purchased: "mark_shopping_item_purchased",
   aide_create_travel: "create_travel",
   aide_get_travel: "get_travel",
   aide_weather: "get_weather",

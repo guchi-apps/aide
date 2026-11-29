@@ -151,6 +151,13 @@ export const GROUPS: DestinationGroup[] = [
           "control_aircon",
         ],
       },
+      {
+        id: "notion-shopping",
+        name: "Notion",
+        dir: "both",
+        what: "買い物リストだけを読む／追加・購入済みにする",
+        uses: ["list_shopping_items", "add_shopping_item", "mark_shopping_item_purchased"],
+      },
       { id: "open-meteo", name: "Open-Meteo", dir: "read", what: "今日・明日の天気", uses: ["get_weather"] },
     ],
   },

@@ -25,6 +25,7 @@ import { printerStatusTool } from "./tools/printer.ts";
 import { roomButtonsTool, roomPressTool } from "./tools/room-control.ts";
 import { airconStatusTool, roomSensorsTool } from "./tools/room.ts";
 import { scheduleTool } from "./tools/schedule.ts";
+import { shoppingAddTool, shoppingListTool, shoppingPurchasedTool } from "./tools/shopping.ts";
 import {
   completeTaskTool,
   createTaskTool,
@@ -123,6 +124,10 @@ export function buildToolRegistry(): ToolRegistry {
   registry.register(reopenTaskTool);
   registry.register(skipTaskTool);
   registry.register(unskipTaskTool);
+  // 固定の買い物リスト（#926）。AIDEがNotionを直接叩くのはこれだけ。読み取りと書き込みは別ツール・別scope。
+  registry.register(shoppingListTool);
+  registry.register(shoppingAddTool);
+  registry.register(shoppingPurchasedTool);
   registry.register(garbageCollectionTool);
   // 予定の新規作成（#243）。読み取り（list_events）と書き込みを分けている（Zaimと同じ理由）。
   registry.register(createEventTool);
