@@ -146,6 +146,11 @@ export interface MailInbox {
   /** 添付1件の中身（#867）。`attachmentId` は `get` が返した部品の識別子。25MBを超えるときは `too_large`。 */
   getAttachment(id: string, attachmentId: string): Promise<GmailResult<MailAttachmentContent>>;
   apply(ids: string[], action: MailAction, labelId: string | null): Promise<GmailResult<void>>;
+  /**
+   * 1件をアーカイブする（YoteiFlow向けの口。#942）。**冪等**で、すでに受信トレイに無いメールも成功にする。
+   * そのメールを指せないIDは `not_found`。
+   */
+  archive(id: string): Promise<GmailResult<void>>;
 }
 
 export interface GmailInboxDeps {
@@ -341,6 +346,13 @@ export class GmailInbox implements MailInbox {
       ok: true,
       value: { filename: part.filename || "(名前なし)", mimeType: described.mimeType, size: data.length, data },
     };
+  }
+
+  /** GmailのIDはアーカイブ後も変わらない。`batchModify` は無いIDでも成功しうるので、先に実在を確かめる。 */
+  async archive(id: string): Promise<GmailResult<void>> {
+    const found = await this.request<unknown>(`/messages/${encodeURIComponent(id)}?format=minimal`);
+    if (!found.ok) return found;
+    return this.apply([id], "archive", null);
   }
 
   /** 操作を適用する。ゴミ箱の出し入れは1件ずつ、それ以外は `batchModify` 1回で済ませる。 */

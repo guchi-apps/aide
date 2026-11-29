@@ -376,6 +376,15 @@ export class ImapInbox implements MailInbox {
     });
   }
 
+  /**
+   * IMAPのIDはフォルダ内の位置なので、移した後は元のIDで引けない。`get` で実在を確かめると
+   * アーカイブ済みが「見つからない」になるため、そのまま移動する（移動元に無ければ何も起きず成功）。
+   * 形の違うID・UIDVALIDITYの変わったIDは `apply` が `not_found` にする（#942）。
+   */
+  async archive(id: string): Promise<GmailResult<void>> {
+    return this.apply([id], "archive", null);
+  }
+
   async apply(ids: string[], action: MailAction, _labelId: string | null): Promise<GmailResult<void>> {
     if (ids.length === 0) return { ok: true, value: undefined };
     if (action === "label-add" || action === "label-remove") {
@@ -420,7 +429,10 @@ export class ImapInbox implements MailInbox {
               const archive = (await this.folderOf(session, "\\Archive")) ?? (await this.folderOf(session, "\\All"));
               if (!archive) return failure<void>("failed", "アーカイブフォルダが見つかりません");
               // すでにそのフォルダにあるメールは移す先が無い（All Mail内のメール）。
-              if (archive !== folder) await session.messageMove(range, archive, { uid: true });
+              // messageMove はサーバーが断ると例外ではなく false を返す。成功扱いにしない（#942）。
+              if (archive !== folder && (await session.messageMove(range, archive, { uid: true })) === false) {
+                return failure<void>("failed", "アーカイブフォルダへ移動できませんでした");
+              }
               break;
             }
             case "inbox":

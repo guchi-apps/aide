@@ -249,6 +249,20 @@ describe("ImapInbox", () => {
     assert.deepEqual(rec.moved, []);
   });
 
+  it("archive: 移動が断られたら失敗し、UIDVALIDITY違い・形の違うIDは not_found（#942）", async () => {
+    const { session, rec } = fakeSession();
+    const inbox = await inboxWith(session);
+    assert.equal((await inbox.archive(encodeMessageId("INBOX", 7, 10))).ok, true);
+    assert.deepEqual(rec.moved, [["10", "Archive"]]);
+    for (const id of [encodeMessageId("INBOX", 8, 10), "abc"]) {
+      const result = await inbox.archive(id);
+      assert.equal(!result.ok && result.kind, "not_found");
+    }
+    session.messageMove = async () => false;
+    const refused = await inbox.archive(encodeMessageId("INBOX", 7, 10));
+    assert.equal(!refused.ok && refused.kind, "failed");
+  });
+
   it("操作: UIDVALIDITY が変わっていれば何も変えない", async () => {
     const { session, rec } = fakeSession({ uidValidity: 9 });
     const result = await (await inboxWith(session)).apply([encodeMessageId("INBOX", 7, 10)], "trash", null);

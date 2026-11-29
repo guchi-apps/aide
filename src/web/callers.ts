@@ -126,6 +126,13 @@ export const CALLERS: Caller[] = [
     ],
   },
   {
+    id: "yoteiflow",
+    name: "YoteiFlow",
+    via: "API",
+    what: "タスクを完了したときに元メールをアーカイブする（#942）",
+    uses: ["/api/mail/archive"],
+  },
+  {
     id: "aide-ios",
     name: "AIDE iOS",
     via: "API",
