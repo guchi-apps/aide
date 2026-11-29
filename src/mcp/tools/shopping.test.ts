@@ -7,7 +7,7 @@ import { shoppingAddTool, shoppingListTool, shoppingPurchasedTool } from "./shop
 
 const ITEM_ID = "11111111-2222-3333-4444-555555555555";
 
-function page(overrides: { name?: string; purchased?: boolean; dataSource?: string; inTrash?: boolean } = {}) {
+function page(overrides: { name?: string; purchased?: boolean; wanted?: boolean; dataSource?: string; inTrash?: boolean } = {}) {
   return {
     id: ITEM_ID,
     parent: { type: "data_source_id", data_source_id: overrides.dataSource ?? SHOPPING_DATA_SOURCE_ID },
@@ -18,6 +18,7 @@ function page(overrides: { name?: string; purchased?: boolean; dataSource?: stri
       優先度: { select: { name: "中" } },
       メモ: { rich_text: [{ plain_text: "2本" }] },
       購入済み: { checkbox: overrides.purchased ?? false },
+      ほしい物: { checkbox: overrides.wanted ?? false },
     },
   };
 }
@@ -68,13 +69,14 @@ describe("買い物リストのMCPツール", () => {
     const names = [shoppingListTool, shoppingAddTool, shoppingPurchasedTool].map((tool) =>
       Object.keys(tool.inputSchema["properties"] as object),
     );
-    assert.deepEqual(names, [[], ["name", "category", "priority", "memo", "dryRun"], ["itemId", "purchased", "dryRun"]]);
+    assert.deepEqual(names, [[], ["name", "wanted", "category", "priority", "memo", "dryRun"], ["itemId", "purchased", "dryRun"]]);
+    assert.deepEqual(shoppingAddTool.inputSchema["required"], ["name", "wanted"]);
   });
 
   it("未設定ならNotionへ出ずに unavailable を返す", async () => {
     delete process.env["AIDE_NOTION_SHOPPING_TOKEN"];
     notion(() => ({ body: {} }));
-    for (const [tool, args] of [[shoppingListTool, {}], [shoppingAddTool, { name: "牛乳" }], [shoppingPurchasedTool, { itemId: ITEM_ID }]] as const) {
+    for (const [tool, args] of [[shoppingListTool, {}], [shoppingAddTool, { name: "牛乳", wanted: false }], [shoppingPurchasedTool, { itemId: ITEM_ID }]] as const) {
       assert.equal((await run(tool, args)).kind, "unavailable");
     }
     assert.equal(sent.length, 0);
@@ -85,10 +87,11 @@ describe("買い物リストのMCPツール", () => {
       if (request.method === "GET") return { body: { properties: { カテゴリ: { select: { options: [{ name: "食品" }] } } } } };
       return request.body.start_cursor
         ? { body: { results: [page({ name: "卵" })], has_more: false } }
-        : { body: { results: [page()], has_more: true, next_cursor: "next" } };
+        : { body: { results: [page({ wanted: true })], has_more: true, next_cursor: "next" } };
     });
     const output = await run(shoppingListTool, {});
-    assert.deepEqual(output.items[0], { id: ITEM_ID, name: "牛乳", category: "食品", priority: "中", memo: "2本", purchased: false });
+    assert.deepEqual(output.items[0], { id: ITEM_ID, name: "牛乳", category: "食品", priority: "中", memo: "2本", purchased: false, wanted: true });
+    assert.equal(output.items[1].wanted, false);
     assert.equal(output.items[1].name, "卵");
     assert.equal(output.hasMore, false);
     assert.deepEqual(output.categories, ["食品"]);
@@ -98,7 +101,7 @@ describe("買い物リストのMCPツール", () => {
 
   it("追加は固定DBへ作り、優先度の既定は中・購入済みは外す", async () => {
     notion((request) => (request.path === "/pages" ? { body: page() } : { body: { results: [], has_more: false } }));
-    const output = await run(shoppingAddTool, { name: " 牛乳 ", memo: "2本" });
+    const output = await run(shoppingAddTool, { name: " 牛乳 ", wanted: false, memo: "2本" });
     assert.equal(output.created, true);
     assert.equal(output.item.id, ITEM_ID);
     assert.deepEqual(writes()[0]!.body, {
@@ -108,15 +111,26 @@ describe("買い物リストのMCPツール", () => {
         優先度: { select: { name: "中" } },
         メモ: { rich_text: [{ text: { content: "2本" } }] },
         購入済み: { checkbox: false },
+        ほしい物: { checkbox: false },
       },
     });
+    assert.equal(output.item.wanted, false);
+  });
+
+  it("欲しいものは「ほしい物」にチェックを付けて作る", async () => {
+    notion((request) => (request.path === "/pages" ? { body: page({ wanted: true }) } : { body: { results: [], has_more: false } }));
+    const output = await run(shoppingAddTool, { name: "イヤホン", wanted: true });
+    assert.deepEqual(writes()[0]!.body.properties.ほしい物, { checkbox: true });
+    assert.equal(output.item.wanted, true);
   });
 
   it("同名の未購入があれば表記ゆれでも作らない", async () => {
-    notion(() => ({ body: { results: [page({ name: "Ａセット" })], has_more: false } }));
-    const output = await run(shoppingAddTool, { name: "a セット" });
+    notion(() => ({ body: { results: [page({ name: "Ａセット", wanted: true })], has_more: false } }));
+    // 区分が違っても同名とみなし、どちらにあるかは item.wanted で返す。
+    const output = await run(shoppingAddTool, { name: "a セット", wanted: false });
     assert.equal(output.created, false);
     assert.equal(output.item.id, ITEM_ID);
+    assert.equal(output.item.wanted, true);
     assert.match(output.reason, /同名/);
     assert.equal(writes().length, 0);
   });
@@ -128,17 +142,19 @@ describe("買い物リストのMCPツール", () => {
       created = true;
       return { body: page() };
     });
-    const outputs = await Promise.all([run(shoppingAddTool, { name: "牛乳" }), run(shoppingAddTool, { name: "牛乳" })]);
+    const outputs = await Promise.all([run(shoppingAddTool, { name: "牛乳", wanted: false }), run(shoppingAddTool, { name: "牛乳", wanted: false })]);
     assert.deepEqual(outputs.map((output) => output.created), [true, false]);
     assert.equal(writes().length, 1);
   });
 
   it("dryRun は追加も変更もしない", async () => {
     notion((request) => (request.method === "GET" ? { body: page() } : { body: { results: [], has_more: false } }));
-    const added = await run(shoppingAddTool, { name: "牛乳", dryRun: true });
+    const added = await run(shoppingAddTool, { name: "牛乳", wanted: true, dryRun: true });
     assert.equal(added.wouldCreate, true);
+    assert.equal(added.item.wanted, true);
     const changed = await run(shoppingPurchasedTool, { itemId: ITEM_ID, dryRun: true });
     assert.equal(changed.wouldChange, true);
+    assert.equal(changed.item.wanted, false);
     assert.equal(writes().length, 0);
   });
 
@@ -146,12 +162,16 @@ describe("買い物リストのMCPツール", () => {
     notion(() => ({ body: {} }));
     const cases: [Tool, Record<string, unknown>][] = [
       [shoppingAddTool, {}],
-      [shoppingAddTool, { name: "  " }],
-      [shoppingAddTool, { name: "x".repeat(201) }],
-      [shoppingAddTool, { name: "牛乳", priority: "急ぎ" }],
-      [shoppingAddTool, { name: "牛乳", category: "a,b" }],
-      [shoppingAddTool, { name: "牛乳", memo: "x".repeat(2001) }],
-      [shoppingAddTool, { name: "牛乳", dryRun: "true" }],
+      [shoppingAddTool, { name: "  ", wanted: false }],
+      [shoppingAddTool, { name: "x".repeat(201), wanted: false }],
+      [shoppingAddTool, { name: "牛乳" }],
+      [shoppingAddTool, { name: "牛乳", wanted: null }],
+      [shoppingAddTool, { name: "牛乳", wanted: "true" }],
+      [shoppingAddTool, { name: "牛乳", wanted: 1 }],
+      [shoppingAddTool, { name: "牛乳", wanted: false, priority: "急ぎ" }],
+      [shoppingAddTool, { name: "牛乳", wanted: false, category: "a,b" }],
+      [shoppingAddTool, { name: "牛乳", wanted: false, memo: "x".repeat(2001) }],
+      [shoppingAddTool, { name: "牛乳", wanted: false, dryRun: "true" }],
       [shoppingPurchasedTool, {}],
       [shoppingPurchasedTool, { itemId: ITEM_ID, purchased: "false" }],
     ];
@@ -168,6 +188,7 @@ describe("買い物リストのMCPツール", () => {
     const done = await run(shoppingPurchasedTool, { itemId: ITEM_ID });
     assert.equal(done.changed, true);
     assert.equal(done.item.purchased, true);
+    assert.equal(done.item.wanted, false);
     assert.deepEqual(writes()[0]!.body, { properties: { 購入済み: { checkbox: true } } });
     const again = await run(shoppingPurchasedTool, { itemId: ITEM_ID });
     assert.equal(again.changed, false);
