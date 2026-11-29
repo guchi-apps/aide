@@ -352,7 +352,7 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 |---|---|---|
 | `get_activity_status` | 読 | 記録中の項目と開始時刻、登録済みの項目 |
 | `list_activity_records` | 読 | 過去の記録の一覧（省略時は今日までの7日・最大31日） |
-| `start_activity` | 書 | 開始。別の項目を記録中なら保存して切り替え、同じ項目なら何もしない |
+| `start_activity` | 書 | 開始。別の項目を記録中なら保存して切り替え、同じ項目なら何もしない。冪等キーと記録中の状態が必須（#947） |
 | `stop_activity` | 書 | 停止して予定にする |
 | `update_running_activity` | 書 | 記録中の開始時刻の修正 |
 | `update_activity_record` | 書 | 過去の記録の項目名・開始・終了の修正 |
@@ -360,9 +360,10 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 - **認可**: 確認は OAuth `activity:read`、書き込みは `activity:write`。**既存の接続は再承認（再接続）するまで新scopeを持たない**
 - **鍵**: 読み取りは `AIDE_DAYSPAN_TOKEN`、書き込みは `AIDE_DAYSPAN_WRITE_TOKEN`。新しい秘密値は無い
 - **取り違えの防止**: 停止・開始時刻の修正は直前に読んだ項目名と `startedAt`、過去の記録の修正は現在の項目名が必須で、食い違えば何も変えない。書き込み4本は `dryRun` を持つ
+- **開始の再送対策**（#947、yoteiflow#1799）: `start_activity` は `idempotencyKey`（`Idempotency-Key` ヘッダー）と、直前に読んだ `expectedTitle`・`expectedStartedAt`（記録中でなければ両方 `null`）が必須。どちらもAIDEで補わず呼び出し側が持つ（再試行で作り直すと、停止後の再送で記録が再開するため）。`operation_in_progress` は実行中なので結果不明として扱う。`record_changed` で `saved` があれば、前の記録だけ保存されている
 - **時刻**: 入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。AIDEは変換しない
 - **持たないもの**: 取消（予定にせず捨てる）・過去の記録の手入力追加。記録の削除は `delete_event`
-- **結果不明**: タイムアウト・5xxは `result_unknown`。再送の前に状態を読み直す
+- **結果不明**: タイムアウト・5xxは `result_unknown`。再送の前に状態を読み直す（開始の再試行は同じキー・同じ引数）
 - **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する
 
 #### IssueDeckへの画像アップロードは3条件を満たす（#449）

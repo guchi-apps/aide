@@ -16,6 +16,8 @@ import { isRealDate, readDaySpanWriteConfig } from "./write.ts";
 
 const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/;
 const RECORD_ID = /^[A-Za-z0-9_-]+$/;
+/** YoteiFlow側は印字可能ASCII 1〜191文字。短いキーは別の操作と衝突するので下限は移動と同じ8にする。 */
+const IDEMPOTENCY_KEY = /^[\x21-\x7e]{8,191}$/;
 
 export type ActivityFailureKind =
   | "unauthorized"
@@ -23,6 +25,7 @@ export type ActivityFailureKind =
   | "forbidden"
   | "not_found"
   | "conflict"
+  | "in_progress"
   | "unavailable"
   | "failed"
   | "result_unknown";
@@ -44,6 +47,11 @@ export interface StartActivityInput {
   title?: string;
   presetId?: string;
   startedAt?: string;
+  /** 直前の確認で得た記録中の状態。何も記録していなければ両方 null（省略は不可）。 */
+  expectedTitle: string | null;
+  expectedStartedAt: string | null;
+  /** 本文ではなく `Idempotency-Key` ヘッダーで送る。 */
+  idempotencyKey: string;
 }
 
 /** 直前の確認で得た記録中の項目。食い違えばYoteiFlowが何も変えず409にする。 */
@@ -119,10 +127,30 @@ export function normalizeStartInput(raw: Record<string, unknown>): Normalized<St
   if (!title === !presetId) return { error: "title と presetId のどちらか一方を指定してください" };
   const startedAt = localTime(raw, "startedAt");
   if ("error" in startedAt) return startedAt;
+
+  // 前提の状態とキーは**AIDEで補わない**。再送のたびに読み直す・作り直すと、停止後に届いた再送で記録が再開する。
+  const idle = raw["expectedTitle"] === null && raw["expectedStartedAt"] === null;
+  let expected: Pick<StartActivityInput, "expectedTitle" | "expectedStartedAt"> = {
+    expectedTitle: null,
+    expectedStartedAt: null,
+  };
+  if (!idle) {
+    const running = expectedRunning(raw);
+    if ("error" in running) {
+      return { error: `${running.error}。何も記録していなければ両方に null を指定してください` };
+    }
+    expected = running.input;
+  }
+  const idempotencyKey = raw["idempotencyKey"];
+  if (typeof idempotencyKey !== "string" || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+    return { error: "idempotencyKey が必要です（空白を含まない印字可能ASCIIの8〜191文字。同じ操作の再試行では同じ値を使う）" };
+  }
   return {
     input: {
       ...(title ? { title } : { presetId }),
       ...(startedAt.value ? { startedAt: startedAt.value } : {}),
+      ...expected,
+      idempotencyKey,
     },
   };
 }
@@ -182,7 +210,8 @@ function classify(status: number, body: Record<string, unknown> | null, write: b
   if (status === 403) return "forbidden";
   // 本文の無い404は、内部APIがまだ無い版のYoteiFlow。
   if (status === 404) return body ? "not_found" : "unavailable";
-  if (status === 409) return "conflict";
+  // 同じキーの要求がまだ実行中。変わったかもしれないので conflict と分ける。
+  if (status === 409) return body?.["error"] === "operation_in_progress" ? "in_progress" : "conflict";
   // 5xx・想定外は、書き込みなら保存されたか分からない。
   return write ? "result_unknown" : "failed";
 }
@@ -192,6 +221,7 @@ async function call(
   method: "GET" | "POST" | "PATCH",
   path: string,
   body?: object,
+  headers?: Record<string, string>,
 ): Promise<ActivityApiResult> {
   const write = method !== "GET";
   try {
@@ -202,6 +232,7 @@ async function call(
         "x-target-email": config.targetEmail,
         accept: "application/json",
         ...(body ? { "content-type": "application/json" } : {}),
+        ...headers,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -233,9 +264,14 @@ async function read(path: string): Promise<ActivityOutcome> {
   return config ? call(config, "GET", path) : "unconfigured";
 }
 
-async function write(method: "POST" | "PATCH", path: string, body: object): Promise<ActivityOutcome> {
+async function write(
+  method: "POST" | "PATCH",
+  path: string,
+  body: object,
+  headers?: Record<string, string>,
+): Promise<ActivityOutcome> {
   const config = await readDaySpanWriteConfig();
-  return config ? call(config, method, path, body) : "unconfigured";
+  return config ? call(config, method, path, body, headers) : "unconfigured";
 }
 
 export function getActivityState(): Promise<ActivityOutcome> {
@@ -248,7 +284,8 @@ export function listActivityRecords(input: ListRecordsInput): Promise<ActivityOu
 }
 
 export function startActivity(input: StartActivityInput): Promise<ActivityOutcome> {
-  return write("POST", "/api/internal/activities/start", input);
+  const { idempotencyKey, ...body } = input;
+  return write("POST", "/api/internal/activities/start", body, { "idempotency-key": idempotencyKey });
 }
 
 export function stopActivity(input: StopActivityInput): Promise<ActivityOutcome> {
