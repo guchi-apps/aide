@@ -86,6 +86,10 @@ describe("MCPツールの登録簿", () => {
       "import_hourly_power_usage",
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      "start_activity",
+      "stop_activity",
+      "update_running_activity",
+      "update_activity_record",
     ]) {
       const properties = tool(name).inputSchema["properties"] as Record<string, unknown>;
       assert.ok(properties["dryRun"], `dryRun が無い: ${name}`);
@@ -115,6 +119,16 @@ describe("MCPツールの登録簿", () => {
     assert.deepEqual(registry.get("create_travel")?.requiredScopes, ["travel:write"]);
     const properties = tool("create_travel").inputSchema["properties"] as Record<string, unknown>;
     assert.ok(properties["dryRun"]);
+  });
+
+  it("活動記録の読み取りと書き込みはOAuth scopeでも分離する（#939）", () => {
+    const registry = buildToolRegistry();
+    for (const name of ["get_activity_status", "list_activity_records"]) {
+      assert.deepEqual(registry.get(name)?.requiredScopes, ["activity:read"], name);
+    }
+    for (const name of ["start_activity", "stop_activity", "update_running_activity", "update_activity_record"]) {
+      assert.deepEqual(registry.get(name)?.requiredScopes, ["activity:write"], name);
+    }
   });
 
   it("kurashioの請求の照会と登録はOAuth scopeでも分離する", () => {

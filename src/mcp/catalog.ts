@@ -1,4 +1,5 @@
 import { ToolRegistry } from "./registry.ts";
+import { activityTools } from "./tools/activities.ts";
 import { airconControlTool } from "./tools/aircon-control.ts";
 import { claudeSessionsTool } from "./tools/claude-sessions.ts";
 import { createEventTool } from "./tools/create-event.ts";
@@ -136,6 +137,8 @@ export function buildToolRegistry(): ToolRegistry {
   // YoteiFlowの移動（#707）。通常予定の作成では代替しない。読戻しと登録はscopeも別。
   registry.register(createTravelTool);
   registry.register(getTravelTool);
+  // YoteiFlowの活動記録（#939）。読み取りと書き込みは別ツール・別scope。
+  for (const tool of activityTools) registry.register(tool);
   // 開発状況は俯瞰・1リポジトリの詳細・起票用ラベルで分ける（#373）。
   registry.register(devStatusTool);
   registry.register(repoStatusTool);
@@ -182,6 +185,10 @@ export function buildToolRegistry(): ToolRegistry {
   }
   for (const name of DESTRUCTIVE_TOOLS) registry.annotate(name, { readOnlyHint: false, destructiveHint: true });
   registry.annotate("update_event", { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+  // 時刻・項目名の上書き。同じ内容の再送は照合で止まり、追加の影響が無い（#939）。
+  for (const name of ["update_running_activity", "update_activity_record"]) {
+    registry.annotate(name, { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+  }
   // 同じ sourceKey の再送は何も変えない（冪等）。別の sourceKey では見込みを上書きする。
   registry.annotate("confirm_card_withdrawal", { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
   // 改名前の名前は呼び出しだけ受ける（一覧には出さない）。

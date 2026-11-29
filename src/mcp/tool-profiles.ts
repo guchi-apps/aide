@@ -63,6 +63,13 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   unskip_task: { area: "予定・タスク", access: "reversible" },
   create_travel: { area: "予定・タスク", access: "reversible" },
   get_travel: { area: "予定・タスク", access: "read" },
+  // 停止・切り替えで出来た記録は delete_event で消せ、時刻・項目名は直し直せる。
+  get_activity_status: { area: "予定・タスク", access: "read" },
+  list_activity_records: { area: "予定・タスク", access: "read" },
+  start_activity: { area: "予定・タスク", access: "reversible" },
+  stop_activity: { area: "予定・タスク", access: "reversible" },
+  update_running_activity: { area: "予定・タスク", access: "reversible" },
+  update_activity_record: { area: "予定・タスク", access: "reversible" },
 
   get_weather: { area: "暮らし", access: "read" },
   get_garbage_collection: { area: "暮らし", access: "read" },
