@@ -49,6 +49,7 @@ export const shoppingListTool: Tool = {
   requiredScopes: SHOPPING_READ,
   description:
     "固定の「🛒 買い物リスト」の未購入の項目を読む読み取りツール。「買い物リスト見せて」に使う。各項目の id は mark_shopping_item_purchased に渡す。" +
+    "各項目の wanted が区分で、true は「欲しいもの」、false は「買うもの」。見せるときは区分を分ける。" +
     "categories は今あるカテゴリの選択肢で、追加の前に合うものを選ぶ。hasMore が true なら一部だけの結果。購入済みの項目は返さない。タスク（list_tasks）とは別。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
@@ -67,24 +68,29 @@ export const shoppingAddTool: Tool = {
   requiredScopes: SHOPPING_WRITE,
   description:
     "固定の「🛒 買い物リスト」へ項目を1件追加する書き込みツール。「買い物リストに入れて」に使う（タスクの作成で代用しない）。" +
-    "同名の未購入があれば作らず、created:false とその項目を返す。category は list_shopping_items の categories から選び、合うものが無いときだけ新しい名前にする。" +
+    "区分 wanted は必須で、「欲しい」「欲しいものに入れて」は true（欲しいもの）、日用品の買い足しなど「買う」は false（買うもの）。どちらか分からなければ利用者に確かめる。" +
+    "同名の未購入があれば区分が違っても作らず、created:false とその項目を返す（どちらにあるかは item.wanted。区分の移動はできない）。category は list_shopping_items の categories から選び、合うものが無いときだけ新しい名前にする。" +
     "dryRun: true なら作らずに内容と同名の有無だけを返す。",
   inputSchema: {
     type: "object",
     properties: {
       name: { type: "string", description: "項目名。数量やブランドは memo に入れる。" },
+      wanted: { type: "boolean", description: "区分。true は「欲しいもの」、false は「買うもの」。" },
       category: { type: "string", description: "カテゴリ（例: 食品・消耗品・日用品・趣味）。省略可。" },
       priority: { type: "string", enum: [...PRIORITIES], description: "優先度。省略時は 中。" },
       memo: { type: "string", description: "ブランド・数量・買う日などの補足。省略可。" },
       dryRun: { type: "boolean", description: "true なら追加せず下見だけ返す。" },
     },
-    required: ["name"],
+    required: ["name", "wanted"],
     additionalProperties: false,
   },
   handler: async (args) => {
     const name = optional(args["name"], "name", MAX_NAME);
     if (name === null) return invalid("name は必須です");
     if (typeof name !== "string") return name;
+    // 既定値を持たせない。省略を黙って片方の区分へ入れないため（#938）。
+    const wanted = args["wanted"];
+    if (typeof wanted !== "boolean") return invalid("wanted は必須です。欲しいものは true、買うものは false を指定してください");
     const category = optional(args["category"], "category", MAX_CATEGORY);
     if (category && typeof category !== "string") return category;
     if (category?.includes(",")) return invalid("category にカンマは使えません");
@@ -96,7 +102,7 @@ export const shoppingAddTool: Tool = {
     if (typeof dryRun !== "boolean") return dryRun;
     const config = readShoppingConfig();
     if (!config) return unconfigured();
-    const added = await addItem(config, { name, category, priority: priority as Priority, memo }, dryRun);
+    const added = await addItem(config, { name, category, priority: priority as Priority, memo, wanted }, dryRun);
     if (!added.ok) return result(added);
     const duplicate = "id" in added.item;
     return result({

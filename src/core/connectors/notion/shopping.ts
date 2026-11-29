@@ -17,7 +17,7 @@ export const PRIORITIES = ["高", "中", "低"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 /** Notion側のプロパティ名。画面で改名すると 400 になる。 */
-const PROP = { name: "項目", category: "カテゴリ", priority: "優先度", memo: "メモ", purchased: "購入済み" } as const;
+const PROP = { name: "項目", category: "カテゴリ", priority: "優先度", memo: "メモ", purchased: "購入済み", wanted: "ほしい物" } as const;
 
 export interface ShoppingItem {
   id: string;
@@ -26,6 +26,8 @@ export interface ShoppingItem {
   priority: string | null;
   memo: string | null;
   purchased: boolean;
+  /** true＝「欲しいもの」、false＝「買うもの」（#938）。 */
+  wanted: boolean;
 }
 
 export interface NewShoppingItem {
@@ -33,6 +35,7 @@ export interface NewShoppingItem {
   category: string | null;
   priority: Priority;
   memo: string | null;
+  wanted: boolean;
 }
 
 export interface ShoppingConfig {
@@ -93,6 +96,7 @@ function toItem(page: any): ShoppingItem {
     priority: props[PROP.priority]?.select?.name ?? null,
     memo: text(props[PROP.memo]?.rich_text) || null,
     purchased: props[PROP.purchased]?.checkbox === true,
+    wanted: props[PROP.wanted]?.checkbox === true,
   };
 }
 
@@ -155,6 +159,7 @@ async function addOnce(config: ShoppingConfig, input: NewShoppingItem, dryRun: b
       [PROP.priority]: { select: { name: input.priority } },
       ...(input.memo ? { [PROP.memo]: { rich_text: [{ text: { content: input.memo } }] } } : {}),
       [PROP.purchased]: { checkbox: false },
+      [PROP.wanted]: { checkbox: input.wanted },
     },
   });
   if (!res.ok) return res;

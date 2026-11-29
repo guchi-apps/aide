@@ -315,12 +315,13 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 応答と振る舞い:
 
-- `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
-- `add_shopping_item` は `name`（必須）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`・`wanted`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
+- `add_shopping_item` は `name`（必須）・`wanted`（**必須**の真偽値）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- 区分 `wanted`（#938）はNotionの `ほしい物`（checkbox）で、`true`＝「欲しいもの」、`false`＝「買うもの」。`list_shopping_items` の `items[]`、追加と購入済みの応答の `item`（`dryRun`・同名ありを含む）が返す。`add_shopping_item` は省略や真偽値以外を書かずに `invalid` にする。同名の判定は区分をまたぎ、返した項目の `wanted` でどちらにあるかが分かる。既存の項目の区分は変えない
 - `mark_shopping_item_purchased` は `itemId` と `purchased`（省略時 `true`。`false` で取り消し）を受ける。購入済みの一覧は返さないので、取り消しは直前の応答の `id` を使う
 - 失敗は `{ok:false, kind, reason}`。トークン未設定は `unavailable`。Notionのエラー本文は中継しない
-- DBの `ほしい物`・`期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
-- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`）をNotion側で改名すると `invalid` になる
+- DBの `期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
+- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`・`ほしい物`）をNotion側で改名すると、書き込みは `invalid` になる（`ほしい物` の改名は読み取りでは失敗にならず、全項目が `wanted: false` に見える）
 - **既存の接続は再承認（再接続）するまで新scopeを持たない**
 
 ### 移動の登録（`create_travel` / `get_travel`、#707）
