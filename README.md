@@ -363,7 +363,7 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 - **開始の再送対策**（#947、yoteiflow#1799）: `start_activity` は `idempotencyKey`（`Idempotency-Key` ヘッダー）と、直前に読んだ `expectedTitle`・`expectedStartedAt`（記録中でなければ両方 `null`）が必須。どちらもAIDEで補わず呼び出し側が持つ（再試行で作り直すと、停止後の再送で記録が再開するため）。`operation_in_progress` は実行中なので結果不明として扱う。`record_changed` で `saved` があれば、前の記録だけ保存されている
 - **時刻**: 入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。AIDEは変換しない
 - **持たないもの**: 取消（予定にせず捨てる）・過去の記録の手入力追加。記録の削除は `delete_event`
-- **結果不明**: タイムアウト・5xxは `result_unknown`。再送の前に状態を読み直す（開始の再試行は同じキー・同じ引数）
+- **結果不明**: タイムアウト・5xxは `result_unknown`。再送の前に状態を読み直す（開始の再試行は同じキー・同じ引数）。ただし開始の応答が `reconciliationRequired: true`（途中で止まった要求の再送。YoteiFlowは実行し直さない）なら同じキーで再送せず、状態を確かめて、始め直す場合は新しいキーとそのときの状態で呼ぶ（#949）
 - **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する
 
 #### IssueDeckへの画像アップロードは3条件を満たす（#449）

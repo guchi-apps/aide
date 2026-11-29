@@ -53,6 +53,10 @@ const NEXT: Record<ActivityFailureKind, string> = {
 
 /** 開始だけは冪等キーを持つので、再試行の案内が他の書き込みと違う。 */
 function startFailureNext(kind: ActivityFailureKind, body: Record<string, unknown>): string | undefined {
+  // 途中で止まった開始の再送。YoteiFlowは実行し直さないので、同じキーは何度送っても同じ応答になる（#949）。
+  if (kind === "result_unknown" && body["reconciliationRequired"] === true) {
+    return "**反映されたか不明で、YoteiFlowは実行し直していません。同じ idempotencyKey で呼び直さないでください**（何度送っても同じ結果です）。get_activity_status で記録中の状態を確かめて利用者に伝え、改めて始める場合は利用者に確認してから、**新しい idempotencyKey** と、そのとき読んだ running.title・running.startedAt を expectedTitle・expectedStartedAt に渡して呼んでください（running が null なら両方 null）。";
+  }
   if (kind === "result_unknown") {
     return "**反映されたか不明です。** get_activity_status と list_activity_records で現在の状態を確かめてください。再試行するときは、**同じ idempotencyKey と、最初と同じ引数（expectedTitle・expectedStartedAt も読み直した値に差し替えない）**で呼びます。新しいキーで呼び直さないでください。";
   }
@@ -76,7 +80,17 @@ function respond(
   if (outcome === "unconfigured") return json(NOT_CONFIGURED);
   if (outcome.ok) return json({ ok: true, ...outcome.body, ...(next ? { next } : {}) });
   const body = outcome.body ?? {};
-  const pick = ["error", "message", "currentTitle", "running", "saved", "replayed", "retryAfterSeconds"];
+  const pick = [
+    "error",
+    "message",
+    "currentTitle",
+    "running",
+    "saved",
+    "replayed",
+    "retryAfterSeconds",
+    "retryWithSameKey",
+    "reconciliationRequired",
+  ];
   return json({
     ok: false,
     kind: outcome.kind,
