@@ -1,9 +1,9 @@
 /**
  * Asset Manager の `GET /api/subscriptions` のレスポンスのうち、
- * **AIDEが横断ビュー（`aide_fixed_costs`）に使うフィールドだけ**を再宣言する。
+ * **AIDEが横断ビュー（`get_fixed_costs`）に使うフィールドだけ**を再宣言する。
  *
  * 相手の仕様は asset-manager の `docs/subscriptions.md` が正本。全部を写すと向こうの変更のたびに
- * 追従が要るため、使う範囲に絞っている。MCPの `asset_manager_subscriptions` は応答をそのまま返す
+ * 追従が要るため、使う範囲に絞っている。MCPの `list_subscriptions` は応答をそのまま返す
  * ので、こちらの型には縛られない。
  */
 

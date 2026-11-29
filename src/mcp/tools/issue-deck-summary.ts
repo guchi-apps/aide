@@ -13,7 +13,7 @@ import type { Tool, ToolResult } from "../types.ts";
  * 読み取り専用で、ジョブ起動・予約変更・既読化・AI利用枠の消費は起こさない。
  *
  * 2本に分けている。サマリーに全本文・全コメントを載せて肥大化させないため、
- * 件数と上位だけの `aide_issue_deck_summary` と、一覧を取る `aide_issue_deck_items` を別にする。
+ * 件数と上位だけの `get_issue_deck_summary` と、一覧を取る `list_issue_deck_items` を別にする。
  */
 
 function json(payload: unknown): ToolResult {
@@ -61,7 +61,7 @@ export function buildQuery(args: Record<string, unknown>, withItems: boolean): S
 
   if (withItems) {
     const category = args["category"];
-    if (typeof category !== "string" || !CATEGORY_PATTERN.test(category)) return "category は必須です（aide_issue_deck_summary が返したカテゴリのキーを指定）";
+    if (typeof category !== "string" || !CATEGORY_PATTERN.test(category)) return "category は必須です（get_issue_deck_summary が返したカテゴリのキーを指定）";
     query["category"] = category;
 
     const cursor = args["cursor"];
@@ -109,7 +109,7 @@ const SCOPE_PROPERTIES = {
 } as const;
 
 export const issueDeckSummaryTool: Tool = {
-  name: "aide_issue_deck_summary",
+  name: "get_issue_deck_summary",
   description:
     "IssueDeck（Issue・PR・予約・本番反映の進捗管理）の**全体サマリーを1回で返す。読み取り専用**で、実行・予約・既読・AI利用枠には触れない。" +
     "「開発全体の状況は？」「未着手・実行中・予約待ちは何件？」「自分の対応が必要なものは？」「今週完了したものは？」に使う。" +
@@ -117,8 +117,8 @@ export const issueDeckSummaryTool: Tool = {
     "PRのレビュー・修正・マージ待ち・CI失敗・コンフリクト／本番反映待ちとデプロイ状態／指定期間の完了）。" +
     "件数はIssue・PR・ジョブ・予約・デプロイの単位が別で、IssueDeckの集計をそのまま中継する（AIDEでは再集計しない）。" +
     "応答の schemaVersion・complete/stale/unavailable・解決済みの対象期間を必ず確かめ、取得できなかった項目を0件と読まないこと。" +
-    "一覧の続きは aide_issue_deck_items で取る。" +
-    "**GitHub由来のリリース・コミット・CI・ラベルは aide_dev_status / aide_repo_status の役割**で、このツールとは別（IssueDeckの進捗・予約・要対応はこちら）。",
+    "一覧の続きは list_issue_deck_items で取る。" +
+    "**GitHub由来のリリース・コミット・CI・ラベルは get_dev_status / get_repo_status の役割**で、このツールとは別（IssueDeckの進捗・予約・要対応はこちら）。",
   inputSchema: {
     type: "object",
     properties: SCOPE_PROPERTIES,
@@ -128,9 +128,9 @@ export const issueDeckSummaryTool: Tool = {
 };
 
 export const issueDeckItemsTool: Tool = {
-  name: "aide_issue_deck_items",
+  name: "list_issue_deck_items",
   description:
-    "IssueDeckのカテゴリ別の**詳細一覧**を返す。読み取り専用。aide_issue_deck_summary が返したカテゴリを指定し、" +
+    "IssueDeckのカテゴリ別の**詳細一覧**を返す。読み取り専用。get_issue_deck_summary が返したカテゴリを指定し、" +
     "タイトル・リンク・理由・次に必要な行動（実行はしない）をページ単位で取る。" +
     "総件数は返却件数と別に維持され、`nextCursor` を cursor に渡すと続きを欠落・重複なく取れる（truncated が true の間は続きがある）。" +
     "「未着手のタイトル一覧（notStarted）」「予約待ちの詳細（reserved）」「確認待ちの一覧（checkUser）」「今週完了したもの（recentCompletions）」などに使う。応答は schemaVersion・category・total・items・truncated・nextCursor を保つ。",
@@ -139,7 +139,7 @@ export const issueDeckItemsTool: Tool = {
     properties: {
       category: {
         type: "string",
-        description: "取得するカテゴリのキー（aide_issue_deck_summary の応答に載っているキー。例: notStarted・inProgress・reserved・checkUser・manualStep・problems・pullRequests・deployment・recentCompletions）。",
+        description: "取得するカテゴリのキー（get_issue_deck_summary の応答に載っているキー。例: notStarted・inProgress・reserved・checkUser・manualStep・problems・pullRequests・deployment・recentCompletions）。",
       },
       ...SCOPE_PROPERTIES,
       cursor: { type: "string", description: "前回の応答の nextCursor。最初のページでは省略する。" },

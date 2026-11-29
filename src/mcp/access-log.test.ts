@@ -38,7 +38,7 @@ function entry(overrides: Partial<McpAccessEntry> = {}): McpAccessEntry {
   return {
     at: NOW.toISOString(),
     method: "tools/call",
-    tool: "aide_ping",
+    tool: "ping",
     client: "Claude",
     clientVersion: "1.4.2",
     ok: true,
@@ -161,7 +161,7 @@ describe("記録の集計", () => {
     entry({ at: "2026-08-18T06:00:00.000Z", tool: "aide_money_summary" }),
     entry({
       at: "2026-08-18T06:30:00.000Z",
-      tool: "aide_dev_status",
+      tool: "get_dev_status",
       client: "Claude Code",
       clientVersion: null,
       ok: false,
@@ -171,7 +171,7 @@ describe("記録の集計", () => {
 
   it("新しい順に並べ、最後のアクセスからの経過が分かる", () => {
     const summary = summarizeMcpAccess(entries, NOW);
-    assert.equal(summary.entries[0]?.tool, "aide_dev_status");
+    assert.equal(summary.entries[0]?.tool, "get_dev_status");
     assert.equal(summary.lastAt, "2026-08-18T06:30:00.000Z");
     assert.equal(summary.lastAgeMinutes, 12);
   });
@@ -180,7 +180,7 @@ describe("記録の集計", () => {
     const summary = summarizeMcpAccess(entries, NOW);
     assert.deepEqual(summary.toolCounts, [
       { tool: "aide_money_summary", count: 2 },
-      { tool: "aide_dev_status", count: 1 },
+      { tool: "get_dev_status", count: 1 },
     ]);
     assert.equal(summary.toolCalls, 3);
     assert.equal(summary.failures, 1);

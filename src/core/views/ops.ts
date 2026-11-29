@@ -46,8 +46,8 @@ const TMUX_IDLE_HOURS = 24;
 /**
  * その問題がどの区画のものか。
  *
- * MCP層は区画ごとにツールを分けている（`aide_host_status` / `aide_uptime_monitors` /
- * `aide_service_quotas`）ため、**どのツールが拾うべき問題かを文面から判定させない。**
+ * MCP層は区画ごとにツールを分けている（`get_host_status` / `list_uptime_monitors` /
+ * `get_service_quotas`）ため、**どのツールが拾うべき問題かを文面から判定させない。**
  * メッセージで見分けようとすると、文面を変えた瞬間に振り分けが黙って壊れる。
  */
 export type OpsProblemSource = "hosts" | "monitors" | "quotas";

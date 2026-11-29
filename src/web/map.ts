@@ -6,6 +6,7 @@ import type { ToolRegistry } from "../mcp/registry.ts";
 import { JOB_CATALOG } from "../worker/jobs/catalog.ts";
 import { logoSize, logoSvg } from "./brand.ts";
 import { card, escapeHtml, renderPage, siteNav } from "./layout.ts";
+import { CALLERS, type Caller } from "./callers.ts";
 import { ENDPOINTS, type FeatureItem } from "./features.ts";
 import { accountAction, currentSession, handleGatedPage, type LoginOptions } from "./login.ts";
 import { renderInlineMarkdown } from "./markdown.ts";
@@ -33,7 +34,7 @@ import {
  * **中身は下の静的な宣言（`CALLERS` / `GROUPS`）。** 繋がりはコードのあちこち（MCPツール・
  * HTTPエンドポイント・コネクタ・worker）に散っていて、機械的に集めても「どのアプリか」までは
  * 分からない。代わりに、宣言に書いたツール名・パスが実在すること、登録簿の全ツールが
- * どこかに載っていることを `map.test.ts` が確かめる。MCPツールやコネクタを足したら、ここへも足す。
+ * どこかに載っていることを `map.test.ts` が確かめる。MCPツールやコネクタを足したら、ここへも足す（`CALLERS` は `callers.ts`）。
  *
  * 図はHTML/CSSの枠と、JavaScriptが引く矢印でできている（#460。外部の描画ライブラリは使わない。
  * 実行時依存を増やさない方針。README）。図の各アプリは下の一覧へのページ内リンクになっている。
@@ -45,18 +46,7 @@ import {
 /** データの流れる向き。read = アプリ→AIDE（読む）、write = AIDE→アプリ（書く・送る）。 */
 export type Direction = "read" | "write" | "both";
 
-/** AIDEを使う側のアプリ。 */
-export interface Caller {
-  id: string;
-  name: string;
-  /** 図で使う短い名前（スマホの枠に収めるため）。無ければ `name`。 */
-  short?: string;
-  via: "MCP" | "API";
-  /** 何ができるか。1行に収める。 */
-  what: string;
-  /** 使う機能。`/` で始まればHTTPエンドポイント、それ以外はMCPツール名。 */
-  uses: string[];
-}
+export { CALLERS, type Caller };
 
 /** AIDEが繋ぐ先のアプリ・サービス。 */
 export interface Destination {
@@ -72,157 +62,6 @@ export interface DestinationGroup {
   apps: Destination[];
 }
 
-export const CALLERS: Caller[] = [
-  {
-    id: "claude",
-    name: "Claudeアプリ・Claude Code",
-    short: "Claude・Code",
-    via: "MCP",
-    what: "状況を聞く・登録する",
-    uses: [
-      "aide_ping",
-      "aide_connection_permissions",
-      "aide_balances",
-      "aide_fixed_costs",
-      "aide_utility_bills",
-      "kurashio_utility_bill_contracts",
-      "kurashio_get_utility_bill",
-      "kurashio_import_utility_bill",
-      "kurashio_get_kepco_hourly",
-      "kurashio_import_kepco_hourly",
-      "asset_manager_subscriptions",
-      "asset_manager_create_subscription",
-      "asset_manager_add_subscription_price",
-      "asset_manager_update_subscription",
-      "asset_manager_record_subscription_cancellation",
-      "asset_manager_card_withdrawals",
-      "asset_manager_confirm_card_withdrawal",
-      "asset_manager_salary_preview",
-      "asset_manager_salary_approval_status",
-      "asset_manager_salary_commit",
-      "asset_manager_salary_lookup",
-      "aide_host_status",
-      "aide_uptime_monitors",
-      "aide_service_quotas",
-      "aide_room_sensors",
-      "aide_aircon_status",
-      "aide_printer_status",
-      "aide_room_buttons",
-      "aide_room_press",
-      "aide_aircon_control",
-      "aide_weather",
-      "aide_current_location",
-      "aide_mail_search",
-      "aide_mail_get",
-      "aide_schedule",
-      "aide_tasks",
-      "aide_get_task",
-      "aide_create_task",
-      "aide_update_task",
-      "aide_complete_task",
-      "aide_reopen_task",
-      "aide_skip_task",
-      "aide_unskip_task",
-      "aide_shopping_list",
-      "aide_shopping_add",
-      "aide_shopping_purchased",
-      "aide_garbage_collection",
-      "aide_create_event",
-      "aide_update_event",
-      "aide_delete_event",
-      "aide_create_travel",
-      "aide_get_travel",
-      "aide_dev_status",
-      "aide_repo_status",
-      "aide_repo_labels",
-      "aide_create_issue",
-      "issue_deck_upload_image",
-      "issue_deck_list_release_candidates",
-      "issue_deck_get_release_candidate",
-      "issue_deck_get_fix_status",
-      "issue_deck_claim_fix",
-      "issue_deck_release_fix",
-      "issue_deck_pause_fix",
-      "issue_deck_resume_fix",
-      "issue_deck_report_fix_test",
-      "issue_deck_report_fix_review",
-      "aide_issue_deck_summary",
-      "aide_issue_deck_items",
-      "aide_vps_memory",
-      "aide_claude_sessions",
-      "aide_worker_assignment",
-      "aide_set_worker_assignment",
-      "aide_zaim_master",
-      "aide_zaim_payment",
-    ],
-  },
-  {
-    id: "chatgpt",
-    name: "ChatGPTスケジュール",
-    short: "ChatGPT",
-    via: "MCP",
-    what: "定期の取り込み・通知／サブスク登録",
-    uses: [
-      "asset_manager_import_payment",
-      "asset_manager_create_subscription",
-      "asset_manager_add_subscription_price",
-      "asset_manager_update_subscription",
-      "asset_manager_record_subscription_cancellation",
-      "aide_create_notification",
-      "aide_create_task_candidate",
-      "aide_save_daily_brief",
-      "aide_research_desk_import_weekly_report",
-    ],
-  },
-  {
-    id: "aide-ios",
-    name: "AIDE iOS",
-    via: "API",
-    what: "iPhoneの位置を共有する（共有オン時だけ・最新の1件）",
-    uses: ["/api/location", "/api/location/enable", "/api/location/disable"],
-  },
-  {
-    id: "dot",
-    name: "dot",
-    via: "MCP",
-    what: "作業の節目を報告する／報告済みの作業を読み戻す",
-    uses: ["aide_report_work", "aide_work_reports"],
-  },
-  {
-    id: "asset-manager",
-    name: "Asset Manager",
-    via: "API",
-    what: "残高・明細を読む／Zaimへ登録",
-    uses: [
-      "/api/money/summary",
-      "/api/money/transactions",
-      "/api/zaim/payment/web",
-      "/api/zaim/payment/web/genre",
-      "/api/zaim/payment/web/memo",
-    ],
-  },
-  {
-    id: "research-desk",
-    name: "ワークリレー",
-    via: "API",
-    what: "画像・週報・メモをメールで送る",
-    uses: ["/api/image-mail/send", "/api/news-mail/send", "/api/text-mail/send"],
-  },
-  {
-    id: "morrow",
-    name: "Morrow",
-    via: "API",
-    what: "メールを読む・整理する／必要なメールを知らせる（#795）",
-    uses: ["/api/mail/messages", "/api/mail/messages/<id>", "/api/mail/actions"],
-  },
-  {
-    id: "ops-dashboard",
-    name: "StatusHub",
-    via: "API",
-    what: "AIDEの動作状況・dotの作業報告を表示",
-    uses: ["/api/status", "/api/status/checks", "/api/work-reports", "/api/worker/assignment"],
-  },
-];
 
 export const GROUPS: DestinationGroup[] = [
   {
@@ -234,10 +73,8 @@ export const GROUPS: DestinationGroup[] = [
         dir: "both",
         what: "残高・明細を読む／支出を登録",
         uses: [
-          "aide_balances",
-          "aide_utility_bills",
-          "aide_zaim_master",
-          "aide_zaim_payment",
+          "get_balances",
+          "get_utility_bill_trend",
           "/api/zaim/payment/web",
         ],
       },
@@ -247,19 +84,19 @@ export const GROUPS: DestinationGroup[] = [
         dir: "both",
         what: "月額固定費・サブスクを読む／登録・料金追加／請求メールを取り込む／カード引き落とし見込みを読む・確定額で上書き",
         uses: [
-          "aide_fixed_costs",
-          "asset_manager_subscriptions",
-          "asset_manager_create_subscription",
-          "asset_manager_add_subscription_price",
-          "asset_manager_update_subscription",
-          "asset_manager_record_subscription_cancellation",
-          "asset_manager_card_withdrawals",
-          "asset_manager_confirm_card_withdrawal",
-          "asset_manager_import_payment",
-          "asset_manager_salary_preview",
-          "asset_manager_salary_approval_status",
-          "asset_manager_salary_commit",
-          "asset_manager_salary_lookup",
+          "get_fixed_costs",
+          "list_subscriptions",
+          "create_subscription",
+          "add_subscription_price",
+          "update_subscription",
+          "record_subscription_cancellation",
+          "list_card_withdrawals",
+          "confirm_card_withdrawal",
+          "import_payment",
+          "preview_salary",
+          "get_salary_approval_status",
+          "commit_salary",
+          "get_salary",
         ],
       },
     ],
@@ -273,21 +110,21 @@ export const GROUPS: DestinationGroup[] = [
         dir: "both",
         what: "予定・空き時間・ゴミ収集日・タスクを読む／予定・移動・正式タスクを操作",
         uses: [
-          "aide_schedule",
-          "aide_garbage_collection",
-          "aide_tasks",
-          "aide_get_task",
-          "aide_create_event",
-          "aide_update_event",
-          "aide_delete_event",
-          "aide_create_travel",
-          "aide_get_travel",
-          "aide_create_task",
-          "aide_update_task",
-          "aide_complete_task",
-          "aide_reopen_task",
-          "aide_skip_task",
-          "aide_unskip_task",
+          "list_events",
+          "get_garbage_collection",
+          "list_tasks",
+          "get_task",
+          "create_event",
+          "update_event",
+          "delete_event",
+          "create_travel",
+          "get_travel",
+          "create_task",
+          "update_task",
+          "complete_task",
+          "reopen_task",
+          "skip_task",
+          "unskip_task",
         ],
       },
     ],
@@ -301,17 +138,17 @@ export const GROUPS: DestinationGroup[] = [
         dir: "both",
         what: "部屋の室温・CO2・エアコン・3Dプリンターの状態／照明・エアコンを操作／電気・ガスの月次請求を照会・登録",
         uses: [
-          "kurashio_utility_bill_contracts",
-          "kurashio_get_utility_bill",
-          "kurashio_import_utility_bill",
-          "kurashio_get_kepco_hourly",
-          "kurashio_import_kepco_hourly",
-          "aide_room_sensors",
-          "aide_aircon_status",
-          "aide_printer_status",
-          "aide_room_buttons",
-          "aide_room_press",
-          "aide_aircon_control",
+          "list_utility_bill_contracts",
+          "get_utility_bill",
+          "import_utility_bill",
+          "get_hourly_power_usage",
+          "import_hourly_power_usage",
+          "get_room_sensors",
+          "get_aircon_status",
+          "get_printer_status",
+          "list_room_buttons",
+          "press_room_button",
+          "control_aircon",
         ],
       },
       {
@@ -319,9 +156,9 @@ export const GROUPS: DestinationGroup[] = [
         name: "Notion",
         dir: "both",
         what: "買い物リストだけを読む／追加・購入済みにする",
-        uses: ["aide_shopping_list", "aide_shopping_add", "aide_shopping_purchased"],
+        uses: ["list_shopping_items", "add_shopping_item", "mark_shopping_item_purchased"],
       },
-      { id: "open-meteo", name: "Open-Meteo", dir: "read", what: "今日・明日の天気", uses: ["aide_weather"] },
+      { id: "open-meteo", name: "Open-Meteo", dir: "read", what: "今日・明日の天気", uses: ["get_weather"] },
     ],
   },
   {
@@ -332,15 +169,15 @@ export const GROUPS: DestinationGroup[] = [
         name: "GitHub",
         dir: "both",
         what: "開発状況を読む／IssueDeckの進捗・要対応・予約を読む／本番issue-deckのVPSメモリ計測を読む／Issueを起票／画像をIssueDeckへアップロード／リリース候補の全体レビューと修正の担当・テスト・独立レビューを中継",
-        uses: ["aide_dev_status", "aide_repo_status", "aide_repo_labels", "aide_create_issue", "issue_deck_upload_image", "issue_deck_list_release_candidates", "issue_deck_get_release_candidate", "issue_deck_get_fix_status", "issue_deck_claim_fix", "issue_deck_release_fix", "issue_deck_pause_fix", "issue_deck_resume_fix", "issue_deck_report_fix_test", "issue_deck_report_fix_review", "aide_issue_deck_summary", "aide_issue_deck_items", "aide_vps_memory"],
+        uses: ["get_dev_status", "get_repo_status", "list_repo_labels", "create_issue", "upload_issue_image", "list_release_candidates", "get_release_candidate", "get_fix_status", "claim_fix", "release_fix", "pause_fix", "resume_fix", "report_fix_test", "report_fix_review", "get_issue_deck_summary", "list_issue_deck_items", "get_vps_memory"],
       },
-      { id: "ops-dashboard", name: "StatusHub", dir: "read", what: "VPS・DeskMini・Mac miniの稼働状況", uses: ["aide_host_status", "aide_uptime_monitors", "aide_service_quotas"] },
+      { id: "ops-dashboard", name: "StatusHub", dir: "read", what: "VPS・DeskMini・Mac miniの稼働状況", uses: ["get_host_status", "list_uptime_monitors", "get_service_quotas"] },
       {
         id: "claude-code",
         name: "Claude Code",
         dir: "read",
         what: "worker のホスト（DeskMini／Mac mini）で動くセッション",
-        uses: ["aide_claude_sessions"],
+        uses: ["list_claude_sessions"],
       },
       { id: "discord", name: "Discord", dir: "write", what: "ジョブ・プリンターの異常を通知", uses: [] },
     ],
@@ -367,14 +204,14 @@ export const GROUPS: DestinationGroup[] = [
         name: "Morrow",
         dir: "write",
         what: "通知・タスク候補・日次ブリーフ",
-        uses: ["aide_create_notification", "aide_create_task_candidate", "aide_save_daily_brief"],
+        uses: ["create_notification", "create_task_candidate", "save_daily_brief"],
       },
       {
         id: "research-desk",
         name: "ワークリレー",
         dir: "write",
         what: "業界情報を登録",
-        uses: ["aide_research_desk_import_weekly_report"],
+        uses: ["import_weekly_industry_report"],
       },
     ],
   },

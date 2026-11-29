@@ -4,7 +4,7 @@ import { LIMITS } from "../core/work-reports/types.ts";
 import { bearerToken, secretMatches } from "./secret.ts";
 
 /**
- * `GET /api/work-reports`（#609）。StatusHubが保存済みの作業報告を読む口。MCPの `aide_work_reports`
+ * `GET /api/work-reports`（#609）。StatusHubが保存済みの作業報告を読む口。MCPの `list_work_reports`
  * と同じ正本（`core/work-reports/store.ts`）を返す。**読み取り専用**で書込みは持たない。
  *
  * 認証は専用の共有シークレット `AIDE_WORK_REPORTS_READ_SECRET`。残高を読む `AIDE_READ_SECRET` や

@@ -19,7 +19,7 @@ function parsed(result: { content: { text: string }[] }): Record<string, unknown
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
 }
 
-describe("aide_balances（#489）", () => {
+describe("get_balances（#489）", () => {
   it("キャッシュが空なら empty: true のまま、staleAccountNames は空配列", async () => {
     const body = parsed(await balancesTool.handler({}, { sessionId: null }));
     assert.equal(body["empty"], true);

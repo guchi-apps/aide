@@ -60,7 +60,7 @@ function output(payload: unknown): ToolResult {
 }
 
 export const researchDeskImportWeeklyReportTool: Tool = {
-  name: "aide_research_desk_import_weekly_report",
+  name: "import_weekly_industry_report",
   description:
     `ChatGPTが検索・選定・要約した${describeBusinesses(RESEARCH_DESK_BUSINESSES)}の業界情報を、` +
     "Research Deskへ登録します。**明示的に登録を依頼されたときだけ呼ぶ書き込みツール**" +

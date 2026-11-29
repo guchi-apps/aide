@@ -44,7 +44,7 @@ export function buildVpsMemoryQuery(args: Record<string, unknown>): SummaryQuery
 }
 
 export const vpsMemoryTool: Tool = {
-  name: "aide_vps_memory",
+  name: "get_vps_memory",
   description:
     "本番VPS上の issue-deck（next-server）の**メモリ計測結果を返す。読み取り専用**で、VPSへの接続・計測の起動・再起動はしない。" +
     "「issue-deckのメモリは今どれくらい？」「増え続けていない？」「再起動で下がった？」に使う。" +

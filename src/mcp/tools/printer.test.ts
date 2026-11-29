@@ -78,7 +78,7 @@ async function call(): Promise<Record<string, any>> {
   return JSON.parse(result.content[0]?.text ?? "{}");
 }
 
-describe("aide_printer_status", () => {
+describe("get_printer_status", () => {
   it("内部APIへ Bearer で問い合わせ、現在の状態と鮮度を返す", async () => {
     const payload = await call();
 

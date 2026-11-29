@@ -158,7 +158,7 @@ describe("planAirconChange", () => {
   });
 });
 
-describe("aide_aircon_control の宣言", () => {
+describe("control_aircon の宣言", () => {
   it("acId・expectedName が必須で、知らない引数を受け付けない", () => {
     assert.deepEqual(airconControlTool.inputSchema["required"], ["acId", "expectedName"]);
     assert.equal(airconControlTool.inputSchema["additionalProperties"], false);
@@ -170,7 +170,7 @@ describe("aide_aircon_control の宣言", () => {
   });
 });
 
-describe("aide_aircon_control", () => {
+describe("control_aircon", () => {
   it("トークンが無ければ未設定として返し、myroom へは何も送らない", async () => {
     delete process.env["AIDE_MYROOM_CONTROL_TOKEN"];
     const payload = await call({ power: "OFF" });

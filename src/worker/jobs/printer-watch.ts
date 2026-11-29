@@ -13,7 +13,7 @@ import {
  * 3Dプリンターの異常（停止・エラー）を見張って Discord へ通知する（#378・#702）。
  *
  * myroom の内部API（`GET /api/internal/bambu/printer`）を2分ごとに読み、前回の記録と比べる。
- * **「いまの状態」を答えるツール（`aide_printer_status`）と同じ正規化・鮮度判定を通す**ので、
+ * **「いまの状態」を答えるツール（`get_printer_status`）と同じ正規化・鮮度判定を通す**ので、
  * ツールが「現在の状態は分からない」と答える状況では、ここも遷移を作らない。
  *
  * 記録するのは前回の状態とエラーの署名だけ（`data/worker/printer-watch.json`）。

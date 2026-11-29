@@ -34,7 +34,7 @@ const THRESHOLDS = {
 /**
  * その問題がどの区画のものか。
  *
- * MCP層はセンサー（`aide_room_sensors`）とエアコン（`aide_aircon_status`）でツールを
+ * MCP層はセンサー（`get_room_sensors`）とエアコン（`get_aircon_status`）でツールを
  * 分けているため、**どちらが拾うべき問題かを文面から判定させない**（ops ビューと同じ）。
  */
 export type RoomProblemSource = "sensors" | "aircons";

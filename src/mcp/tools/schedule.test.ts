@@ -81,11 +81,11 @@ describe("resolveDate", () => {
   });
 });
 
-describe("aide_schedule の宣言", () => {
+describe("list_events の宣言", () => {
   it("天気は返さないこと・今日もここで引くことを説明文に書いている", () => {
     // #373 で aide_daily_briefing を畳んだため、今日ぶんの予定もこのツールが答える。
     // 天気まで答えると読まれかねないので、境界を description に書いておく。
-    assert.match(scheduleTool.description, /aide_weather/);
+    assert.match(scheduleTool.description, /get_weather/);
     assert.match(scheduleTool.description, /天気は返さない/);
     assert.match(scheduleTool.description, /終日の予定は時間帯を持たない/);
   });
@@ -106,7 +106,7 @@ describe("aide_schedule の宣言", () => {
   it("予定作成時のカレンダー選択に calendarName と calendarId を使うことを説明している", () => {
     assert.match(scheduleTool.description, /calendarName/);
     assert.match(scheduleTool.description, /calendarId/);
-    assert.match(scheduleTool.description, /aide_create_event/);
+    assert.match(scheduleTool.description, /create_event/);
     assert.match(scheduleTool.description, /既定の保存先/);
   });
 

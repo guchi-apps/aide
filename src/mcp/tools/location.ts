@@ -23,7 +23,7 @@ const REASONS = {
 
 export function createCurrentLocationTool(store: () => LocationStore = locationStore, clock: () => Date = () => new Date()): Tool {
   return {
-    name: "aide_current_location",
+    name: "get_current_location",
     description:
       "利用者のiPhone（AIDE iOS）が最後に共有した位置を読む読み取りツール。「現在地は？」と聞かれたときに呼ぶ。" +
       "返すのはリアルタイムの現在地ではなく**最後に測定された位置**で、端末が送らない間は更新されない。" +

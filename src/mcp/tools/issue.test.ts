@@ -16,7 +16,7 @@ function parse(result: ToolResult): Record<string, unknown> {
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
 }
 
-describe("aide_create_issue の宣言", () => {
+describe("create_issue の宣言", () => {
   it("明示的に頼まれたときだけ呼ぶ旨を説明文に書いている", () => {
     assert.match(createIssueTool.description, /明示的に頼まれたときだけ/);
   });
@@ -31,7 +31,7 @@ describe("aide_create_issue の宣言", () => {
   });
 });
 
-describe("aide_create_issue ハンドラ", () => {
+describe("create_issue ハンドラ", () => {
   beforeEach(() => {
     delete process.env["AIDE_GITHUB_ISSUE_TOKEN"];
   });

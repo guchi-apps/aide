@@ -6,7 +6,7 @@ import { readDaySpanWriteConfig, isRealDate } from "./write.ts";
  * YoteiFlow（DaySpan）の移動（TravelPlan）の作成と読戻し（aide#707、起点: yoteiflow#1432）。
  *
  * 正本は dayspan の docs/internal-api.md「POST /api/internal/travels」。
- * 通常のGoogleカレンダー予定（`aide_create_event`）では移動にならないため、専用APIだけを通す。
+ * 通常のGoogleカレンダー予定（`create_event`）では移動にならないため、専用APIだけを通す。
  *
  * - 作成は**予定の書込鍵**（`AIDE_DAYSPAN_WRITE_TOKEN`）。YoteiFlowの契約がこの鍵を要求する
  *   ので新しい秘密値は増やさない。MCP側の権限分離はOAuth scope `travel:write` が担う

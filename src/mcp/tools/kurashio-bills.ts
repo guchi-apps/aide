@@ -18,7 +18,7 @@ import type { Tool, ToolResult } from "../types.ts";
  * kurashio の電気・ガスの月次請求を照会・登録する（#678）。API契約は guchi-apps/kurashio#814。
  *
  * **読み取りと書き込みは別ツール・別scope**（`kurashio-bills:read` / `kurashio-bills:write`）。
- * Zaim由来の読み取り `aide_utility_bills` とは保存先も目的も違うので、意味を混ぜない。
+ * Zaim由来の読み取り `get_utility_bill_trend` とは保存先も目的も違うので、意味を混ぜない。
  *
  * 安全のための作り:
  * - 既存の行は書き換えない（kurashio が `duplicate` / `conflict` を返す）。訂正の経路は持たない
@@ -121,7 +121,7 @@ export function parseImportArgs(args: Record<string, unknown>): Parsed {
   const kind = parseKind(args["kind"]);
   if (!kind) return bad("kind は electricity か gas を指定してください（水道は対象外）");
   const contractKey = parseContractKey(args["contractKey"]);
-  if (!contractKey) return bad("contractKey は kurashio_utility_bill_contracts が返した契約キーを指定してください");
+  if (!contractKey) return bad("contractKey は list_utility_bill_contracts が返した契約キーを指定してください");
 
   const amount = args["amountYen"];
   if (amount === undefined || amount === null) {
@@ -206,7 +206,7 @@ export function verifyRecord(saved: BillRecord, payload: ImportPayload, reported
 
 function lookupHint(payload: ImportPayload) {
   return {
-    tool: "kurashio_get_utility_bill",
+    tool: "get_utility_bill",
     arguments: { kind: payload.kind, contractKey: payload.contract_key, sourceMessageId: payload.source_message_id },
     note: "同じ内容で再送する前に、この照会で保存されたかを確かめてください（再送しても上書きはされません）",
   };
@@ -214,12 +214,12 @@ function lookupHint(payload: ImportPayload) {
 
 export function createKurashioBillContractsTool(deps: KurashioBillsDeps = DEFAULT_DEPS): Tool {
   return {
-    name: "kurashio_utility_bill_contracts",
+    name: "list_utility_bill_contracts",
     description:
       "kurashioに記録済みの電気・ガスの契約候補（不透明な契約キー・契約種別・最新の請求月）を返す読み取りツール。" +
-      "kurashio_import_utility_bill の contractKey を決めるために先に呼ぶ。お客さま番号は返さない（kurashioも持っていない）。" +
+      "import_utility_bill の contractKey を決めるために先に呼ぶ。お客さま番号は返さない（kurashioも持っていない）。" +
       "候補が複数あってメールの契約種別・時期から1つに決められないとき、または候補が無い（引越し直後の新しい契約など）ときは、" +
-      "推測で選ばずに利用者へ確認する。Zaim由来の電気代・ガス代の推移は aide_utility_bills を使う。",
+      "推測で選ばずに利用者へ確認する。Zaim由来の電気代・ガス代の推移は get_utility_bill_trend を使う。",
     requiredScopes: KURASHIO_BILLS_READ,
     inputSchema: {
       type: "object",
@@ -241,19 +241,19 @@ export function createKurashioBillContractsTool(deps: KurashioBillsDeps = DEFAUL
 
 export function createKurashioGetBillTool(deps: KurashioBillsDeps = DEFAULT_DEPS): Tool {
   return {
-    name: "kurashio_get_utility_bill",
+    name: "get_utility_bill",
     description:
       "kurashioに保存済みの電気・ガスの月次請求を1件読む読み取りツール。種別・契約キーに加えて、請求月（billingMonth）か" +
       "元メールのmessageId（sourceMessageId）のどちらか一方で指定する。" +
       "status は found（保存値・revision・出典を返す）/ not_found（未登録）/ not_configured / unauthorized / unsupported / failed のいずれか。" +
-      "kurashio_import_utility_bill が unknown を返したときは、ここで sourceMessageId を指定して保存されたかを確かめる。" +
-      "契約キーは kurashio_utility_bill_contracts で調べる。Zaim由来の電気代・ガス代は aide_utility_bills。",
+      "import_utility_bill が unknown を返したときは、ここで sourceMessageId を指定して保存されたかを確かめる。" +
+      "契約キーは list_utility_bill_contracts で調べる。Zaim由来の電気代・ガス代は get_utility_bill_trend。",
     requiredScopes: KURASHIO_BILLS_READ,
     inputSchema: {
       type: "object",
       properties: {
         kind: { type: "string", enum: [...BILL_KINDS], description: "electricity=電気 / gas=ガス" },
-        contractKey: { type: "string", description: "kurashio_utility_bill_contracts が返した契約キー" },
+        contractKey: { type: "string", description: "list_utility_bill_contracts が返した契約キー" },
         billingMonth: { type: "string", description: "請求月（YYYY-MM）。sourceMessageId と同時には指定しない" },
         sourceMessageId: { type: "string", description: "登録時に渡した元メール（Gmail）の messageId。billingMonth と同時には指定しない" },
       },
@@ -264,7 +264,7 @@ export function createKurashioGetBillTool(deps: KurashioBillsDeps = DEFAULT_DEPS
       const kind = parseKind(args["kind"]);
       if (!kind) return invalid("kind は electricity か gas を指定してください");
       const contractKey = parseContractKey(args["contractKey"]);
-      if (!contractKey) return invalid("contractKey は kurashio_utility_bill_contracts が返した契約キーを指定してください");
+      if (!contractKey) return invalid("contractKey は list_utility_bill_contracts が返した契約キーを指定してください");
       const month = args["billingMonth"];
       const messageId = args["sourceMessageId"];
       if ((month === undefined) === (messageId === undefined)) {
@@ -292,24 +292,24 @@ export function createKurashioGetBillTool(deps: KurashioBillsDeps = DEFAULT_DEPS
 
 export function createKurashioImportBillTool(deps: KurashioBillsDeps = DEFAULT_DEPS): Tool {
   return {
-    name: "kurashio_import_utility_bill",
+    name: "import_utility_bill",
     description:
       "電気・ガスの月次の確定請求を1件、kurashioへ登録する書き込みツール（関西電力の使用量のお知らせメール等を利用者が確認したもの）。" +
       "**既にある行は書き換えない。** 同じ内容なら duplicate（何もしない）、値が違えば conflict（既存値を返して止まる。訂正の経路は無い）。" +
       "新規なら登録後に読み戻して一致を確かめ、確かめられたときだけ created を返す（確かめられなければ unverified）。" +
-      "contractKey は kurashio_utility_bill_contracts の候補から選び、決められなければ推測せず利用者へ確認する。" +
+      "contractKey は list_utility_bill_contracts の候補から選び、決められなければ推測せず利用者へ確認する。" +
       "候補が無い初回・引越し直後の新契約は、候補に無いキー（default かハッシュ済みの12桁）を利用者に確認してもらったうえで confirmNewContract:true を付けたときだけ登録できる" +
       "（付けなければ contract_unresolved で止まる。既存候補に同じ請求月の行があれば contract_month_conflict で止まる）。" +
       "billingMonth はメールに書かれた「◯月分」で、受信日（receivedAt）とは別。受信日から請求月・検針日を推測しない。" +
-      "金額が分からなければ insufficient_data で登録しない。unknown が返ったら再送せず、kurashio_get_utility_bill で sourceMessageId を指定して確かめる。" +
-      "dryRun:true で登録せずに、送る内容と同じ月の既存の行を確かめられる。Zaim・Asset Managerへの支出登録ではない（asset_manager_import_payment とは別）。",
+      "金額が分からなければ insufficient_data で登録しない。unknown が返ったら再送せず、get_utility_bill で sourceMessageId を指定して確かめる。" +
+      "dryRun:true で登録せずに、送る内容と同じ月の既存の行を確かめられる。Zaim・Asset Managerへの支出登録ではない（import_payment とは別）。",
     requiredScopes: KURASHIO_BILLS_WRITE,
     inputSchema: {
       type: "object",
       properties: {
         billingMonth: { type: "string", description: "請求月（YYYY-MM）。メールの「◯月分」。受信日・検針日ではない" },
         kind: { type: "string", enum: [...BILL_KINDS], description: "electricity=電気 / gas=ガス" },
-        contractKey: { type: "string", description: "kurashio_utility_bill_contracts が返した契約キー" },
+        contractKey: { type: "string", description: "list_utility_bill_contracts が返した契約キー" },
         amountYen: { type: "integer", minimum: 0, description: "確定請求額（円）。不明なら省略する（insufficient_data になり登録されない）" },
         usageValue: { type: "number", minimum: 0, description: "使用量。不明なら省略" },
         usageUnit: { type: "string", description: "使用量の単位。電気は kWh、ガスは m3（m³・㎥も可）" },

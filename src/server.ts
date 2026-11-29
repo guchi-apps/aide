@@ -267,7 +267,7 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   }
 
   // ---- dotの作業報告の読み取りAPI（#609） ----
-  // StatusHubが保存済みの報告を読む。MCPの aide_work_reports と同じ正本。専用シークレットで認証する。
+  // StatusHubが保存済みの報告を読む。MCPの list_work_reports と同じ正本。専用シークレットで認証する。
   if (path === "/api/work-reports") {
     await handleWorkReports(req, res);
     return;

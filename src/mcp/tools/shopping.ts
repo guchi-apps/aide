@@ -45,11 +45,11 @@ function optional(value: unknown, name: string, max: number): string | null | To
 }
 
 export const shoppingListTool: Tool = {
-  name: "aide_shopping_list",
+  name: "list_shopping_items",
   requiredScopes: SHOPPING_READ,
   description:
-    "固定の「🛒 買い物リスト」の未購入の項目を読む読み取りツール。「買い物リスト見せて」に使う。各項目の id は aide_shopping_purchased に渡す。" +
-    "categories は今あるカテゴリの選択肢で、追加の前に合うものを選ぶ。hasMore が true なら一部だけの結果。購入済みの項目は返さない。タスク（aide_tasks）とは別。",
+    "固定の「🛒 買い物リスト」の未購入の項目を読む読み取りツール。「買い物リスト見せて」に使う。各項目の id は mark_shopping_item_purchased に渡す。" +
+    "categories は今あるカテゴリの選択肢で、追加の前に合うものを選ぶ。hasMore が true なら一部だけの結果。購入済みの項目は返さない。タスク（list_tasks）とは別。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const config = readShoppingConfig();
@@ -63,11 +63,11 @@ export const shoppingListTool: Tool = {
 };
 
 export const shoppingAddTool: Tool = {
-  name: "aide_shopping_add",
+  name: "add_shopping_item",
   requiredScopes: SHOPPING_WRITE,
   description:
     "固定の「🛒 買い物リスト」へ項目を1件追加する書き込みツール。「買い物リストに入れて」に使う（タスクの作成で代用しない）。" +
-    "同名の未購入があれば作らず、created:false とその項目を返す。category は aide_shopping_list の categories から選び、合うものが無いときだけ新しい名前にする。" +
+    "同名の未購入があれば作らず、created:false とその項目を返す。category は list_shopping_items の categories から選び、合うものが無いときだけ新しい名前にする。" +
     "dryRun: true なら作らずに内容と同名の有無だけを返す。",
   inputSchema: {
     type: "object",
@@ -108,11 +108,11 @@ export const shoppingAddTool: Tool = {
 };
 
 export const shoppingPurchasedTool: Tool = {
-  name: "aide_shopping_purchased",
+  name: "mark_shopping_item_purchased",
   requiredScopes: SHOPPING_WRITE,
   description:
     "固定の「🛒 買い物リスト」の1項目を購入済みにする書き込みツール。「〇〇を買った」に使う。purchased: false で取り消す。項目は削除しない。" +
-    "itemId は aide_shopping_list か追加の応答の id を使う。名前の合う項目が無い・複数あるときは推測で選ばず利用者に確かめる。" +
+    "itemId は list_shopping_items か追加の応答の id を使う。名前の合う項目が無い・複数あるときは推測で選ばず利用者に確かめる。" +
     "dryRun: true なら変えずに対象の項目だけを返す。",
   inputSchema: {
     type: "object",

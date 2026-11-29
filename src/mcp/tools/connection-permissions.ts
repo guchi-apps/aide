@@ -21,7 +21,7 @@ const CHECKED_SCOPES = [
  * 入力は取らない。別接続・任意ユーザーの権限は見せない。トークンやclientIdは返さない。
  */
 export const connectionPermissionsTool: Tool = {
-  name: "aide_connection_permissions",
+  name: "get_connection_permissions",
   description:
     "読み取り専用の接続診断。いまこのMCP接続に付与されているOAuth scope（tasks:read・tasks:write・" +
     "work-reports:read・work-reports:write・travel:read・travel:write・location:read・mail:read・shopping:read・shopping:write）の有無を、このリクエストの認証結果から返す。" +

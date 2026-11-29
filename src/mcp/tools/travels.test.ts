@@ -43,14 +43,14 @@ afterEach(() => {
   resetSharedTokenCacheForTest();
 });
 
-describe("aide_create_travel の宣言", () => {
+describe("create_travel の宣言", () => {
   it("書込scopeを要求し、読戻しは別の読取scope", () => {
     assert.deepEqual(createTravelTool.requiredScopes, ["travel:write"]);
     assert.deepEqual(getTravelTool.requiredScopes, ["travel:read"]);
   });
-  it("aide_create_event へ誘導せず、重複確認と読戻しを説明に書く", () => {
-    assert.match(createTravelTool.description, /aide_schedule/);
-    assert.match(createTravelTool.description, /aide_get_travel/);
+  it("create_event へ誘導せず、重複確認と読戻しを説明に書く", () => {
+    assert.match(createTravelTool.description, /list_events/);
+    assert.match(createTravelTool.description, /get_travel/);
     assert.match(createTravelTool.description, /idempotencyKey/);
   });
   it("航空便は OTHER と説明し、航空便相当の入力を受け付ける", () => {
@@ -83,7 +83,7 @@ describe("normalizeCreateTravelInput", () => {
   }
 });
 
-describe("aide_create_travel の動作", () => {
+describe("create_travel の動作", () => {
   it("dryRun はネットワークへ出ない", async () => {
     let called = false;
     globalThis.fetch = (async () => { called = true; return new Response("{}"); }) as typeof fetch;
@@ -150,7 +150,7 @@ describe("aide_create_travel の動作", () => {
   });
 });
 
-describe("aide_get_travel", () => {
+describe("get_travel", () => {
   it("読取鍵で移動IDを読み戻す", async () => {
     const seen: Seen[] = [];
     stub(200, { travel: { id: "t1" }, googleExport: { exported: true } }, seen);

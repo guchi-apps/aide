@@ -40,7 +40,7 @@ const MAX_TITLE_LENGTH = 200;
  */
 export const FOOTNOTE =
   "---\n\n" +
-  "このIssueはClaudeアプリからAIDE（`aide_create_issue`）経由で起票されました。" +
+  "このIssueはClaudeアプリからAIDE（`create_issue`）経由で起票されました。" +
   "口述の内容をそのまま起こしているため、着手する前に内容の確認が要ります。\n\n" +
   "<!-- aide:created-via-mcp -->";
 
@@ -71,7 +71,7 @@ export interface CreateIssueOutcome {
    *
    * 落ちた事実だけを返すと、呼び出し側は正しい名前を知らないまま次の起票へ進むしかない
    * （#122）。毎回載せると起票が成功したときのレスポンスまで長くなるので、直す材料が
-   * 要るときに限る。色や説明まで要るなら `aide_dev_status` に repo を指定して呼ぶ。
+   * 要るときに限る。色や説明まで要るなら `get_dev_status` に repo を指定して呼ぶ。
    */
   availableLabels?: string[];
   /**

@@ -426,7 +426,7 @@ export function summarizeFixedCosts(snapshot: AssetManagerSubscriptionsSnapshot)
  * Asset Manager が落ちていても残高・保有銘柄は返せるため、
  * ここで throw すると答えられたはずの問いまで答えられなくなる。
  *
- * **`aide_fixed_costs` からも直接呼ぶ。** 「毎月の固定費は」にだけ答えるとき、
+ * **`get_fixed_costs` からも直接呼ぶ。** 「毎月の固定費は」にだけ答えるとき、
  * `buildMoneySummary()` を通すとZaimのキャッシュまで読むことになり、問いと関係ない。
  */
 export async function loadFixedCosts(): Promise<FixedCostsView> {
@@ -445,7 +445,7 @@ export async function loadFixedCosts(): Promise<FixedCostsView> {
  * 残高・保有銘柄だけの区画。`MoneySummary` から固定費（フロー）を除いたもの。
  *
  * 「いくら持っているか」と「毎月いくら出ていくか」は別の問いなので、MCP層では
- * `aide_balances` と `aide_fixed_costs` に分けて出している。
+ * `get_balances` と `get_fixed_costs` に分けて出している。
  */
 export type BalancesView = Omit<MoneySummary, "fixedCosts">;
 
@@ -510,7 +510,7 @@ export async function buildBalances(now: Date = new Date()): Promise<BalancesVie
  * 将来 meisai-lab（給与）を足す場所もここになる。
  *
  * **読み取りAPI（`GET /api/money`・`/status`）はこの形のまま。** MCP層だけが
- * `aide_balances` / `aide_fixed_costs` の2本へ分かれている。
+ * `get_balances` / `get_fixed_costs` の2本へ分かれている。
  *
  * 固定費は Asset Manager へのHTTP GET（数十ミリ秒。5秒で打ち切る）のため都度取得する。
  * README「どこまでを『重い取得』とみなすか」の判断に従っている。

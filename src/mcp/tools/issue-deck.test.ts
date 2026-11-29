@@ -11,7 +11,7 @@ function parsed(result: ToolResult): Record<string, unknown> {
 }
 const call = (args: Record<string, unknown>) => issueDeckUploadImageTool.handler(args, { sessionId: null });
 
-describe("issue_deck_upload_image", () => {
+describe("upload_issue_image", () => {
   beforeEach(() => {
     process.env["AIDE_ISSUE_DECK_URL"] = "https://deck.example.test/";
     process.env["AIDE_ISSUE_DECK_UPLOAD_TOKEN"] = TOKEN;

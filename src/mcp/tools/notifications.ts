@@ -18,7 +18,7 @@ const noticeProperties = {
 };
 
 function definition(name: string, description: string): Tool {
-  const kind = name === "aide_create_notification" ? "schedule" : name === "aide_create_task_candidate" ? "task" : "daily-brief";
+  const kind = name === "create_notification" ? "schedule" : name === "create_task_candidate" ? "task" : "daily-brief";
   return {
     name,
     description: `${description} 明示的に登録を依頼されたときだけ呼ぶ書き込みツール。` +
@@ -44,16 +44,16 @@ async function handleNotice(args: Record<string, unknown>, kind: AideBotNoticeKi
 }
 
 export const createNotificationTool = definition(
-  "aide_create_notification",
+  "create_notification",
   "AIDE Botへ、利用者に知らせる情報を登録します。",
 );
 
 export const createTaskCandidateTool = definition(
-  "aide_create_task_candidate",
+  "create_task_candidate",
   "AIDE Botへ、対応が必要なタスク候補を登録します。",
 );
 
 export const saveDailyBriefTool = definition(
-  "aide_save_daily_brief",
+  "save_daily_brief",
   "AIDE Botへ、その日のブリーフを登録します。",
 );

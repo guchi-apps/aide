@@ -128,7 +128,7 @@ describe("MCPのやり取りの記録", () => {
 
   it("メールの道具は mail:read が無ければ呼べず、あれば本人（subject）をhandlerへ渡す（#905）", async () => {
     assert.deepEqual(parseSupportedScopes("mail:read mail:send"), ["mail:read"]);
-    for (const name of ["aide_mail_search", "aide_mail_get"]) {
+    for (const name of ["search_mail", "get_mail"]) {
       const real = buildToolRegistry().get(name)!;
       let seen: unknown = null;
       let calls = 0;
@@ -153,7 +153,7 @@ describe("MCPのやり取りの記録", () => {
     assert.deepEqual(parseSupportedScopes("kurashio-bills:read kurashio-bills:write kurashio-bills:admin"),
       ["kurashio-bills:read", "kurashio-bills:write"]);
     for (const tool of [kurashioBillContractsTool, kurashioGetBillTool, kurashioImportBillTool]) {
-      const required = tool.name === "kurashio_import_utility_bill" ? "kurashio-bills:write" : "kurashio-bills:read";
+      const required = tool.name === "import_utility_bill" ? "kurashio-bills:write" : "kurashio-bills:read";
       const other = required === "kurashio-bills:read" ? "kurashio-bills:write" : "kurashio-bills:read";
       let calls = 0;
       const registry = new ToolRegistry();
@@ -173,7 +173,7 @@ describe("MCPのやり取りの記録", () => {
   it("移動ツールは読取scopeで登録できず、登録scopeで読戻せず、旧tasks:writeでも通らない", async () => {
     assert.deepEqual(parseSupportedScopes("travel:read travel:write travel:admin"), ["travel:read", "travel:write"]);
     for (const tool of [createTravelTool, getTravelTool]) {
-      const required = tool.name === "aide_create_travel" ? "travel:write" : "travel:read";
+      const required = tool.name === "create_travel" ? "travel:write" : "travel:read";
       const other = required === "travel:read" ? "travel:write" : "travel:read";
       let calls = 0;
       const registry = new ToolRegistry();
@@ -194,7 +194,7 @@ describe("MCPのやり取りの記録", () => {
     assert.deepEqual(parseSupportedScopes("kurashio-energy:read kurashio-energy:write kurashio-energy:admin"),
       ["kurashio-energy:read", "kurashio-energy:write"]);
     for (const tool of [kurashioGetKepcoHourlyTool, kurashioImportKepcoHourlyTool]) {
-      const required = tool.name === "kurashio_import_kepco_hourly" ? "kurashio-energy:write" : "kurashio-energy:read";
+      const required = tool.name === "import_hourly_power_usage" ? "kurashio-energy:write" : "kurashio-energy:read";
       const other = required === "kurashio-energy:read" ? "kurashio-energy:write" : "kurashio-energy:read";
       let calls = 0;
       const registry = new ToolRegistry();
@@ -215,7 +215,7 @@ describe("MCPのやり取りの記録", () => {
     assert.deepEqual(parseSupportedScopes("review-agent:read review-agent:write review-agent:admin"),
       ["review-agent:read", "review-agent:write"]);
     for (const tool of issueDeckReviewAgentTools) {
-      const required = ["issue_deck_list_release_candidates", "issue_deck_get_release_candidate", "issue_deck_get_fix_status"].includes(tool.name)
+      const required = ["list_release_candidates", "get_release_candidate", "get_fix_status"].includes(tool.name)
         ? "review-agent:read" : "review-agent:write";
       let calls = 0;
       const registry = new ToolRegistry();
