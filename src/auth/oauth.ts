@@ -53,6 +53,9 @@ export const MAIL_READ_SCOPE = "mail:read";
 /** 固定の買い物リスト（#926）。照会と追加・購入済みの切り替えは別の承認単位にする。 */
 export const SHOPPING_READ_SCOPE = "shopping:read";
 export const SHOPPING_WRITE_SCOPE = "shopping:write";
+/** YoteiFlowの活動記録（#939）。確認と、開始・停止・修正は別の承認単位にする。 */
+export const ACTIVITY_READ_SCOPE = "activity:read";
+export const ACTIVITY_WRITE_SCOPE = "activity:write";
 const SUPPORTED_SCOPES = new Set([
   TASK_READ_SCOPE,
   TASK_WRITE_SCOPE,
@@ -73,6 +76,8 @@ const SUPPORTED_SCOPES = new Set([
   MAIL_READ_SCOPE,
   SHOPPING_READ_SCOPE,
   SHOPPING_WRITE_SCOPE,
+  ACTIVITY_READ_SCOPE,
+  ACTIVITY_WRITE_SCOPE,
 ]);
 
 /**

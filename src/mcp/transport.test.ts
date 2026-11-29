@@ -8,6 +8,7 @@ import { after, beforeEach, describe, it } from "node:test";
 import type { McpAccessEntry } from "./access-log.ts";
 import { issueDeckReviewAgentTools } from "./tools/issue-deck-review-agent.ts";
 import { kurashioGetKepcoHourlyTool, kurashioImportKepcoHourlyTool } from "./tools/kurashio-kepco-hourly.ts";
+import { activityTools } from "./tools/activities.ts";
 import { createTravelTool, getTravelTool } from "./tools/travels.ts";
 import { kurashioBillContractsTool, kurashioGetBillTool, kurashioImportBillTool } from "./tools/kurashio-bills.ts";
 import { parseSupportedScopes } from "../auth/oauth.ts";
@@ -175,6 +176,26 @@ describe("MCPのやり取りの記録", () => {
     for (const tool of [createTravelTool, getTravelTool]) {
       const required = tool.name === "create_travel" ? "travel:write" : "travel:read";
       const other = required === "travel:read" ? "travel:write" : "travel:read";
+      let calls = 0;
+      const registry = new ToolRegistry();
+      registry.register({ ...tool, handler: () => { calls++; return { content: [{ type: "text", text: "called" }] }; } });
+      const instance = new McpTransport(registry, { name: "aide", version: "test" });
+      for (const scopes of [[], [other], ["tasks:write"]]) {
+        const res = response();
+        await instance.handle(request({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool.name } }), res, BASE_URL, scopes);
+        assert.match(res.body, /"isError":true/);
+        assert.equal(calls, 0, tool.name);
+      }
+      await instance.handle(request({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: tool.name } }), response(), BASE_URL, [required]);
+      assert.equal(calls, 1, tool.name);
+    }
+  });
+
+  it("活動記録ツールは読取scopeで書けず、書込scopeで読めない", async () => {
+    assert.deepEqual(parseSupportedScopes("activity:read activity:write activity:admin"), ["activity:read", "activity:write"]);
+    for (const tool of activityTools) {
+      const required = tool.requiredScopes![0]!;
+      const other = required === "activity:read" ? "activity:write" : "activity:read";
       let calls = 0;
       const registry = new ToolRegistry();
       registry.register({ ...tool, handler: () => { calls++; return { content: [{ type: "text", text: "called" }] }; } });
