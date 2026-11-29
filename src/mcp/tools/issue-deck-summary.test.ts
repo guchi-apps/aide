@@ -37,7 +37,7 @@ describe("buildQuery", () => {
   });
 });
 
-describe("aide_issue_deck_summary / items", () => {
+describe("get_issue_deck_summary / items", () => {
   beforeEach(async () => {
     process.env["AIDE_ISSUE_DECK_URL"] = "https://deck.example.test/";
     process.env["SHARED_TOKEN_API_SECRET"] = "shared-secret";

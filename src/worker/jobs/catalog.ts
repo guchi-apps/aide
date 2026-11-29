@@ -85,7 +85,7 @@ export const JOB_CATALOG = [
       "worker のホスト（DeskMini／Mac mini）で動いている Claude Code のセッションを集めてキャッシュを更新する。" +
       "台帳（~/.claude/sessions）はworker のホスト（DeskMini／Mac mini）のファイルにしか無く、VPSのMCPサーバーからは" +
       "呼ばれたときに読めないため、ここで定期的に送っておく。" +
-      "リモートコントロールのURLを返すツール（aide_claude_sessions）が読む。",
+      "リモートコントロールのURLを返すツール（list_claude_sessions）が読む。",
     interval: "2分ごと",
     // 2分間隔なので、5回ぶん飛んだら気づけるように10分。
     // セッションの一覧は数分古いだけで「いま動いているもの」として使えなくなるため、

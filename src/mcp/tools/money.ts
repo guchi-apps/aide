@@ -22,13 +22,13 @@ function json(payload: unknown): ToolResult {
 }
 
 export const balancesTool: Tool = {
-  name: "aide_balances",
+  name: "get_balances",
   description:
     "いま持っているお金を返す。銀行・電子マネー等の残高一覧、証券口座ごとの保有銘柄（評価額つき）、" +
     "連携口座ごとのZaim側の最終更新（onlineAccounts）と、そのうち当日でない口座名（staleAccountNames）を含む。" +
     "「いくら持っているか」「どの口座にいくらあるか」「保有銘柄は何か」" +
     "「証券口座の評価額は」を尋ねられたときに呼ぶ。" +
-    "**毎月の固定費・サブスクの支払予定は返さない**（それは aide_fixed_costs）。" +
+    "**毎月の固定費・サブスクの支払予定は返さない**（それは get_fixed_costs）。" +
     "balances には証券口座の合計が含まれ、holdings はその内訳にあたるため、**両者を足さないこと**。" +
     "キャッシュを読むだけで、取得時刻（fetchedAt）と経過分数（ageMinutes）を併せて返すので" +
     "鮮度は呼び出し側で判断すること。empty が true ならまだ一度も巡回しておらず、" +
@@ -43,18 +43,18 @@ export const balancesTool: Tool = {
 };
 
 export const fixedCostsTool: Tool = {
-  name: "aide_fixed_costs",
+  name: "get_fixed_costs",
   description:
     "毎月出ていく固定費（サブスクリプションに加え、保険・税金・分割払いなど）を返す。通貨別の月額合計・支払方法別の合計・" +
     "契約ごとの明細（区分・契約状況・支払方法つき）・31日以内の支払予定を含む。" +
     "「毎月の固定費はいくらか」「次の支払は何がいつあるか」「解約予定のサブスクはどれか」" +
     "「どのカードから毎月いくら落ちているか」を尋ねられたときに呼ぶ。" +
-    "**残高・保有銘柄は返さない**（それは aide_balances）。" +
+    "**残高・保有銘柄は返さない**（それは get_balances）。" +
     "月額合計は**通貨別で、通貨をまたいで加算していない**。monthlyJpy は円換算の参考値で、" +
     "換算できないものがあれば null になる。呼び出しのたびに取得するため常に最新。" +
     "configured が false なら接続が未設定で、**固定費が無いという意味ではない**。" +
-    "取得元は Asset Manager で、asset_manager_subscriptions と同じデータを月額・支払方法別・31日以内の支払予定へ畳んだ要約。" +
-    "契約ごとのプラン・ラベル・契約期間・解約予定の終了日などの詳細が要るときは asset_manager_subscriptions を呼ぶ（料金改定・支払方法の履歴は includeHistory: true を付けたときだけ返る）。",
+    "取得元は Asset Manager で、list_subscriptions と同じデータを月額・支払方法別・31日以内の支払予定へ畳んだ要約。" +
+    "契約ごとのプラン・ラベル・契約期間・解約予定の終了日などの詳細が要るときは list_subscriptions を呼ぶ（料金改定・支払方法の履歴は includeHistory: true を付けたときだけ返る）。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => json(await loadFixedCosts()),
 };

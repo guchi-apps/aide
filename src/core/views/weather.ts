@@ -9,7 +9,7 @@ import { WEATHER_CACHE_KEY } from "../../worker/jobs/weather-sync.ts";
  *
  * **もとは朝のブリーフィングの横断ビューだった。** 「今日はどんな感じ？」の1回の呼び出しへ
  * 予定・交通・天気を畳んで返していたが、#373 でMCPツールを問いの単位へ分け直し、
- * 予定は `aide_schedule`、天気は `aide_weather` が答えることにしたため、畳み込みの側を畳んだ。
+ * 予定は `list_events`、天気は `get_weather` が答えることにしたため、畳み込みの側を畳んだ。
  * 交通はそもそも取得元が未定（trainrouteの廃止により白紙。aide#265）で、
  * 「未接続」とだけ返す欄を持ち回る意味が無くなった。
  *
@@ -155,7 +155,7 @@ export function weatherLocation(cached: CachedValue<WeatherForecast> | null): We
   };
 }
 
-/** `aide_weather` が返す形。予報の器に、対象日・地点と組み立ての断り書きを添えたもの。 */
+/** `get_weather` が返す形。予報の器に、対象日・地点と組み立ての断り書きを添えたもの。 */
 export interface WeatherView extends WeatherSection<WeatherForecastDays> {
   checkedAt: string;
   /** 対象日（`YYYY-MM-DD`・JST）。 */
@@ -168,7 +168,7 @@ export interface WeatherView extends WeatherSection<WeatherForecastDays> {
 }
 
 /**
- * MCPツール（`aide_weather`）から呼ばれる入口。
+ * MCPツール（`get_weather`）から呼ばれる入口。
  *
  * 対象日はJSTの暦日で切る。**キャッシュを読むだけなので、失敗しても状態として返る**
  * （`summarizeWeatherSection` が `unavailable` を組み立てる）。

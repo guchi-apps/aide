@@ -18,10 +18,10 @@ async function setup() {
 const run = async (tool: ReturnType<typeof createCurrentLocationTool>) =>
   JSON.parse((await tool.handler({}, { sessionId: null })).content[0]!.text) as Record<string, unknown>;
 
-describe("aide_current_location", () => {
+describe("get_current_location", () => {
   it("専用scopeを要求し、読み取り専用で登録されている", () => {
     assert.deepEqual(createCurrentLocationTool().requiredScopes, ["location:read"]);
-    assert.ok(buildToolRegistry().list().some((t) => t.name === "aide_current_location"));
+    assert.ok(buildToolRegistry().list().some((t) => t.name === "get_current_location"));
   });
   it("location:read は要求されたときだけ付与対象になり、他のscopeに巻き込まれない", () => {
     assert.deepEqual(parseSupportedScopes("tasks:read"), ["tasks:read"]);

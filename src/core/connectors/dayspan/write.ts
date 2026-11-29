@@ -300,7 +300,7 @@ const EVENT_ID_KEY = /^[A-Za-z0-9_-]+$/;
 
 export interface UpdateEventInput {
   eventId: string;
-  /** 予定のあるカレンダー（`aide_schedule` の各予定の `calendarId`）。 */
+  /** 予定のあるカレンダー（`list_events` の各予定の `calendarId`）。 */
   calendarId: string;
   title?: string;
   date?: string;
@@ -322,11 +322,11 @@ function readTarget(
 ): { eventId: string; calendarId: string } | { error: string } {
   const eventId = typeof raw["eventId"] === "string" ? raw["eventId"].trim() : "";
   if (!eventId || !EVENT_ID_KEY.test(eventId)) {
-    return { error: "eventId が必要です（aide_schedule が返した予定の id を、そのまま指定してください）" };
+    return { error: "eventId が必要です（list_events が返した予定の id を、そのまま指定してください）" };
   }
   const calendarId = typeof raw["calendarId"] === "string" ? raw["calendarId"].trim() : "";
   if (!calendarId) {
-    return { error: "calendarId が必要です（aide_schedule が返した予定の calendarId を、そのまま指定してください）" };
+    return { error: "calendarId が必要です（list_events が返した予定の calendarId を、そのまま指定してください）" };
   }
   return { eventId, calendarId };
 }

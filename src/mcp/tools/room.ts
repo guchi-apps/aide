@@ -46,15 +46,15 @@ function section(
 }
 
 export const roomSensorsTool: Tool = {
-  name: "aide_room_sensors",
+  name: "get_room_sensors",
   description:
     "いまの部屋の測定値を返す。センサーごとの室温・湿度・気圧・CO2・照度と最終測定時刻、" +
     "屋外の気温・湿度・気圧と室内との気温差を含む。" +
     "「いま部屋は暑いか」「今の室温は」「換気したほうがよいか」「CO2は高くないか」" +
     "を尋ねられたときに呼ぶ。" +
-    "**ここで返すのはいまの実測値**で、今日・明日の予報ではない（予報は aide_weather）。" +
-    "**エアコンの運転状態は返さない**（それは aide_aircon_status）。" +
-    "**3Dプリンターの状態は返さない**（それは aide_printer_status）。" +
+    "**ここで返すのはいまの実測値**で、今日・明日の予報ではない（予報は get_weather）。" +
+    "**エアコンの運転状態は返さない**（それは get_aircon_status）。" +
+    "**3Dプリンターの状態は返さない**（それは get_printer_status）。" +
     "problems に気になる点が1行ずつ入るので、まずそこを見ること。ok が true なら判定できた範囲で問題なし。" +
     "stale が true のセンサーは受信が止まっており、値は最後に受信した時点のもので現在の値ではない" +
     "（この場合その値は problems の判定に使っていない）。" +
@@ -73,17 +73,17 @@ export const roomSensorsTool: Tool = {
 };
 
 export const airconStatusTool: Tool = {
-  name: "aide_aircon_status",
+  name: "get_aircon_status",
   description:
     "エアコンの運転状態を返す。機器ごとの電源・運転モード・設定温度・風量・" +
     "機器が測っている室温と湿度、ネットワーク上に見えているか（online）を含む。" +
     "「エアコンはついているか」「設定温度は何度になっているか」「冷房と暖房どちらで動いているか」" +
     "を尋ねられたときに呼ぶ。" +
-    "**部屋の室温・湿度・CO2・照度は返さない**（それは aide_room_sensors）。" +
+    "**部屋の室温・湿度・CO2・照度は返さない**（それは get_room_sensors）。" +
     "power は機器が返した文字列そのままで、`on` / `off` 以外が入ることがある。" +
     "aircons が空ならエアコンの情報を取得できておらず、**エアコンが無い・止まっているという意味ではない**。" +
     "**このツールは読み取りだけで、エアコンは操作しない。** エアコンの電源・モード・設定温度・風量の変更は " +
-    "aide_aircon_control（そこへ渡す acId と name はここで確かめる）。照明などの操作は aide_room_buttons と aide_room_press。",
+    "control_aircon（そこへ渡す acId と name はここで確かめる）。照明などの操作は list_room_buttons と press_room_button。",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async () => {
     const status = await buildRoomStatus();

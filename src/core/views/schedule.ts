@@ -46,7 +46,7 @@ export interface TimeWindow {
 export const MAX_DESCRIPTION_LENGTH = 300;
 
 export interface ScheduleEvent {
-  /** 更新・削除（`aide_update_event` / `aide_delete_event`）で対象を指す値。`calendarId` とセットで使う。 */
+  /** 更新・削除（`update_event` / `delete_event`）で対象を指す値。`calendarId` とセットで使う。 */
   id: string | null;
   calendarId: string | null;
   title: string;

@@ -3,7 +3,7 @@ import type { Tool } from "../types.ts";
 
 /** 疎通確認と、応答中の本番プロセスの版・起動時刻の確認用。 */
 export const pingTool: Tool = {
-  name: "aide_ping",
+  name: "ping",
   description:
     "AIDEサーバーへの疎通確認。サーバー時刻・セッションID・稼働中の本体バージョン(serverVersion)・" +
     "プロセスの起動時刻(startedAt, UTC)を返す。AIDEの他のツールが応答しないときの切り分けに使う。" +

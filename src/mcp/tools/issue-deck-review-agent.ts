@@ -33,7 +33,7 @@ function relay(
   required: string[],
 ): Tool {
   return {
-    name: `issue_deck_${remote}`,
+    name: remote,
     requiredScopes: [["list_release_candidates", "get_release_candidate", "get_fix_status"].includes(remote)
       ? REVIEW_AGENT_READ_SCOPE : REVIEW_AGENT_WRITE_SCOPE],
     description,

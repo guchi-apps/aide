@@ -1,5 +1,5 @@
 /**
- * 予定作成（`aide_create_event`）の冪等化（#823）。
+ * 予定作成（`create_event`）の冪等化（#823）。
  *
  * DaySpan の `/api/internal/events` は `Idempotency-Key` に対応していない（tasks・travels だけが対応）ため、
  * 同じキーの再送を **AIDE 側で** 受け止める。キーと入力の指紋から、成功した結果（予定のIDとURL）を

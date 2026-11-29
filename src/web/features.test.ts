@@ -43,9 +43,9 @@ describe("機能一覧ページ", () => {
 
   it("MCPツールを選ぶとtools/callのリクエストと入力スキーマを確認できる", () => {
     const html = render(registryWith(pingTool));
-    assert.match(html, /class="nm feature-trigger"[^>]*>aide_ping/);
+    assert.match(html, /class="nm feature-trigger"[^>]*>ping/);
     assert.ok(html.includes("&quot;method&quot;: &quot;tools/call&quot;"));
-    assert.ok(html.includes("&quot;name&quot;: &quot;aide_ping&quot;"));
+    assert.ok(html.includes("&quot;name&quot;: &quot;ping&quot;"));
     assert.ok(html.includes("入力スキーマ:"));
     assert.ok(html.includes("JSON-RPCのresult.content[0].text"));
     assert.ok(html.includes("データなし・未取得"));
@@ -141,7 +141,7 @@ describe("機能一覧ページ", () => {
       handler: () => ({ content: [] }),
     };
     const html = render(registryWith(marked));
-    assert.ok(html.includes('<span class="ds"><strong>書き込みを伴う。</strong> <code>on</code> / <code>off</code> を返す。</span>'));
+    assert.ok(html.includes('<span class="ds clamp"><strong>書き込みを伴う。</strong> <code>on</code> / <code>off</code> を返す。</span>'));
     // 名前・注記は説明文ではないため変換しない。
     assert.match(html, /class="nm feature-trigger"[^>]*>aide_marked/);
   });
@@ -213,5 +213,34 @@ describe("機能一覧ページの関門", () => {
     assert.ok(body.includes("<h1>機能一覧</h1>"));
     assert.ok(body.includes(pingTool.name));
     assert.ok(body.includes("認証が無効です"));
+  });
+});
+
+describe("MCPツールの分類（#927）", () => {
+  const html = render(buildToolRegistry());
+
+  it("分野ごとの節と、分野×区分の件数表を出す", () => {
+    for (const area of ["接続", "お金", "予定・タスク", "暮らし", "メール・知らせ", "開発・運用"]) {
+      assert.ok(html.includes(`MCPツール：${area}`), area);
+    }
+    assert.ok(html.includes('class="tool-matrix"'));
+    assert.match(html, /<a href="#mcp-area-2">お金<\/a>/);
+    assert.match(html, /<section class="card" id="mcp-area-2">/);
+    assert.ok(!html.includes("MCPツール：未分類"), "分野の宣言が無いツールがある");
+  });
+
+  it("ツールに区分・scope・利用元・旧名の札を付ける", () => {
+    const row = html.slice(html.indexOf('>list_tasks</button>'), html.indexOf('>get_task</button>'));
+    assert.ok(row.includes('<span class="ftag read">読み取り</span>'));
+    assert.ok(row.includes('<span class="ftag scope">tasks:read</span>'));
+    assert.ok(row.includes('<span class="ftag caller">Morrowチャット</span>'));
+    assert.ok(row.includes('<span class="ftag alias">旧名 aide_tasks</span>'));
+    assert.ok(html.includes('<span class="ftag irreversible">取り消せない書き込み</span>'));
+    assert.ok(html.includes('<span class="ftag scope">scopeなし</span>'));
+  });
+
+  it("分野の宣言が無いツールは未分類の節に出す", () => {
+    const extra: Tool = { name: "brand_new", description: "あとから足したツールの説明", inputSchema: { type: "object" }, handler: () => ({ content: [] }) };
+    assert.ok(render(registryWith(pingTool, extra)).includes("MCPツール：未分類"));
   });
 });

@@ -1,6 +1,6 @@
 # kurashio月次請求連携の照合記録（#678・#683）
 
-AIDEの `kurashio_utility_bill_contracts` / `kurashio_get_utility_bill` / `kurashio_import_utility_bill`
+AIDEの `list_utility_bill_contracts` / `get_utility_bill` / `import_utility_bill`
 （`src/core/connectors/myroom/bills.ts`・`src/mcp/tools/kurashio-bills.ts`）が呼ぶ kurashio 側の内部APIを、
 **固定SHAの実コードと本番の応答**で照合した記録。リリース全体レビュー（RC-5・aide#682）が
 「連携先の実装・認証・一意制約／rollback・書込トークンの手順が資料に無い」として未確認にした4項目

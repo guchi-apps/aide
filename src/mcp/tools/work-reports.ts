@@ -19,7 +19,7 @@ function result(payload: unknown, isError = false): ToolResult {
 
 export function createReportWorkTool(store: () => WorkReportStore = workReportStore, clock: () => Date = () => new Date()): Tool {
   return {
-    name: "aide_report_work",
+    name: "report_work",
     description:
       "dotが利用者向けの作業の節目（開始・実行中・待機・完了・失敗・取消）をAIDEへ報告する書き込みツール。" +
       "利用者が見て意味のある節目だけを、明示的に報告するときに呼ぶ（全活動の自動報告・会話やメールの原文・認証情報は送らない）。" +
@@ -69,7 +69,7 @@ export function createReportWorkTool(store: () => WorkReportStore = workReportSt
 
 export function createWorkReportsTool(store: () => WorkReportStore = workReportStore): Tool {
   return {
-    name: "aide_work_reports",
+    name: "list_work_reports",
     description:
       "AIDEに保存済みのdotの作業報告を読み戻す読み取りツール。作業ID・適用版・状態・結果・鮮度を返す。" +
       "reportState が none なら報告が1件も無い。freshness が stale の作業は更新が途絶えているだけで、完了・失敗ではない。" +

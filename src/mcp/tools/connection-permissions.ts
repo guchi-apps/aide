@@ -11,6 +11,8 @@ const CHECKED_SCOPES = [
   "travel:write",
   "location:read",
   "mail:read",
+  "shopping:read",
+  "shopping:write",
 ] as const;
 
 /**
@@ -19,10 +21,10 @@ const CHECKED_SCOPES = [
  * 入力は取らない。別接続・任意ユーザーの権限は見せない。トークンやclientIdは返さない。
  */
 export const connectionPermissionsTool: Tool = {
-  name: "aide_connection_permissions",
+  name: "get_connection_permissions",
   description:
     "読み取り専用の接続診断。いまこのMCP接続に付与されているOAuth scope（tasks:read・tasks:write・" +
-    "work-reports:read・work-reports:write・travel:read・travel:write・location:read・mail:read）の有無を、このリクエストの認証結果から返す。" +
+    "work-reports:read・work-reports:write・travel:read・travel:write・location:read・mail:read・shopping:read・shopping:write）の有無を、このリクエストの認証結果から返す。" +
     "「work-reports:writeが許可されているか」の確認に使う。書き込みの試し打ちは不要。" +
     "authMode=auth-disabled は開発用の認証無効起動で、OAuthの付与ではない。" +
     "scopeを判定できないときは未許可とせずエラーで返す。サーバーの対応scope一覧や別接続の権限は返さない。",

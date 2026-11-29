@@ -338,8 +338,8 @@ describe("残枠", () => {
 
 describe("問題の区画（source）", () => {
   it("ホスト・外形監視・残枠をそれぞれの区画として印を付ける", () => {
-    // MCP層はこの印だけを見て `aide_host_status` / `aide_uptime_monitors` /
-    // `aide_service_quotas` へ振り分ける。文面から判定させないための土台。
+    // MCP層はこの印だけを見て `get_host_status` / `list_uptime_monitors` /
+    // `get_service_quotas` へ振り分ける。文面から判定させないための土台。
     const status = summarizeOps(
       raw({
         hostStats: {

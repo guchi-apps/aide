@@ -267,7 +267,7 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   }
 
   // ---- dotの作業報告の読み取りAPI（#609） ----
-  // StatusHubが保存済みの報告を読む。MCPの aide_work_reports と同じ正本。専用シークレットで認証する。
+  // StatusHubが保存済みの報告を読む。MCPの list_work_reports と同じ正本。専用シークレットで認証する。
   if (path === "/api/work-reports") {
     await handleWorkReports(req, res);
     return;
@@ -411,7 +411,7 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
       res,
       baseUrl,
       access === "disabled"
-        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "review-agent:read", "review-agent:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read"]
+        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "review-agent:read", "review-agent:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read", "shopping:read", "shopping:write"]
         : (access.scopes ?? []),
       access === "disabled" ? DEV_AUTH_DISABLED_CLIENT_ID : access.clientId,
       access === "disabled" ? null : (access.subject ?? null),

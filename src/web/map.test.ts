@@ -51,7 +51,7 @@ describe("アプリ連携の宣言", () => {
 
   it("DaySpanはゴミ収集日を読むツールも使う", () => {
     const dayspan = GROUPS.flatMap((group) => group.apps).find((app) => app.id === "dayspan");
-    assert.ok(dayspan?.uses.includes("aide_garbage_collection"));
+    assert.ok(dayspan?.uses.includes("get_garbage_collection"));
   });
 
   it("一覧のページ内リンク先（id）が重ならない", () => {
@@ -184,7 +184,7 @@ describe("アプリ連携の画面", () => {
 
   it("MCPツールとHTTP APIのチップを押すと説明を開ける", () => {
     const html = renderMapPage();
-    assert.match(html, /<button type="button" class="detail-trigger" popovertarget="map-detail-\d+" aria-haspopup="dialog">aide_balances<\/button>/);
+    assert.match(html, /<button type="button" class="detail-trigger" popovertarget="map-detail-\d+" aria-haspopup="dialog">get_balances<\/button>/);
     assert.match(html, /<button type="button" class="detail-trigger" popovertarget="map-detail-\d+" aria-haspopup="dialog">\/api\/money\/summary<\/button>/);
     assert.ok(html.includes("残高一覧・保有銘柄"));
     assert.ok(html.includes("個人アプリ向けの読み取りAPI。"));
@@ -288,7 +288,7 @@ describe("機能の同期（差がある結果）", () => {
 
   it("図に残っている実在しない機能に、取り消し線つきの印を付け、その行へのリンクを出す", () => {
     const html = renderMapPage({ sync: diffView() });
-    assert.match(html, /<span class="gone" title="いまのAIDEには無い"><s>aide_balances<\/s>　－ 実在しない<\/span>/);
+    assert.match(html, /<span class="gone" title="いまのAIDEには無い"><s>get_balances<\/s>　－ 実在しない<\/span>/);
     // 最初に印が付く行（使う側の先頭）へ飛ぶ。
     assert.ok(html.includes('<a href="#from-claude">実在しない項目へ</a>'));
   });

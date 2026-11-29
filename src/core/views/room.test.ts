@@ -140,7 +140,7 @@ describe("summarizeRoom", () => {
   });
 
   it("センサーとエアコンをそれぞれの区画として印を付ける", () => {
-    // MCP層はこの印だけを見て `aide_room_sensors` / `aide_aircon_status` へ振り分ける。
+    // MCP層はこの印だけを見て `get_room_sensors` / `get_aircon_status` へ振り分ける。
     const status = summarizeRoom(
       snapshot({
         sensors: [sensor({ co2: 1800 })],

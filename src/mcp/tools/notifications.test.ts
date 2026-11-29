@@ -6,7 +6,7 @@ describe("ChatGPTスケジュール向け通知登録ツール", () => {
   it("3つのツール名を公開する", () => {
     assert.deepEqual(
       [createNotificationTool, createTaskCandidateTool, saveDailyBriefTool].map((tool) => tool.name),
-      ["aide_create_notification", "aide_create_task_candidate", "aide_save_daily_brief"],
+      ["create_notification", "create_task_candidate", "save_daily_brief"],
     );
   });
 

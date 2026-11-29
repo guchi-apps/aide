@@ -20,7 +20,7 @@ import type { Tool } from "../types.ts";
  *
  * **今日の予定もこのツールが答える**（#373）。以前は「今日1日の見通し」を天気・交通と
  * 一緒に返す `aide_daily_briefing` があり、今日ぶんだけ答えが2本に割れていた。
- * MCPツールを問いの単位へ分け直したさいにあちらを畳み、天気は `aide_weather` へ移した。
+ * MCPツールを問いの単位へ分け直したさいにあちらを畳み、天気は `get_weather` へ移した。
  */
 
 /** 一度に返す日数の上限。DaySpan側の上限は31日だが、応答が膨らむため短く切る。 */
@@ -98,7 +98,7 @@ export function readFreeWindow(args: Record<string, unknown>): TimeWindow {
 }
 
 export const scheduleTool: Tool = {
-  name: "aide_schedule",
+  name: "list_events",
   description:
     "指定した日から数日ぶんの予定・移動・タスク・日付リマインドと、**空いている時間帯**を返す。" +
     "「今日の予定は」「今週の予定は」「明日は空いているか」「何時なら空いているか」" +
@@ -121,13 +121,13 @@ export const scheduleTool: Tool = {
     "時刻はすべてDaySpanが設定タイムゾーン（既定 Asia/Tokyo）で描いた HH:MM で、" +
     "こちらで時差を足し引きしないこと。" +
     "**予定を新規作成するときの登録先選択にも使える。** events の calendarName はカレンダー名、calendarId はそのIDであり、" +
-    "内容に合う既存カレンダーが分かるときは、この calendarId を aide_create_event へ渡すこと。" +
-    "候補が返らない、または分類が曖昧なときは calendarId を推測せず、aide_create_event では省いて既定の保存先を使うこと。" +
+    "内容に合う既存カレンダーが分かるときは、この calendarId を create_event へ渡すこと。" +
+    "候補が返らない、または分類が曖昧なときは calendarId を推測せず、create_event では省いて既定の保存先を使うこと。" +
     "configured が false なら接続が未設定、complete が false なら取得できなかったものがあり、" +
     "**どちらも「予定が無い」という意味ではない**。" +
     "sources.googleConnected が false のときも events が空になるが、これは未接続を意味する。" +
     "**今日の予定もこのツールで引く**（date・offsetDays を省略すると今日）。" +
-    "天気は返さないので、「今日はどんな感じ」のように天気も要る問いでは aide_weather も呼ぶこと。",
+    "天気は返さないので、「今日はどんな感じ」のように天気も要る問いでは get_weather も呼ぶこと。",
   inputSchema: {
     type: "object",
     properties: {

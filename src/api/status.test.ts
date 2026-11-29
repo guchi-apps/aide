@@ -137,7 +137,7 @@ describe("GET /api/status", () => {
     assert.match(got.headers["Content-Type"] as string, /application\/json/);
 
     const body = JSON.parse(got.body);
-    assert.deepEqual(body.tools, ["aide_ping"]);
+    assert.deepEqual(body.tools, ["ping"]);
     assert.equal(typeof body.health.severity, "string");
     // AIDE_BASE_URL から組み立てる。リクエストのHostに依存しない（aide#276）。
     assert.equal(body.health.server.baseUrl, "https://aide.example.com");

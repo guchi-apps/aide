@@ -3,6 +3,11 @@
 ChatGPTのスケジュールが接続済みアプリから情報を集め、AIDEのMCPツール経由でAIDE Botへ登録する。
 AIDEはGmail・カレンダーの取得を担当せず、選別・要約済みの内容を受け取る。
 
+> **ツール名は #927 で改名した**（`aide_create_notification` → `create_notification`、
+> `aide_research_desk_import_weekly_report` → `import_weekly_industry_report` など）。旧名でも呼び出しは
+> 通るが、一覧には新しい名前しか出ない。スケジュールの指示文に旧名を書いている場合は新しい名前へ直し、
+> コネクタを再接続して一覧を取り直す。
+
 ## AIDE側の設定
 
 サーバーの `.env` に次の3つを設定する。値はIssue、ログ、MCPの引数や応答へ記録しない。
@@ -17,9 +22,9 @@ AIDEはGmail・カレンダーの取得を担当せず、選別・要約済み�
 
 ## 利用できるツール
 
-- `aide_create_notification`: 利用者に知らせる情報。内部種別は `schedule`
-- `aide_create_task_candidate`: 対応が必要なタスク候補。内部種別は `task`
-- `aide_save_daily_brief`: 日次ブリーフ。内部種別は `daily-brief`
+- `create_notification`: 利用者に知らせる情報。内部種別は `schedule`
+- `create_task_candidate`: 対応が必要なタスク候補。内部種別は `task`
+- `save_daily_brief`: 日次ブリーフ。内部種別は `daily-brief`
 
 3ツール共通の引数は `title`、`summary`、`source`、`dedupeKey`、`priority`、`url`、
 `recommendedAction`、`showAt`、`expiresAt`。`priority` は `LOW`、`NORMAL`、`URGENT` のいずれかで、
@@ -43,9 +48,9 @@ ChatGPT側のMCP接続には既存AIDEの公開URL末尾 `/mcp` を指定する�
 
 ---
 
-## 請求メールの取り込み（asset_manager_import_payment）
+## 請求メールの取り込み（import_payment）
 
-ChatGPT定期タスクは、Gmailから抽出した明細を `asset_manager_import_payment` でAsset Managerへ送る。
+ChatGPT定期タスクは、Gmailから抽出した明細を `import_payment` でAsset Managerへ送る。
 カード明細はZaim経由で家計簿に継続して入るため、メールの取り込みには次の線引きを置く（#764）。
 
 - **取り込む**: サービス提供元の請求書・領収書・購入確認・購入履歴など、品目や用途が分かるもの
@@ -80,7 +85,7 @@ guchi-apps/research-desk#43）。**週へ集約するのはResearch Desk側**（
 揃う。ChatGPTはAIDEの接続認証だけを使い、Research Desk側の認証情報には触れない。
 
 ```
-ChatGPT定期タスク → AIDE（aide_research_desk_import_weekly_report）
+ChatGPT定期タスク → AIDE（import_weekly_industry_report）
                   → Research Desk（POST /api/internal/weekly-report）→ DB
 ```
 
@@ -97,7 +102,7 @@ ChatGPT定期タスク → AIDE（aide_research_desk_import_weekly_report）
 
 ## 入力と制限
 
-`aide_research_desk_import_weekly_report` の引数は `executedAt`、`targetFrom`、`targetTo`、`articles`。
+`import_weekly_industry_report` の引数は `executedAt`、`targetFrom`、`targetTo`、`articles`。
 日時はISO 8601形式で指定する。記事は**1回あたり全体で1〜15件、1事業あたり5件まで**（#226・#744。
 全体は6件→10件→15件と広げた。**以前の件数の呼び出しはそのまま通る**）。
 
@@ -175,7 +180,7 @@ Research Desk側で項目が増えてもそのまま届く。
 足りなければ30日まで広げ、その記事の `periodScope` を `PAST_30_DAYS_SUPPLEMENT` にする。各記事に
 タイトル・URL・情報源・発表元（`publisher`）・対象製品（`targetProduct`）・発表日（`occurredAt`）・
 要約・商品企画への示唆・重要度・キーワードを付け、設置台数や金額などの数字が分かるものは
-`extractedMetrics` に入れる。`aide_research_desk_import_weekly_report` を1回だけ呼ぶ。」
+`extractedMetrics` に入れる。`import_weekly_industry_report` を1回だけ呼ぶ。」
 
 ## 手動確認
 
@@ -192,7 +197,7 @@ Research Desk側で項目が増えてもそのまま届く。
 ChatGPTで生成した画像などを、IssueDeckの画像置き場へ保存してIssue本文で参照する（#449）。
 
 ```
-ChatGPT / Claude → AIDE（issue_deck_upload_image）→ IssueDeck（POST /api/issues/images）
+ChatGPT / Claude → AIDE（upload_issue_image）→ IssueDeck（POST /api/issues/images）
 ```
 
 ## AIDE側の設定
@@ -206,8 +211,8 @@ ChatGPT / Claude → AIDE（issue_deck_upload_image）→ IssueDeck（POST /api/
 
 ## 使い方
 
-`issue_deck_upload_image` に `dataBase64`（画像のbase64）と `mimeType` を渡すと、`url`（と貼り付け用の
-`markdown`）が返る。そのURLを `aide_create_issue` の本文へ `![説明](URL)` として書けばIssueに画像が載る。
+`upload_issue_image` に `dataBase64`（画像のbase64）と `mimeType` を渡すと、`url`（と貼り付け用の
+`markdown`）が返る。そのURLを `create_issue` の本文へ `![説明](URL)` として書けばIssueに画像が載る。
 送る前に確かめたいときは `dryRun: true`（検査だけ行い、アップロードしない）。
 
 ## リリース順（重要）

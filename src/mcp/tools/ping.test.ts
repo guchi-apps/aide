@@ -4,7 +4,7 @@ import { getProcessInfo } from "../../core/process-info.ts";
 import { readPackageVersion } from "../../core/version.ts";
 import { pingTool } from "./ping.ts";
 
-describe("aide_ping", () => {
+describe("ping", () => {
   it("従来の項目に加えて serverVersion と startedAt を返す", async () => {
     const res = await pingTool.handler({}, { sessionId: "s1" });
     const text = res.content[0]!.text;

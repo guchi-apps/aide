@@ -198,7 +198,7 @@ function incomplete(
 
 function lookupHint(payload: KepcoImportPayload) {
   return {
-    tool: "kurashio_get_kepco_hourly",
+    tool: "get_hourly_power_usage",
     arguments: { start: payload.period_start, end: payload.period_end },
     note: "同じ内容で再送する前に、この照会で件数・値を確かめてください（同じ内容の再送は unchanged で無害、違う値は conflict で何も書かれません）",
   };
@@ -206,12 +206,12 @@ function lookupHint(payload: KepcoImportPayload) {
 
 export function createKurashioGetKepcoHourlyTool(deps: KurashioKepcoDeps = DEFAULT_DEPS): Tool {
   return {
-    name: "kurashio_get_kepco_hourly",
+    name: "get_hourly_power_usage",
     description:
       "kurashioに保存済みの関西電力（はぴeみる電）の時間別kWhを期間で読む読み取りツール。" +
       "件数（count / expectedCount）・日別合計・各時間の値・記録の無い時間（missing。0では埋めない）を返す。" +
-      "期間は最長62日・未来日は不可。kurashio_import_kepco_hourly が unknown を返したときは、ここで件数・値を確かめてから再送を判断する。" +
-      "Zaim由来の電気代は aide_utility_bills、月次の確定請求は kurashio_get_utility_bill。",
+      "期間は最長62日・未来日は不可。import_hourly_power_usage が unknown を返したときは、ここで件数・値を確かめてから再送を判断する。" +
+      "Zaim由来の電気代は get_utility_bill_trend、月次の確定請求は get_utility_bill。",
     requiredScopes: KURASHIO_ENERGY_READ,
     inputSchema: {
       type: "object",
@@ -236,7 +236,7 @@ export function createKurashioGetKepcoHourlyTool(deps: KurashioKepcoDeps = DEFAU
 
 export function createKurashioImportKepcoHourlyTool(deps: KurashioKepcoDeps = DEFAULT_DEPS): Tool {
   return {
-    name: "kurashio_import_kepco_hourly",
+    name: "import_hourly_power_usage",
     description:
       "関西電力（はぴeみる電）の「1時間ごとの電力量内訳」CSVから得た時間別kWhを、kurashioへ登録する書き込みツール。" +
       "入力は抽出対象期間（periodStart / periodEnd）と日別の24時間値（days）だけ。**CSVの先頭行（お客さま番号・住所・契約種別）は渡さない。** " +
@@ -244,8 +244,8 @@ export function createKurashioImportKepcoHourlyTool(deps: KurashioKepcoDeps = DE
       "**既にある値は書き換えない。** 既存と違う時間が1つでもあれば conflict（何も書かず、既存値と送った値を返す。訂正は本人が kurashio の画面で手動CSV取込を行う）。" +
       "全て同じなら unchanged、新しい時間があれば追加して照会で読み戻し、全時間が一致し、期間内の全時間がそろったときだけ created を返す（確かめられなければ unverified。" +
       "期間内に記録の無い時間が残れば、送った分が保存済みでも incomplete を返す。登録済みとして通知しない）。" +
-      "unknown が返ったら再送せず、kurashio_get_kepco_hourly で件数・値を確かめる。" +
-      "dryRun:true で登録せずに、送る件数と既存値との差を確かめられる。月次の確定請求の登録（kurashio_import_utility_bill）とは別。",
+      "unknown が返ったら再送せず、get_hourly_power_usage で件数・値を確かめる。" +
+      "dryRun:true で登録せずに、送る件数と既存値との差を確かめられる。月次の確定請求の登録（import_utility_bill）とは別。",
     requiredScopes: KURASHIO_ENERGY_WRITE,
     inputSchema: {
       type: "object",

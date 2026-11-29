@@ -65,7 +65,7 @@ async function withEnv<T>(run: () => T | Promise<T>): Promise<T> {
   }
 }
 
-describe("aide_research_desk_import_weekly_report", () => {
+describe("import_weekly_industry_report", () => {
   it("書き込みツールとして必要な入力を必須にする", () => {
     assert.deepEqual(tool.inputSchema["required"], ["executedAt", "targetFrom", "targetTo", "articles"]);
     const properties = tool.inputSchema["properties"] as Record<string, Record<string, unknown>>;

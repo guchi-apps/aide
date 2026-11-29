@@ -64,7 +64,7 @@ async function authorize(req: IncomingMessage, res: ServerResponse, label: strin
 /**
  * `GET /api/money/summary`
  *
- * MCPツール `aide_balances` と `aide_fixed_costs` を合わせた内容を返す。呼び出し側（asset-manager）が要る
+ * MCPツール `get_balances` と `get_fixed_costs` を合わせた内容を返す。呼び出し側（asset-manager）が要る
  * `balances`・`holdings` に加えて、`fetchedAt`・`ageMinutes`・`stale` を必ず併せて返す。
  * **鮮度の判断は呼び出し側に委ねる**（`src/core/views/money.ts` と同じ方針）。
  */

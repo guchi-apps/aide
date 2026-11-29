@@ -140,7 +140,7 @@ const fieldProperties = {
 };
 
 export const listTasksTool: Tool = {
-  name: "aide_tasks",
+  name: "list_tasks",
   requiredScopes: TASK_READ,
   description: "固定タスクDBのタスクだけをYoteiFlow経由で一覧取得する読み取りツール。予定・移動は取得しない。status、dateField、期間、未設定日付、limit（最大100）、cursorで絞る。hasMore が true なら nextCursor を同じ条件で再送して続きだけ取得する。source.notionReady が false、空一覧、部分結果は別の状態であり混同しない。正式な作成・更新・状態変更には書き込みツールを使う。",
   inputSchema: {
@@ -189,9 +189,9 @@ export const listTasksTool: Tool = {
 };
 
 export const getTaskTool: Tool = {
-  name: "aide_get_task",
+  name: "get_task",
   requiredScopes: TASK_READ,
-  description: "固定タスクDBの指定タスクの現在状態をYoteiFlow経由で取得する読み取りツール。aide_tasks が返した taskId を使い、更新前には必ず最新の version をここで確認する。",
+  description: "固定タスクDBの指定タスクの現在状態をYoteiFlow経由で取得する読み取りツール。list_tasks が返した taskId を使い、更新前には必ず最新の version をここで確認する。",
   inputSchema: {
     type: "object",
     properties: { taskId: { type: "string" } },
@@ -208,9 +208,9 @@ export const getTaskTool: Tool = {
 };
 
 export const createTaskTool: Tool = {
-  name: "aide_create_task",
+  name: "create_task",
   requiredScopes: TASK_WRITE,
-  description: "固定タスクDBへ正式なタスクをYoteiFlow経由で作成する書き込みツール。明示的に「タスクとして作成して」と依頼されたときだけ使う。idempotencyKey は再送時も同じ値を必ず使う。タイムアウトや result_unknown では新しいキーに変えず、同じキーで再照会・再送する。Morrow候補を作る aide_create_task_candidate とは異なる。",
+  description: "固定タスクDBへ正式なタスクをYoteiFlow経由で作成する書き込みツール。明示的に「タスクとして作成して」と依頼されたときだけ使う。idempotencyKey は再送時も同じ値を必ず使う。タイムアウトや result_unknown では新しいキーに変えず、同じキーで再照会・再送する。Morrow候補を作る create_task_candidate とは異なる。",
   inputSchema: {
     type: "object",
     properties: {
@@ -238,9 +238,9 @@ export const createTaskTool: Tool = {
 };
 
 export const updateTaskTool: Tool = {
-  name: "aide_update_task",
+  name: "update_task",
   requiredScopes: TASK_WRITE,
-  description: "固定タスクDBの許可項目だけをYoteiFlow経由で部分更新する書き込みツール。aide_get_task で直前に得た taskId と version を必ず使う。409 conflict なら再読取して利用者へ差分を確認し、古い値で再送しない。完了・対応しないは状態操作ツールを使う。",
+  description: "固定タスクDBの許可項目だけをYoteiFlow経由で部分更新する書き込みツール。get_task で直前に得た taskId と version を必ず使う。409 conflict なら再読取して利用者へ差分を確認し、古い値で再送しない。完了・対応しないは状態操作ツールを使う。",
   inputSchema: {
     type: "object",
     properties: { taskId: { type: "string" }, version: { type: "string" }, ...fieldProperties },
@@ -290,22 +290,22 @@ function actionTool(name: string, action: "complete" | "reopen" | "skip" | "unsk
 }
 
 export const completeTaskTool = actionTool(
-  "aide_complete_task",
+  "complete_task",
   "complete",
   "固定タスクDBのタスクを完了にする書き込みツール。明示的な完了指示だけで使う。繰り返しタスクの次回分はYoteiFlowが一度だけ作る。安全な再送では同じ idempotencyKey を使う。",
 );
 export const reopenTaskTool = actionTool(
-  "aide_reopen_task",
+  "reopen_task",
   "reopen",
   "固定タスクDBの完了タスクを未完了へ戻す書き込みツール。次回タスクは作成も削除もしない。最新 version と同じ idempotencyKey を使う。",
 );
 export const skipTaskTool = actionTool(
-  "aide_skip_task",
+  "skip_task",
   "skip",
   "固定タスクDBのタスクを「対応しない」にする書き込みツール。完了とは意味が異なり、次回タスクは作らない。明示指示と最新 version が必要。",
 );
 export const unskipTaskTool = actionTool(
-  "aide_unskip_task",
+  "unskip_task",
   "unskip",
   "固定タスクDBの「対応しない」を解除する書き込みツール。未完了へ戻す操作であり、次回タスクは作らない。明示指示と最新 version が必要。",
 );

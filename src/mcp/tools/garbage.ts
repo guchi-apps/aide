@@ -28,7 +28,7 @@ function readCategory(args: Record<string, unknown>): string | undefined {
 }
 
 export const garbageCollectionTool: Tool = {
-  name: "aide_garbage_collection",
+  name: "get_garbage_collection",
   description:
     "ゴミ収集日の収集区分と次回日を返す。" +
     "「今日出せるごみは」「次の不燃ごみはいつ」「今週のゴミ収集日は」を尋ねられたときに呼ぶ。" +
@@ -39,7 +39,7 @@ export const garbageCollectionTool: Tool = {
     "note は区分に付いた注意事項。" +
     "検索範囲は最大31日で、myroomがDaySpanへ書き出したデータだけを読む。" +
     "complete が false、または結果が空のときは、収集が無いのではなく取得失敗・未設定・未同期の可能性もあるため note と unavailable を確認すること。" +
-    "**予定・タスク・空き時間は返さない**（それは aide_schedule）。収集日を変更するツールではない。",
+    "**予定・タスク・空き時間は返さない**（それは list_events）。収集日を変更するツールではない。",
   inputSchema: {
     type: "object",
     properties: {

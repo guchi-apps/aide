@@ -40,10 +40,10 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 
 | | 経路 | 条件1 | 条件2（資格情報） | 条件3 |
 |---|---|---|---|---|
-| `aide_create_issue`（aide#50） | ClaudeアプリからのGitHub Issue起票 | 満たす | `AIDE_GITHUB_ISSUE_TOKEN`（取得用とは別のPAT） | 作成のみ |
-| `POST /map/issue`（#355） | アプリ連携画面の「機能を同期」で見つけた差から、図を直すGitHub Issueを起票 | **例外**（下記） | `AIDE_GITHUB_ISSUE_TOKEN`（`aide_create_issue` と共用。取得用とは別のPAT） | 作成のみ |
+| `create_issue`（aide#50） | ClaudeアプリからのGitHub Issue起票 | 満たす | `AIDE_GITHUB_ISSUE_TOKEN`（取得用とは別のPAT） | 作成のみ |
+| `POST /map/issue`（#355） | アプリ連携画面の「機能を同期」で見つけた差から、図を直すGitHub Issueを起票 | **例外**（下記） | `AIDE_GITHUB_ISSUE_TOKEN`（`create_issue` と共用。取得用とは別のPAT） | 作成のみ |
 | ~~`POST /api/zaim/payment`（aide#37）~~ | **廃止**（Zaim公式APIの終了。aide#714。410を返す） | — | — | — |
-| `issue_deck_upload_image`（#449） | ChatGPT・ClaudeからIssueDeckの画像置き場への画像アップロード | 満たす（下記） | `AIDE_ISSUE_DECK_UPLOAD_TOKEN`（IssueDeck専用の新しいシークレット。進捗報告・ディスパッチのものは流用しない） | 作成のみ（下記） |
+| `upload_issue_image`（#449） | ChatGPT・ClaudeからIssueDeckの画像置き場への画像アップロード | 満たす（下記） | `AIDE_ISSUE_DECK_UPLOAD_TOKEN`（IssueDeck専用の新しいシークレット。進捗報告・ディスパッチのものは流用しない） | 作成のみ（下記） |
 | ~~`aide_zaim_payment`（aide#135）~~ | **廃止**（Zaim公式APIの終了。aide#714。廃止の理由を返す） | — | — | — |
 | `POST /api/zaim/payment/web`（aide#214） | 個人アプリからZaim **Web版の入力画面**への品目明細の登録 | **満たす**（下記） | ログイン状態（storage state） | 作成のみ |
 | `POST /api/zaim/payment/web/genre`（aide#273） | 個人アプリからZaim **Web版の編集画面**を通じた、既存明細のカテゴリ・内訳の変更 | **満たす**（下記） | ログイン状態（storage state。新規登録と共用） | **例外**（下記。カテゴリ・内訳の変更のみ） |
@@ -52,30 +52,31 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `POST /api/text-mail/send`（aide#841） | work-relay経由での共有メモのメール送信 | **例外**（週報メールと同じ理由） | Gmail OAuth（共用）＋別トークン | 作成のみ |
 | `POST /api/news-mail/send`（aide#257） | Research Desk経由での業界ニュース週報メール送信 | **例外**（下記） | Gmail OAuth（画像メールと共用）＋別トークン | 作成のみ |
 | `POST /api/mail/actions`（#795） | Morrowのサーバーからの受信メールの整理（既読/未読・アーカイブ・スター・ラベル・ゴミ箱。旧メール画面 #770 の操作を引き継ぐ） | **例外**（下記。#770の延長） | 専用の共有トークン `AIDE_MAIL_API_TOKEN`（issue-deck）＋メール画面と同じ `gmail.modify` / IMAPの資格情報 | **例外**（下記。#770と同じ、元に戻せる操作だけ） |
-| `aide_create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
-| `aide_update_event` / `aide_delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
-| `aide_create_task` / `aide_update_task` / 状態変更4本（#562） | YoteiFlow経由での固定タスクDBの正式操作 | **狭い例外**（下記） | `AIDE_DAYSPAN_TASKS_WRITE_TOKEN` とOAuth `tasks:write`（読取り双方から分離） | **例外**（下記。YoteiFlowが競合・冪等性・繰り返しを処理） |
-| `aide_create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（更新・削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
-| `asset_manager_salary_commit`（#725・#728。プレビュー `asset_manager_salary_preview`・承認状態 `asset_manager_salary_approval_status`・読み戻し `asset_manager_salary_lookup` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
-| `aide_room_press`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
-| `aide_aircon_control`（aide#316） | myroom経由でのエアコンの電源・運転モード・設定温度・風量の変更（白くまくんへ運転指示を送る） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（照明の操作と共用。読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
-| `asset_manager_import_payment`（#199） | ChatGPTのスケジュールからAsset Managerへの請求情報（Gmailの請求メール1件）の取り込み | 満たす（下記） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの読み取り〔#345〕にも同じ値を使う。下記） | 作成のみ（下記） |
-| `asset_manager_create_subscription` / `asset_manager_add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（取り込み・サブスクの読み取りと共用。下記） | 作成のみ（下記） |
-| `asset_manager_update_subscription` / `asset_manager_record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
-| `aide_create_notification` / `aide_create_task_candidate` / `aide_save_daily_brief`（aide#205） | ChatGPTのスケジュールからaide-botへの通知・タスク候補・日次ブリーフの登録 | 満たす（下記） | `AIDE_BOT_TOKEN`（aide-botの `NOTICE_INGEST_TOKEN`。登録専用で、読み取り用は無い） | **例外**（下記。同じ `dedupeKey` は上書き） |
-| `aide_research_desk_import_weekly_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
-| `kurashio_import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
-| `kurashio_import_kepco_hourly`（#692） | 利用者が取得した関西電力（はぴeみる電）の時間別kWhの、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（書込専用。他の読み取り用・書込用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
+| `create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
+| `update_event` / `delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
+| `create_task` / `update_task` / 状態変更4本（#562） | YoteiFlow経由での固定タスクDBの正式操作 | **狭い例外**（下記） | `AIDE_DAYSPAN_TASKS_WRITE_TOKEN` とOAuth `tasks:write`（読取り双方から分離） | **例外**（下記。YoteiFlowが競合・冪等性・繰り返しを処理） |
+| `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（更新・削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
+| `add_shopping_item` / `mark_shopping_item_purchased`（#926） | 固定の「🛒 買い物リスト」への項目の追加と、購入済みの付け外し | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外しは**例外**（下記。状態の変更。削除の口なし） |
+| `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
+| `press_room_button`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
+| `control_aircon`（aide#316） | myroom経由でのエアコンの電源・運転モード・設定温度・風量の変更（白くまくんへ運転指示を送る） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（照明の操作と共用。読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
+| `import_payment`（#199） | ChatGPTのスケジュールからAsset Managerへの請求情報（Gmailの請求メール1件）の取り込み | 満たす（下記） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの読み取り〔#345〕にも同じ値を使う。下記） | 作成のみ（下記） |
+| `create_subscription` / `add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（取り込み・サブスクの読み取りと共用。下記） | 作成のみ（下記） |
+| `update_subscription` / `record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
+| `create_notification` / `create_task_candidate` / `save_daily_brief`（aide#205） | ChatGPTのスケジュールからaide-botへの通知・タスク候補・日次ブリーフの登録 | 満たす（下記） | `AIDE_BOT_TOKEN`（aide-botの `NOTICE_INGEST_TOKEN`。登録専用で、読み取り用は無い） | **例外**（下記。同じ `dedupeKey` は上書き） |
+| `import_weekly_industry_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
+| `import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
+| `import_hourly_power_usage`（#692） | 利用者が取得した関西電力（はぴeみる電）の時間別kWhの、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（書込専用。他の読み取り用・書込用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
 
 #### アプリ連携画面からのIssue起案は条件1の例外（#355）
 
-`POST /map/issue` は `aide_create_issue` と同じGitHub Issueの起票で、**条件1は文言どおりには満たさない**
+`POST /map/issue` は `create_issue` と同じGitHub Issueの起票で、**条件1は文言どおりには満たさない**
 （Issueを作る手段は、ClaudeアプリからもGitHubの画面からも他にある）。それでも画面に置いたのは、
 **起票する内容が「図の宣言（`src/web/map.ts`）と、いま動いている機能の差」で、それを持っているのは
 AIDEだけ**だから。差を見つけた画面から、そのまま図を直すIssueへ進める。**この判断は他の起票の前例に
 しない**（別の内容を画面から起票したくなったら、Issueで改めて決める）。
 
-条件2は `aide_create_issue` と同じ書き込み専用のトークン（`AIDE_GITHUB_ISSUE_TOKEN`）を共用する
+条件2は `create_issue` と同じ書き込み専用のトークン（`AIDE_GITHUB_ISSUE_TOKEN`）を共用する
 （取得用のトークンには書き込み権限を足していない）。条件3（作成のみ）は満たし、既定の
 `70.needs-decision` が付くため実装フローへ自動では乗らない。**本文は同期し直した差からサーバーが組み立て、
 画面からの入力は一切使わない**ので、利用者が起票の内容を書き換える口は無い。
@@ -263,11 +264,11 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### 予定の作成は3条件を文言どおり満たす（aide#243）
 
-`aide_create_event` はDaySpan経由での予定（Googleカレンダー）の新規作成で、他の書き込みと違い
+`create_event` はDaySpan経由での予定（Googleカレンダー）の新規作成で、他の書き込みと違い
 **例外を根拠にしていない**——3条件を文言どおり満たす。
 
 1. **他のどこからも塞がっている経路。** aide-botが繋げるのは公開のリモートMCPサーバーのURLが
-   あるものだけで、Googleカレンダーには無い（[基準は「Claudeアプリにコネクタがあるか」ではない](#基準はclaudeアプリにコネクタがあるかではないaide173)）。`aide_schedule` と同じ理由
+   あるものだけで、Googleカレンダーには無い（[基準は「Claudeアプリにコネクタがあるか」ではない](#基準はclaudeアプリにコネクタがあるかではないaide173)）。`list_events` と同じ理由
 2. **読み取りとは別の資格情報。** 読み取り用の `AIDE_DAYSPAN_TOKEN` とは別に
    `AIDE_DAYSPAN_WRITE_TOKEN` を持つ。DaySpan側も読み取り用の `INTERNAL_API_KEY` とは別の
    `INTERNAL_EVENTS_API_KEY` で守っており、片方が漏れてももう片方の経路は塞がったまま
@@ -280,9 +281,9 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 起点は guchi-apps/aide-bot#372（秘書から予定の変更・取り消しを頼みたい）。作成の3条件のうち3つ目を、
 **「対象を名指しさせる」へ置き換えた**（条件1・2は作成と同じ理由で満たす。資格情報も作成と共用）。
 
-- **対象は `aide_schedule` が返す予定の `id`・`calendarId` で指す。** 推測させない
-- **`aide_update_event`** は送った項目だけを変える（タイトル・日付・時刻・終日・場所・メモ・仮/確定）。`dryRun` あり
-- **`aide_delete_event`** は予定の**現在のタイトル**を必須にし、DaySpanが一致を確かめて違えば `409`
+- **対象は `list_events` が返す予定の `id`・`calendarId` で指す。** 推測させない
+- **`update_event`** は送った項目だけを変える（タイトル・日付・時刻・終日・場所・メモ・仮/確定）。`dryRun` あり
+- **`delete_event`** は予定の**現在のタイトル**を必須にし、DaySpanが一致を確かめて違えば `409`
   （`kind: conflict`・`currentTitle`）で何も消さない。消せるのは1回分だけで、繰り返しの親は断られる。`dryRun` あり
 - どちらも**復唱して利用者の確認を取ってから呼ぶ**前提（説明文に書いてある）。aide-bot側は `MCP_PRESETS` の
   `writeTools` へ足して既定で止める
@@ -290,25 +291,50 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### 固定タスクDBの正式操作は狭い例外（#562）
 
-`aide_tasks` / `aide_get_task` はYoteiFlowのタスク専用APIだけを読み、統合予定・移動・汎用Notion操作を行わない。作成・部分更新・完了・未完了・対応しない・解除は個別の書き込みツールで、**OAuthの`tasks:write`を明示的に認可した接続だけ**が実行できる。読取りは`tasks:read`で足り、read-onlyトークンは書き込みへ到達しない。
+`list_tasks` / `get_task` はYoteiFlowのタスク専用APIだけを読み、統合予定・移動・汎用Notion操作を行わない。作成・部分更新・完了・未完了・対応しない・解除は個別の書き込みツールで、**OAuthの`tasks:write`を明示的に認可した接続だけ**が実行できる。読取りは`tasks:read`で足り、read-onlyトークンは書き込みへ到達しない。
 
 書き込みはYoteiFlow側の`INTERNAL_TASKS_API_KEY`と同じ`AIDE_DAYSPAN_TASKS_WRITE_TOKEN`を使い、読取り用・予定書込み用の鍵と分離する。対象ユーザーはMCP引数ではなく`AIDE_DAYSPAN_TARGET_EMAIL`から`X-Target-Email`へ送る。作成・状態変更の`idempotencyKey`はタイムアウトや`result_unknown`後も変えずに再送し、更新・状態変更は読取り直後の`version`を必須にする。`409 conflict`では再読取して確認し、古い値を上書きしない。
 
 公式Notion MCPは任意ページ・DBを人が直接扱う用途、AIDEは固定タスクDBの安全な業務操作だけを扱う。YoteiFlowの`main`提供確認を先に行い、その後にAIDEをリリースし、MCPクライアントを再接続してscopeとツール定義を更新する。
 
-### 移動の登録（`aide_create_travel` / `aide_get_travel`、#707）
+#### 固定の買い物リストは狭い例外（#926）
+
+`list_shopping_items` / `add_shopping_item` / `mark_shopping_item_purchased` は、Notionの「🛒 買い物リスト」データベースだけを扱う。**AIDEがNotionのAPIを直接叩くのはここだけ**で、「公式のリモートMCPがあるものは出さない」（[Core と MCP層の境界](#core-と-mcp層の境界)）の例外にする。
+
+**例外にする理由**: 利用側（Morrowのチャット）は受信メールも読む。Notionの公式MCPを直接繋ぐと買い物リスト以外のページまで読み書きでき、対象の限定が指示文だけになる。固定タスクDBを `list_tasks` 系の業務操作に限っているのと同じ考え方で、範囲を次の2つで絞る。
+
+- **コード**: データソースIDを `src/core/connectors/notion/shopping.ts` に固定し、引数で受け取らない。`itemId` は、そのページが固定のデータソースの行だと確かめてから書き換える
+- **資格情報**: 運用終了した（リポジトリはアーカイブ済み）shopping-listアプリの内部インテグレーションのトークン（`op://apps/shopping-list/notion-token`）を引き続き使い、`AIDE_NOTION_SHOPPING_TOKEN` に置く（#931。値は複製しない）。**shopping-listの運用終了の手順（同リポジトリREADME「運用終了の記録」）には `apps/shopping-list` の削除があるが、`notion-token` とそのIntegrationは削除・失効しない**（消すと買い物リストのツールが使えなくなる）。**このトークンは「🛒 買い物リスト」のほかに「Task」データベースにも届く**（2026-11-28に読み取りで確認し、承知のうえで共用）。Notion側では絞れていないので、AIDEが触る範囲を限るのは上のコードの固定だけ。このトークンをローテーションするときは、AIDEへ同期して再デプロイする
+
+書き込み3条件の判断:
+
+1. **塞がっている経路か**: 満たさない（公式MCPでも書ける）。範囲を絞るために置く
+2. **別の資格情報か**: 満たさない。読み取りと書き込みは同じトークンで、分離はOAuth scope（`shopping:read` / `shopping:write`）で行う。MCPから届くのは買い物リストだけ（トークン自体の範囲は上記のとおり広い）
+3. **作成だけか**: 追加は作成のみ。購入済みの付け外しは状態の変更なので例外（いつでも戻せる。買った記録は残す）。項目の削除・名前やメモの編集は持たない
+
+応答と振る舞い:
+
+- `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
+- `add_shopping_item` は `name`（必須）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- `mark_shopping_item_purchased` は `itemId` と `purchased`（省略時 `true`。`false` で取り消し）を受ける。購入済みの一覧は返さないので、取り消しは直前の応答の `id` を使う
+- 失敗は `{ok:false, kind, reason}`。トークン未設定は `unavailable`。Notionのエラー本文は中継しない
+- DBの `ほしい物`・`期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
+- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`）をNotion側で改名すると `invalid` になる
+- **既存の接続は再承認（再接続）するまで新scopeを持たない**
+
+### 移動の登録（`create_travel` / `get_travel`、#707）
 
 会話から航空便などを、通常のGoogleカレンダー予定ではなくYoteiFlowの「移動」（TravelPlan）として登録する。YoteiFlowの `POST /api/internal/travels`・`GET /api/internal/travels/[id]`（yoteiflow#1432。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継するだけで、更新・削除の口は持たず、既存の通常予定・推定移動には触れない。
 
-- **認可**: 登録は OAuth `travel:write`、読戻しは `travel:read`。`tasks:write` や読取専用トークンでは登録できない。**既存の接続は再承認（再接続）するまで新scopeを持たない**。`aide_connection_permissions` で確認できる
+- **認可**: 登録は OAuth `travel:write`、読戻しは `travel:read`。`tasks:write` や読取専用トークンでは登録できない。**既存の接続は再承認（再接続）するまで新scopeを持たない**。`get_connection_permissions` で確認できる
 - **鍵**: 登録はYoteiFlowの契約どおり予定書込鍵（`AIDE_DAYSPAN_WRITE_TOKEN`）、読戻しは読取鍵（`AIDE_DAYSPAN_TOKEN`）。新しい秘密値は無い。対象ユーザーは `AIDE_DAYSPAN_TARGET_EMAIL` 固定で、引数では指定できない。メモ（便名・予約番号など）はログへ出さない
-- **運用**: 利用者の明示指示と、日時・区間・交通手段の確認の後だけ呼ぶ。先に `aide_schedule` で同日の既存の移動・予定を確かめ、`dryRun` で内容を見せる。`idempotencyKey` は必須で、タイムアウト・結果不明（`result_unknown`）・処理中（`in_progress`）では**同じキー・同じ内容**で再送する。同一内容があれば `duplicate`（`existingTravelId`）で止まり、別の移動と確認できたときだけ `confirmDuplicate`
-- **結果**: `saved`（保存成否）と `googleExport`（`exported` / `skipped` / `failed`）は別。書き出しが失敗しても移動は保存済みで、同じキーで再送すると書き出しだけやり直す。成功はツール応答だけで断定せず、`aide_get_travel` か `aide_schedule` の対象日で読み戻す
+- **運用**: 利用者の明示指示と、日時・区間・交通手段の確認の後だけ呼ぶ。先に `list_events` で同日の既存の移動・予定を確かめ、`dryRun` で内容を見せる。`idempotencyKey` は必須で、タイムアウト・結果不明（`result_unknown`）・処理中（`in_progress`）では**同じキー・同じ内容**で再送する。同一内容があれば `duplicate`（`existingTravelId`）で止まり、別の移動と確認できたときだけ `confirmDuplicate`
+- **結果**: `saved`（保存成否）と `googleExport`（`exported` / `skipped` / `failed`）は別。書き出しが失敗しても移動は保存済みで、同じキーで再送すると書き出しだけやり直す。成功はツール応答だけで断定せず、`get_travel` か `list_events` の対象日で読み戻す
 - **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する（`main` に無いと本番で404になる）
 
 #### IssueDeckへの画像アップロードは3条件を満たす（#449）
 
-`issue_deck_upload_image` は、ChatGPT・Claudeが作った画像をIssueDeckの画像置き場（`POST /api/issues/images`）へ
+`upload_issue_image` は、ChatGPT・Claudeが作った画像をIssueDeckの画像置き場（`POST /api/issues/images`）へ
 保存し、Issue本文へ貼れるURLを返す。**例外を根拠にしていない。**
 
 1. **他のどこからも塞がっている経路。** その口はログインCookie専用で、ChatGPT・Claudeから届く経路が無かった
@@ -323,7 +349,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### 照明などの操作は条件3の例外（aide#317）
 
-`aide_room_press` は myroom に登録済みの Nature Remo のボタン（照明のON/OFFなど）を押す。
+`press_room_button` は myroom に登録済みの Nature Remo のボタン（照明のON/OFFなど）を押す。
 **部屋の機器の状態を変える操作で、「作成だけ」ではない。** それでも持つのは、押したボタンは逆のボタン
 （「消す」に対する「点ける」）を押せば戻せる、取り返しのつく操作だから（Issueでユーザーが決定）。
 
@@ -340,7 +366,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### エアコンの操作は条件3の例外（aide#316）
 
-`aide_aircon_control` は myroom 経由で白くまくん（AirCloud Home）へ運転指示を送り、エアコンの電源・
+`control_aircon` は myroom 経由で白くまくん（AirCloud Home）へ運転指示を送り、エアコンの電源・
 運転モード・設定温度・風量を変える。**部屋の機器の状態を変える操作で、「作成だけ」ではない。**
 **照明の操作（aide#317）の例外を前例にせず、Issue #316 で改めて判断した。** 持つのは、変更前の状態を
 応答に返すので、その値を指定し直せば元に戻せる取り返しのつく操作だから（Issueでユーザーが決定）。
@@ -357,7 +383,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### ChatGPTのスケジュールからの取り込みは条件1・2を満たす（#199・aide#205・aide#211）
 
-`asset_manager_import_payment`・aide-bot向けの3ツール・`aide_research_desk_import_weekly_report` は、
+`import_payment`・aide-bot向けの3ツール・`import_weekly_industry_report` は、
 どれも**呼び出し元がChatGPTのスケジュール**で、宛先の受け口はそれぞれ別のアプリにある。
 **例外を根拠にしていない**（Zaimの例外〔aide#37〕も前例にしていない）。
 
@@ -370,7 +396,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
    （`AIDE_BOT_*`・`AIDE_RESEARCH_DESK_*` は取り込みのコネクタからしか参照しない）。「取得用のトークンに
    書き込み権限を足した」形にはならず、各シークレットはこの登録専用。サーバー側の値はAIDEの環境変数に
    だけあり、MCPの引数・応答・ログへは出さない。
-   **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `aide_fixed_costs` も同じ読み取り口を使う。`asset_manager_subscriptions`、`asset_manager_create_subscription`、`asset_manager_add_subscription_price`。#345、#346）。
+   **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
    `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` は Asset Manager 側で `POST /api/zaim/sync`・
    `POST /api/receipts/import`・`GET /api/subscriptions` のどれも同じ `ZAIM_SYNC_SECRET` で照合される。
    AIDE側は取り込みと同じ値で読む（新しい設定を持たない）。**条件2が避けたいのは「取得用の
@@ -407,14 +433,14 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
   環境変数へのフォールバックも持たない。OAuth scope も `salary-agent:read`（プレビュー・承認状態・読み戻し）と `salary-agent:write`（保存）に分け、接続時に本人が承認したときだけ付く
 - **条件3**: 作成のみ。同じ元メール（`source: { mailbox, messageId }`。メールボックスを含むので別アカウントの同じ messageId と衝突しない）の再実行は既存のSalary IDを返すだけで、同日の既存明細は上書きしない（向こうが拒否）
 - **本人承認の担保（#728）**: 承認は **Asset Manager のログイン済みの画面**で本人が記録する（会話ゲートウェイの署名付き承認は採らなかった）。
-  `asset_manager_salary_preview` が返す `approvalUrl` を本人が開き、支給日を確定して「承認」を押す。会話での「はい」や LLM が付けられる引数（旧 `approved: true`）は承認の証拠にしない。
-  `asset_manager_salary_approval_status` で状態（`pending`/`approved`/`rejected`/`consumed`/`expired`。金額は返らない）を読み、`approved` のときだけ保存へ進む。
-  `asset_manager_salary_commit` も送る前に状態を読み、`approved` でなければ送らない。Asset Manager は承認の記録・30分の期限・内容ハッシュ・未消費まで確かめ、
+  `preview_salary` が返す `approvalUrl` を本人が開き、支給日を確定して「承認」を押す。会話での「はい」や LLM が付けられる引数（旧 `approved: true`）は承認の証拠にしない。
+  `get_salary_approval_status` で状態（`pending`/`approved`/`rejected`/`consumed`/`expired`。金額は返らない）を読み、`approved` のときだけ保存へ進む。
+  `commit_salary` も送る前に状態を読み、`approved` でなければ送らない。Asset Manager は承認の記録・30分の期限・内容ハッシュ・未消費まで確かめ、
   保存する支給日は本人が画面で確定した日付にする（commit は支給日を受け取らない）。承認は保存と同時に消費され、使い回せない
 - **機微情報**: PDFは引数で渡すため**会話履歴・クライアント側のログに残る**（#791の契約がPDF受け取りのため。元PDFは700KBまで。base64後にMCPのリクエスト上限1 MiBへ収めるための値）。PDF・パスワード・明細の金額はMCPのアクセス記録（呼んだ事実だけを残す）にも、エラー文にも出さない。結果は本人との私的な会話でだけ提示する。
   パスワード付きPDFはツールで受け付けず、Asset Manager の手動画面（`/salaries/new`）へ案内して止める。メールの取得は既存の認可済みの経路で行い、AIDE側でGmail権限は足さない
 - **失敗の扱い**: 2xx以外・`blockers` が残る・重複・IDが返らない場合は成功にせず、未登録と明示する。保存後は `verified: false` で返し、
-  `asset_manager_salary_lookup` でSalary IDを読み戻してから報告する。応答待ちが切れたら `unknown` を返し、再送せず、同じメール・同じPDFでプレビューを引き直して `existing.alreadyImportedSalaryId` で登録の有無を判定する（Asset Manager に元メールだけで引く口は無い）
+  `get_salary` でSalary IDを読み戻してから報告する。応答待ちが切れたら `unknown` を返し、再送せず、同じメール・同じPDFでプレビューを引き直して `existing.alreadyImportedSalaryId` で登録の有無を判定する（Asset Manager に元メールだけで引く口は無い）
 
 #### kurashioへの時間別kWhの登録は3条件を満たす（#692）
 
@@ -424,7 +450,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### 同じキーの再送は上書きになる（aide-bot・Research Desk。条件3の例外）
 
-aide-bot向けの3ツールと `aide_research_desk_import_weekly_report` は、**厳密には「作成だけ」ではない。**
+aide-bot向けの3ツールと `import_weekly_industry_report` は、**厳密には「作成だけ」ではない。**
 どちらも既存の登録を上書きする。
 
 - aide-bot: `(source, kind, dedupeKey)` が同じお知らせは、新しく積まず**上書きされる**
@@ -452,7 +478,7 @@ aide-bot向けの3ツールと `aide_research_desk_import_weekly_report` は、*
 | レイヤー | 対象 | 方針 |
 |---|---|---|
 | Core（`src/core/`） | Notion・Google系・Zaim・GitHub **すべて** | 公式APIを直接叩く。ビューとワーカーに必要なので**フルスコープ** |
-| MCP層（`src/mcp/`） | **公開のリモートMCPが無いもの** **のみ**。ツールは**1つの問い**ごとに立てる | 同じ機能のツールが2セット並ぶと、ツール選択が曖昧になりコンテキストも食う。呼び出し側が公式のリモートMCP（Notion等）へ直接繋げるものは、AIDEに口を作らない |
+| MCP層（`src/mcp/`） | **公開のリモートMCPが無いもの** **のみ**。ツールは**1つの問い**ごとに立てる | 同じ機能のツールが2セット並ぶと、ツール選択が曖昧になりコンテキストも食う。呼び出し側が公式のリモートMCP（Notion等）へ直接繋げるものは、AIDEに口を作らない（範囲を絞るための例外は[固定の買い物リスト](#固定の買い物リストは狭い例外926)） |
 
 Core をフルスコープで作っておけば、MCP層で「出す／出さない」は後からいくらでも変えられる。判断を先送りできるので、**Core は広く**始める。
 
@@ -465,14 +491,14 @@ Core をフルスコープで作っておけば、MCP層で「出す／出さな
 - 「残枠はどれくらい」に答えるだけで、全ホストのCPU・メモリ・ディスク・systemd まで返っていた
   （`aide_ops_status`）
 - 起票に使うラベルの候補が欲しいだけで、コミット・Issue・Pull Request の一覧まで返っていた
-  （`aide_dev_status` の `repo` 付き）
+  （`get_dev_status` の `repo` 付き）
 
 **基準を「情報源が同じか」から「問いが同じか」へ移した。** 1本のツールが答えるのは1つの問いまでで、
 別の問いは別のツールにする。同じ上流APIを2本以上のツールが叩くことになってもよい
 （ops・room は実際にそうしている。localhost へのHTTP GETなので許容できる）。
 
-**畳んだままにしているもの**もある。`aide_host_status` は6本のうちホスト指標の部分を、
-`aide_schedule` はGoogleカレンダーとNotionを統合済みで受け取ったものを返す——どちらも
+**畳んだままにしているもの**もある。`get_host_status` は6本のうちホスト指標の部分を、
+`list_events` はGoogleカレンダーとNotionを統合済みで受け取ったものを返す——どちらも
 **利用者から見て問いが1つ**（「サーバーに異常はないか」「いつ空いているか」）だから。
 
 **分けたら、分けた相手を description で名指しする。** 「◯◯は返さない（それは△△）」を両側に書く。
@@ -481,9 +507,9 @@ Core をフルスコープで作っておけば、MCP層で「出す／出さな
 
 ### 読み取りと書き込みは必ず分ける
 
-`aide_room_buttons` / `aide_room_press`（#317）、
-`aide_aircon_status` / `aide_aircon_control`（#316）、`aide_schedule` / `aide_create_event`（#243）、`asset_manager_subscriptions` /
-`asset_manager_create_subscription`（#345・#346）はいずれもこの理由で2本になっている。
+`list_room_buttons` / `press_room_button`（#317）、
+`get_aircon_status` / `control_aircon`（#316）、`list_events` / `create_event`（#243）、`list_subscriptions` /
+`create_subscription`（#345・#346）はいずれもこの理由で2本になっている。
 **1本に畳むと、クライアント側で「常に許可」にしたときに書き込みまで素通しになる。**
 
 **書き込みツールは `dryRun` を持つ**（#373）。どれもこの経路から取り消せないため、送る前に
@@ -491,7 +517,7 @@ Core をフルスコープで作っておけば、MCP層で「出す／出さな
 本番と同じものを通し、**外部サービスへ出る直前で止める**。副作用の記録（Zaimの冪等キー、
 ボタンの連打ガード）にも触れない——下見のつもりの呼び出しが本番の判定を狂わせるため。
 
-**Asset Manager のサブスク一覧**（`asset_manager_subscriptions`。#345）を `aide_fixed_costs` へ
+**Asset Manager のサブスク一覧**（`list_subscriptions`。#345）を `get_fixed_costs` へ
 畳まないのは、Zaim等と合成する情報が無く、相手が計算済みで返す内容（月額換算・次回請求日・契約状況・
 円換算）をそのまま渡すだけだから。取得は取り込みと同じ通信ヘルパー（`src/mcp/tools/asset-manager.ts` の
 `callAssetManager`）を共有するため `src/core/connectors/` へは切り出していない。
@@ -511,9 +537,9 @@ Notion にはそれがあり、**Googleカレンダー・Gmailには無い**（a
 
 | | 公開のリモートMCP | AIDEのMCP層 |
 |---|---|---|
-| Notion | ある | **出さない**（aide-bot から直接繋げる） |
-| Googleカレンダーの予定 | 無い | **出す**（`aide_schedule`。[コネクタ: DaySpan](#コネクタ-dayspan予定タスク日付リマインド移動)） |
-| Gmail | 無い | **読み取り2本だけ出す**（`aide_mail_search`・`aide_mail_get`。[メールの検索・取得（MCP）](#メールの検索取得mcp905)）。送信・整理の道具は出さない。経緯は下記 |
+| Notion | ある | **出さない**（aide-bot から直接繋げる）。例外は固定の買い物リストの3本だけ（[#926](#固定の買い物リストは狭い例外926)） |
+| Googleカレンダーの予定 | 無い | **出す**（`list_events`。[コネクタ: DaySpan](#コネクタ-dayspan予定タスク日付リマインド移動)） |
+| Gmail | 無い | **読み取り2本だけ出す**（`search_mail`・`get_mail`。[メールの検索・取得（MCP）](#メールの検索取得mcp905)）。送信・整理の道具は出さない。経緯は下記 |
 
 #### Gmailを載せていない理由（aide#173）
 
@@ -534,7 +560,7 @@ Notion にはそれがあり、**Googleカレンダー・Gmailには無い**（a
 ツールを出すかは、この節のとおり見送ったまま**で、出すなら改めてIssueで判断する。
 
 > **#905で、この見送りを「読み取り2本だけ」に限って改めた。** Morrowのチャット（Hermes Agent）が自分で
-> 受信メールを検索・本文取得できるよう、`aide_mail_search`・`aide_mail_get` をMCPへ出した。読み取り専用・
+> 受信メールを検索・本文取得できるよう、`search_mail`・`get_mail` をMCPへ出した。読み取り専用・
 > 専用scope `mail:read`・本人照合つきで、**送信・下書き・返信・整理（アーカイブ・ゴミ箱・既読・ラベル）・
 > 完全削除の道具は出さない**（この判断は据え置き）。資格情報と取得処理は既存の `/api/mail/*` のものを
 > 使い、新しい資格情報は持たない。本文はAIDEのdata・キャッシュ・ログに残さない方針もそのまま。
@@ -654,77 +680,65 @@ ClaudeアプリのカスタムコネクタにこのURLを登録する。**末尾
 
 ## MCPツール
 
-| ツール | 内容 |
-|---|---|
-| `aide_ping` | 疎通確認。サーバー時刻・セッションIDに加え、応答中プロセスの本体バージョン（`serverVersion`。`initialize` の `serverInfo.version` と同じ値）と起動時刻（`startedAt`・UTC）を返す。本番のバージョン確認・再起動の確認にも使う |
-| `aide_connection_permissions` | 現在のMCP接続に付与されたOAuth scopeの診断（読み取り専用・scope不要）。**そのリクエストの認証結果**から `authMode`（`oauth` / `auth-disabled`）・付与済み `scopes`・`work-reports:read`/`write` 等の有無（`checks`）を返す。サーバーの対応scope一覧や要求scope、別接続の権限は返さず、入力も取らない。`authMode=auth-disabled` は開発用の認証無効起動で、全権限を仮置きしているだけでOAuthの付与ではない。scopeを判定できないときは `status=indeterminate` かつ `isError` で返し、未許可とは区別する。ツールが一覧に出ないのにscopeがある場合は、ツール公開・登録情報側の問題と切り分けられる |
-| `aide_balances` | いま持っているお金。銀行・電子マネー等の残高一覧、証券口座ごとの保有銘柄、連携口座のZaim側の最終更新。**キャッシュを読むだけ**（取得時刻と経過分数を併せて返す） |
-| `aide_fixed_costs` | 毎月出ていく固定費（サブスク・保険・税金・分割払いなど）。通貨別・支払方法別・家計簿の口座別の月額合計、契約ごとの明細、31日以内の支払予定。Asset Manager を都度叩く |
-| `aide_utility_bills` | 電気代・ガス代の直近の請求・月ごとの推移（金額・使用量）・前月比・前年同月比。kurashio の月次請求を都度読む（詳細は[電気代・ガス代を読む](#電気代ガス代を読むmcp)） |
-| `kurashio_utility_bill_contracts` | kurashio に記録済みの電気・ガスの契約候補（不透明な契約キー・契約種別・最新の請求月）。お客さま番号は返さない。scope `kurashio-bills:read`（詳細は[kurashioの月次請求の照会と登録](#kurashioの月次請求の照会と登録678)） |
-| `kurashio_get_utility_bill` | kurashio に保存済みの月次請求を1件、請求月か元メールの messageId で読む（found / not_found を区別）。scope `kurashio-bills:read` |
-| `kurashio_get_kepco_hourly` | kurashio に保存済みの関西電力の時間別kWhを期間で読む（件数・日別合計・各時間の値・`missing`）。scope `kurashio-energy:read`（詳細は[kurashioの関西電力 時間別kWhの照会と登録](#kurashioの関西電力-時間別kwhの照会と登録692)） |
-| `kurashio_import_kepco_hourly` | 時間別kWhを kurashio へ登録する。**書き込みツール**（既存の値は書き換えない。空欄は送らない。読み戻して全時間一致し、期間内の全時間がそろったときだけ created。欠けが残れば incomplete。`dryRun` で登録せず確認できる）。scope `kurashio-energy:write` |
-| `kurashio_import_utility_bill` | 電気・ガスの月次確定請求を1件 kurashio へ登録する。**書き込みツール**（既存の行は書き換えない。登録後に読み戻して一致したときだけ created。`dryRun` で登録せず確認できる）。scope `kurashio-bills:write` |
-| `asset_manager_salary_preview` | **給与専用**。指定した給与明細メール1件のPDFをAsset Managerで解析し、保存前の確認情報（支給日候補・総支給/手取・未割当/不一致・同日既存・blockers）と、本人が承認する画面のURL（`approvalUrl`）を返す。**保存しない**。scope `salary-agent:read` |
-| `asset_manager_salary_approval_status` | **給与専用**。プレビューを本人が Asset Manager の画面で承認したかを読む（状態とIDだけ。金額は返らない）。`approved` になるまで保存しない。scope `salary-agent:read` |
-| `asset_manager_salary_commit` | **給与専用の書き込みツール**。本人が Asset Manager の画面で承認した給与明細1件を給与台帳へ登録する。送る前に承認状態を読み、`approved` でなければ送らない。保存後も `verified: false` で、読み戻してから報告する。scope `salary-agent:write` |
-| `asset_manager_salary_lookup` | **給与専用**。Salary IDで登録済みの明細を読み戻す（保存後の照合）。元メールでは引けず、タイムアウト後は同じメール・同じPDFで `asset_manager_salary_preview` を引き直し、`existing.alreadyImportedSalaryId` で登録の有無を判定する。scope `salary-agent:read` |
-| `aide_host_status` | VPS・DeskMini・Mac miniのホストごとの稼働状況。死活とCPU・メモリ・Swap・ディスク・温度、落ちている systemd サービス、再起動待ち |
-| `aide_uptime_monitors` | 外形監視（Uptime Kuma / UptimeRobot）の停止・確認中 |
-| `aide_service_quotas` | AI・GitHub Actions・1Password の残枠とリセット時刻・枠の長さ・取得時刻 |
-| `aide_room_sensors` | いまの部屋の測定値。センサーごとの室温・湿度・気圧・CO2・照度、屋外との気温差 |
-| `aide_aircon_status` | エアコンの運転状態（電源・運転モード・設定温度・風量・online）。**読み取りだけ** |
-| `aide_printer_status` | 3Dプリンター（Bambu Lab A1 mini）の状態。印刷状態・進捗率・残り時間・レイヤー・温度・AMS Lite・エラー・最終更新。**鮮度を必ず返し、切れているときは現在の状態を返さない**（詳細は[コネクタ: 3Dプリンター](#コネクタ-3dプリンターmyroom経由378)）。**読み取りだけ** |
-| `aide_room_buttons` | 照明など、AIDEから押せる機器のボタンの一覧（myroom に登録済みの Nature Remo のボタン）。読み取りだけ |
-| `aide_room_press` | 照明などのボタンを1つ押す。**部屋の機器を操作するツール**（IDと名前を myroom の今の登録と突き合わせてから押す。結果は「送信を依頼できたか」まで。`dryRun` で押さずに確認できる） |
-| `aide_aircon_control` | エアコンの電源・運転モード・設定温度・風量を変更する。**部屋の機器を操作するツール**（`acId` と名前を myroom のいまの状態と突き合わせてから送る。オフラインには送らない。結果は変更前の状態と送信後の読み戻しまで返す。`dryRun` で送らずに確認できる。詳細は[エアコンの操作](#エアコンの操作aide316)） |
-| `aide_weather` | 今日・明日の天気（天気・最高／最低気温・降水確率）。**キャッシュを読むだけ**（詳細は[天気](#天気)） |
-| `aide_schedule` | 指定した日から数日ぶんの予定・移動・タスク・日付リマインドと**空いている時間帯**。DaySpan から取得する。「今日の予定」「今週の予定」「何時なら空いているか」に答える（明日・昨日などの相対的な日は `offsetDays` で指定する。#325）。予定には中止・不参加の記録（`outcome`）と本文（300文字まで）が付く（#388）。更新・削除で指す `id`・`calendarId` も付く（#493） |
-| `aide_create_event` | 予定を1件、Googleカレンダー（DaySpan経由）へ新規作成する。**書き込みツール**（作成のみ。変更・削除は `aide_update_event` / `aide_delete_event`。`dryRun` で登録せず確認できる。`endDate` で日をまたぐ時刻予定も1件で作れる。`description` でメモも書ける。**DaySpan（yoteiflow#1530）の対応が先に本番へ出ていること**。未対応だとメモは黙って落ちる） |
-| `aide_update_event` | 既存の予定を1件変更する（`aide_schedule` の `id`・`calendarId` で指す）。**書き込みツール**（送った項目だけ変わる。`dryRun` で変更せず確認できる） |
-| `aide_delete_event` | 既存の予定を1件削除する。**書き込みツール**（元に戻せない。現在のタイトルの一致が要り、違えば消さない。`dryRun` で削除せず確認できる） |
-| `aide_create_travel` | YoteiFlowの移動（TravelPlan）を1件登録する。**書き込みツール**（通常予定は作らない。scope `travel:write`。`idempotencyKey` 必須で結果不明は同じキーで再送。`dryRun` で登録せず確認できる） |
-| `aide_get_travel` | 移動を travelId で読み戻す（Google書き出し状態つき）。scope `travel:read` |
-| `aide_dev_status` | 各リポジトリの開発状況を**俯瞰で**返す。最新リリース・未リリースの差分・Issue/PRの件数・確認待ち・直近コミット・CIの成否。引数は取らない |
-| `aide_repo_status` | リポジトリ1件の詳細。俯瞰の項目に加えて、直近コミットの一覧・確認待ちのIssue・open な Pull Request |
-| `aide_repo_labels` | リポジトリ1件に定義されているラベル（名前・色・説明）。`aide_create_issue` に渡す候補 |
-| `aide_create_issue` | GitHubのIssueを新規作成する。**書き込みツール**（作成のみ。編集・close・コメントは持たない。`dryRun` で起票せず確認できる） |
-| `issue_deck_upload_image` | 画像を1枚 IssueDeck の画像置き場へアップロードし、Issue本文へ貼れるURLを返す。**書き込みツール**（作成のみ。base64で渡す。png/jpeg/gif/webp/svg・10MBまで。`dryRun` で送らず検査だけできる。`AIDE_ISSUE_DECK_URL` と `AIDE_ISSUE_DECK_UPLOAD_TOKEN` が要る） |
-| `issue_deck_list_release_candidates` ほか8本（#651） | issue-deckの全体レビュー・修正API（`/api/review-agent/tools/<name>`）への中継。読み取り: `list_release_candidates`・`get_release_candidate`・`get_fix_status`。更新: `claim_fix`・`release_fix`・`pause_fix`・`resume_fix`・`report_fix_test`・`report_fix_review`（`idempotencyKey` は呼び出し側が操作ごとに作る）。認可・状態遷移・冪等性はissue-deck側で、AIDEは引数と応答をそのまま中継するだけ。`AIDE_ISSUE_DECK_URL` と、共有鍵とは別の専用トークン `AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN`（`ida_…`。issue-deckの設定＞フリート運用で発行）が要る。主経路はissue-deck内蔵のMCP（`/api/mcp/review-agent`）で、こちらは任意の経路 |
-| `aide_issue_deck_summary` | IssueDeckの全体サマリー（未着手・実行中・予約待ち・確認待ち・手作業待ち・問題・PR・本番反映・指定期間の完了）を、全体合計・リポジトリ別内訳・要対応の上位10件で返す。**読み取り専用**。集計はIssueDeck側（`/api/integrations/aide/development-summary`）で、AIDEは再集計せず中継する。GitHub由来の `aide_dev_status` とは別（#569） |
-| `aide_vps_memory` | 本番VPS上の issue-deck のメモリ計測結果（最新・最後に取得できた時刻・経過秒・PID/起動時刻ごとの区間、`history` で採取サンプル）を返す。**読み取り専用**。計測・集計はIssueDeck側（`/api/integrations/vps-memory`）で、AIDEは中継のみ。取得不可は `reason` のまま返し0MBにしない（#608） |
-| `aide_issue_deck_items` | 上のカテゴリ別の詳細一覧。`category`（`notStarted`・`reserved` 等のキー）・`repo`・`cursor`・`limit` でページングする。summary と同じエンドポイントに中継する。読み取り専用（#569） |
-| `aide_claude_sessions` | worker のホスト（DeskMini／Mac mini）で動作中の Claude Code セッションの一覧。リモートコントロールのURL・プロジェクト・状態（`busy` / `waiting` / `idle`）・待っている理由・経過時間を返す。**キャッシュを読むだけ**（台帳は worker のホストにしか無い） |
-| `aide_worker_assignment` | worker ジョブの担当ホスト（subpc＝DeskMini／macmini＝Mac mini）・モード（自動か固定か）・各ホストの最終問い合わせと生存判定・最後の切り替え（時刻と理由）を返す。**読み取り専用**（#891） |
-| `aide_set_worker_assignment` | worker ジョブの担当のモードを `auto`・`subpc`・`macmini` に切り替える。**書き込みツール**。固定は解除するまで続く（#891）。scope `worker-assignment:write`（#897。既存の接続は再接続して明示的に許可するまで切り替えできない。読み取りは引き続き可） |
-| `aide_zaim_master` | **廃止**（Zaim公式APIの終了。aide#714）。呼ぶと廃止の理由を返す |
-| `aide_zaim_payment` | **廃止**（Zaim公式APIの終了。aide#714）。呼ぶと廃止の理由を返し、Zaimへは登録しない |
-| `aide_create_notification` | aide-botへ利用者に知らせる情報を登録する。**ChatGPTスケジュール向けの書き込みツール** |
-| `aide_create_task_candidate` | aide-botへ対応が必要なタスク候補を登録する。**ChatGPTスケジュール向けの書き込みツール** |
-| `aide_save_daily_brief` | aide-botへ日次ブリーフを登録する。**ChatGPTスケジュール向けの書き込みツール** |
-| `aide_report_work` | dotが明示的に報告した作業の節目（開始・実行中・待機・完了・失敗・取消）を保存する。**書き込みツール**（scope `work-reports:write`。再送しても二重登録されない。契約は [docs/work-reports.md](docs/work-reports.md)） |
-| `aide_work_reports` | 保存済みの作業報告を読み戻す。**読み取り専用**（scope `work-reports:read`。StatusHubは同じ正本を `GET /api/work-reports` で読む） |
-| `asset_manager_import_payment` | Gmailの請求メール1件をAsset Managerへ取り込む。**ChatGPTスケジュール向けの書き込みツール**（信頼度が十分だとAsset ManagerがZaimへの登録まで進める。この経路から取り消せない。詳細は[ChatGPTからAsset Managerへ請求情報を取り込む](#chatgptからasset-managerへ請求情報を取り込むmcp)） |
-| `asset_manager_subscriptions` | Asset Manager（サブスク管理の移管先）のサブスク一覧。合計（月額・年額・件数）・次の請求・契約ごとの明細（1回あたりの請求額と月あたりの金額の両方）。**読み取り専用**（`includeEnded` で解約済みも含める。詳細は[サブスクを読む](#asset-managerのサブスクを読むmcp)） |
-| `asset_manager_create_subscription` | Asset Managerへサブスクと初回料金を新規登録する。**書き込みツール**（作成のみ。既存の契約・料金を編集・削除しない） |
-| `asset_manager_add_subscription_price` | Asset Managerの既存サブスクへ料金改定を履歴として追加する。**書き込みツール**（作成のみ。既存料金を上書き・削除しない） |
-| `asset_manager_update_subscription` | Asset Managerの既存契約の項目（名前・支払方法・ラベル・メモ・開始日・終了日・自動更新・解約予定）を、指定した項目だけ編集する。**書き込みツール**（条件3の例外。削除なし。契約IDと名前の両方が一致しないと変更しない。変更前後を返す） |
-| `asset_manager_record_subscription_cancellation` | 契約へ解約情報（検討中／事業者での手続き完了＝自動更新停止＋終了日＋メモ追記）を記録する。**書き込みツール**（条件3の例外。台帳の記録だけで事業者の契約は変更しない） |
-| `asset_manager_card_withdrawals` | Asset Managerのカード引き落とし見込み（今後`days`日・既定30日）。予定ごとの請求額（`billedAmountJpy`）・引き落とし済みの額（`paidAmountJpy`）・残りの額（`amountJpy`＝請求額−済み額）・推計額・出どころ（推計／メールの確定額）・確定額の内容を返す。**読み取り専用**（Morrowがメールの確定額との食い違いを検出するために呼ぶ。#855）。**メールの額と比べるのは`billedAmountJpy`**で、`amountJpy`は引き落とし後に残りの額（0円など）へ変わる（asset-manager#1653。#909） |
-| `asset_manager_confirm_card_withdrawal` | メールの確定額でカード引き落とし見込みを上書きする。**書き込みツール**（冪等キーは`sourceKey`＝メールのMessage-ID。同じ`sourceKey`・同じ内容の再送は何も変えず、内容が違えば409で拒否し、同じカード・同じ引き落とし日に別の`sourceKey`なら新しいほうで上書きして前の額を返す。入力は固定の項目だけ。元の見込みへ戻す操作はこのツールに無い。Asset Manager側は`POST /api/card-withdrawals`。#855） |
-| `aide_research_desk_import_weekly_report` | Research Deskへエクステリア事業・ロッカー事業・AI関連の業界情報を登録する。**ChatGPTスケジュール向けの書き込みツール**（1回あたり全体15件・1事業5件まで。重複判定・同一イベントの統合更新・冪等性はResearch Desk側が持つ） |
+**一覧は機能一覧ページ（`/features`）が正で、READMEには表を持たない**（#927）。画面は登録簿のコードから作る。
+- 分野ごとのカードと、分野×区分の件数表
+- 各ツールの区分（読み取り／取り消せる書き込み／取り消せない書き込み）・必要なOAuth scope・利用元・旧名
 
-**各ツールの利用者・問い・応答サイズ・変更しない根拠は [docs/mcp-tool-inventory.md](docs/mcp-tool-inventory.md)**（#489）。
-`asset_manager_subscriptions` は既定で契約ごとの料金履歴・支払方法履歴を省く（今日より先の改定は
-`scheduledPriceChanges`。`includeHistory: true` で全部）。`aide_balances` は当日でない口座を名前だけの
+宣言の置き場は次のとおりで、手書きの一覧を別に持たない。
+
+| 何を | どこに | 漏れたとき |
+|---|---|---|
+| 登録（名前・説明・入力・scope） | `src/mcp/catalog.ts`・`src/mcp/tools/*.ts` | — |
+| 分野・区分 | `src/mcp/tool-profiles.ts` の `TOOL_PROFILES`。`readOnlyHint` もここから作る | `catalog.test.ts` が止める |
+| 利用元 | `src/web/callers.ts` の `CALLERS`（アプリ連携の図と共用） | `map.test.ts` が止める（どこにも載っていないツール） |
+| 旧名 | `src/mcp/tool-profiles.ts` の `RENAMED_TOOLS` | `catalog.test.ts` が止める（行き先の無い旧名） |
+
+利用元は各アプリが使うと宣言している道具で、**呼び出し回数ではない**。実際に呼ばれているかは
+MCPへのアクセスの記録（`data/mcp-access.json` のツール別回数。StatusHubの動作状況）で見る。
+Morrowの2つ（画面＝Morrowのサーバー、チャット＝Hermesの許可リスト）は `guchi-apps/morrow` の
+`docs/external-tool-contracts.md`・`docs/hermes-actions.md` が正で、`CALLERS` はその写し。
+Morrowの側が変わってもAIDEのテストでは気づけない。
+
+### 道具を足す基準（#927）
+
+足すのは、次の**すべて**に当てはまるものに限る。
+
+1. **何度も使う、決まった操作であること。** 1回きりの調べものや、毎回やり方が変わる作業は道具にしない
+   （呼び出し側のLLMが公式MCP・既存の道具を組み合わせればよい）
+2. **チャット（Claude・Morrowのチャット・ChatGPTスケジュール）に任せたい操作であること。** 画面で人が
+   押せば済むものは、その画面を持つアプリに置く
+3. **公式のリモートMCPが無い領域であること**（[Core と MCP層の境界](#core-と-mcp層の境界)）
+4. **書き込みなら、[書き込みの3条件](#書き込みをどこまで持つか)をすべて満たすこと。** 判断の表へ行を足す
+
+形の決まり:
+
+- **1つの問いごとに1本**（[ツールは「1つの問い」ごとに立てる](#ツールは1つの問いごとに立てる373)）。読み取りと書き込みは別の道具にする
+- **名前は「動作_対象」**（`list_tasks`・`get_balances`・`create_event`・`import_payment`）。動詞は `list`（一覧）・`get`（1件・状態）・
+  `search`・`create`・`update`・`delete`・`import`（台帳への取り込み）などから選ぶ。**`aide_` や連携先の名前を接頭辞にしない。**
+  クライアントは道具の名前にサーバー名を前置きして見せる（`mcp__…AIDE__list_tasks`）ので二重になる。どの台帳かは説明文に書く
+- 足したら `TOOL_PROFILES`（分野・区分）と `CALLERS`（利用元）にも書く
+- 取り消せない書き込みには `dryRun` を持たせる（`catalog.test.ts`）
+
+### 改名と旧名（#927）
+
+2026-11に全ツールを接頭辞の無い「動作_対象」へ改名した（例: `aide_schedule` → `list_events`、
+`asset_manager_subscriptions` → `list_subscriptions`、`issue_deck_claim_fix` → `claim_fix`）。
+**旧名は一覧（`tools/list`）には出さず、呼び出し（`tools/call`）だけ今の道具へ通す。**
+一覧へ並べると同じ道具が2つずつ出て、ツールの選択が曖昧になるため。scope・annotations は今の道具のものが効く。
+呼ばれた旧名はアクセスの記録にそのまま残るので、**旧名が呼ばれなくなったのを確かめてから `RENAMED_TOOLS` ごと消す。**
+廃止済みだった `aide_zaim_master`・`aide_zaim_payment` は、このとき登録から外した（旧名でも呼べない）。
+
+**各ツールの利用者・問い・応答サイズ・変更しない根拠の記録は [docs/mcp-tool-inventory.md](docs/mcp-tool-inventory.md)**（#489。2026-09時点の旧名のまま残している）。
+
+`list_subscriptions` は既定で契約ごとの料金履歴・支払方法履歴を省く（今日より先の改定は
+`scheduledPriceChanges`。`includeHistory: true` で全部）。`get_balances` は当日でない口座を名前だけの
 `staleAccountNames` で返す（HTTPの `staleAccounts` は不変）。ツールの応答JSONは整形せず返す。
 
 ChatGPTスケジュール向け3ツールは、サーバー側の `AIDE_BOT_URL`、`AIDE_BOT_TOKEN`、
 `AIDE_BOT_EMAIL` を使って aide-bot の `POST /api/notices` へ登録する。メールアドレスや認証トークンは
 MCPの引数・応答・ログへ出さない。詳しい設定と手動確認は [docs/chatgpt-mcp.md](docs/chatgpt-mcp.md) を参照。
 
-`aide_research_desk_import_weekly_report` も同じ考え方で、`AIDE_RESEARCH_DESK_URL` と
+`import_weekly_industry_report` も同じ考え方で、`AIDE_RESEARCH_DESK_URL` と
 `AIDE_RESEARCH_DESK_TOKEN` を使って Research Desk の **AIDE専用内部API**
 （`POST /api/internal/weekly-report`）へ中継する。ChatGPTはAIDEの接続認証だけを使い、
 Research Desk側の認証情報には触れない。**重複判定・同一イベントの統合更新・実行履歴・冪等性は
@@ -744,7 +758,8 @@ Research Desk側が持つ**ため、AIDEは入力の形（事業ごとの件数�
 一覧表示する。デプロイ済みのAIDEに何が載っているかをブラウザから確認するためのもの。
 
 実体は `src/web/features.ts`。MCPツールは登録簿から自動生成するため、ツールを増やせば何もしなくても
-載る。各MCPツール・HTTPエンドポイントを選ぶと、リクエスト方法、成功時の結果、代表的な失敗、空配列・
+載る。MCPツールは分野ごとのカードに分け、区分・scope・利用元・旧名の札を付ける（#927。宣言の置き場は
+[MCPツール](#mcpツール)）。分野の宣言が無いツールは「未分類」の節に出るが、`catalog.test.ts` が止める。各MCPツール・HTTPエンドポイントを選ぶと、リクエスト方法、成功時の結果、代表的な失敗、空配列・
 未取得などデータ量による結果の違いを確認できる。**HTTPエンドポイントだけは静的な宣言**なので、
 `src/server.ts` にルートを足したら `ENDPOINTS` と詳細情報も更新する。
 
@@ -831,7 +846,7 @@ Androidのアダプティブアイコンはそれより外を切り落として�
 HTTPエンドポイント・コネクタ・workerに散っていて、機械的に集めても「どのアプリか」までは
 分からない。代わりに、宣言したツール名が登録簿に実在すること・パスが機能一覧に載っていること・
 登録したツールがどれかの使う側に載っていることを `src/web/map.test.ts` が確かめる。
-**MCPツールやコネクタを足したら、ここへも足す**（ツールの登録は `src/mcp/catalog.ts`）。足し忘れは「機能を同期」で見つけられる（[下](#機能の同期アプリ連携ページ)）。
+**MCPツールやコネクタを足したら、ここへも足す**（ツールの登録は `src/mcp/catalog.ts`。使う側の宣言 `CALLERS` は `src/web/callers.ts` にあり、機能一覧の「利用元」もここから作る。#927）。足し忘れは「機能を同期」で見つけられる（[下](#機能の同期アプリ連携ページ)）。
 
 図はHTML/CSSの枠（Grid）で組み、矢印だけを小さなJavaScriptが枠の実位置を測って引く
 （描画ライブラリは使わない。JavaScriptが動かなくても枠と一覧は読める）。図のアプリは
@@ -859,7 +874,7 @@ Issueを作る。結果は303で `/map` へ戻して番号とリンクを出す�
 - **起票の設定（`AIDE_GITHUB_ISSUE_TOKEN`）が無い環境では「Issueを起案…」を出さない。** 設定の有無を
   文言では書かない（このページは設定値・シークレットの有無を載せない方針）。失敗の理由も画面には出さず、
   ログ（`[map-sync]`）にだけ残す
-- 脚注はClaudeアプリ経由の起票（`aide_create_issue`）とは別に、この画面からの起票だと名乗る
+- 脚注はClaudeアプリ経由の起票（`create_issue`）とは別に、この画面からの起票だと名乗る
   （`buildBody` へ脚注を渡せる。`src/core/connectors/github/write.ts`）。重複の防止は既存の
   「直前と同じタイトルは断る」ガード（プロセス内）だけ
 - MCPツールの実在と、登録したツールが使う側に載っていることは、`map.test.ts` がCIで止める。
@@ -1539,7 +1554,7 @@ curl -sS -X POST http://127.0.0.1:4747/api/zaim/payment/web/memo \
 
 VPS・サブPCの稼働状況。**AIDEは指標を集めない。** [ops-dashboard](https://github.com/guchi-apps/ops-dashboard)
 が既にホスト指標・外形監視・AI/GitHub/1Password の残枠を集約しているため、その読み取りAPIを叩いて
-MCPツール（`aide_host_status` / `aide_uptime_monitors` / `aide_service_quotas`）へ畳むだけにしている。
+MCPツール（`get_host_status` / `list_uptime_monitors` / `get_service_quotas`）へ畳むだけにしている。
 
 Zaimと違い「公式APIが無いから自分で取りに行く」ケースではなく、**既にある集約をビューへ畳む**
 ケースにあたる。ここで指標収集を作り直すと ops-dashboard と二重になる。
@@ -1601,8 +1616,8 @@ CPU 100% を「いま高負荷」として報告してしまう。
 
 ### MCP層では3本に分ける（#373）
 
-ホスト指標・外形監視・残枠は別々の問いなので、`aide_host_status` / `aide_uptime_monitors` /
-`aide_service_quotas` に分けて出している。**ビュー（`summarizeOps`）は1つのまま**で、MCP層が
+ホスト指標・外形監視・残枠は別々の問いなので、`get_host_status` / `list_uptime_monitors` /
+`get_service_quotas` に分けて出している。**ビュー（`summarizeOps`）は1つのまま**で、MCP層が
 自分の区画だけを切り出す。3本まとめて呼ばれると ops-dashboard を3回叩くが、localhost への
 HTTP GETなので許容する。
 
@@ -1614,7 +1629,7 @@ HTTP GETなので許容する。
 
 ### 残枠を定期観測するときの注意（#689）
 
-`aide_service_quotas` を外部（Hermes の10分cron等）から定期的に呼ぶ場合の読み方。
+`get_service_quotas` を外部（Hermes の10分cron等）から定期的に呼ぶ場合の読み方。
 
 - **各枠の `windowSeconds`（枠の長さ・秒）と返却全体の `aiUsageFetchedAt`（AI枠のみ。上流から取得した時刻）を返す。**
   どちらも status-hub の `/api/ai-usage` が返した値をそのまま通す任意フィールドで、既存のフィールドは
@@ -1633,7 +1648,7 @@ HTTP GETなので許容する。
 月額固定費（サブスク・保険・税金・分割払いなど）と次の請求日。**AIDEは契約情報を持たない。**
 [asset-manager](https://github.com/guchi-apps/asset-manager) が管理しているため（サブスク管理は
 asset-manager#491 で旧 subscription-lists から移管。データ移行は#492）、サーバー間参照用の読み取りAPI
-（`GET /api/subscriptions`）を叩いて `aide_fixed_costs` に畳むだけにしている。
+（`GET /api/subscriptions`）を叩いて `get_fixed_costs` に畳むだけにしている。
 ops-dashboard と同じ「既にある集約をビューへ畳む」ケース。**参照先は #347 で subscription-lists から付け替えた。**
 
 ```
@@ -1645,7 +1660,7 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 
 ### 経路
 
-認証・宛先は MCP の `asset_manager_*` ツール（取り込み・サブスクの読み書き）と同じで、
+認証・宛先は MCP のAsset Manager向けツール（`import_payment`・サブスクの読み書き）と同じで、
 **新しい環境変数・secret は要らない**。`fetch` しか使わないので実行時依存も増えない。
 
 | 環境変数 | 未設定のとき | 設定したとき |
@@ -1673,7 +1688,7 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 ### 返す粒度と、totals へ足さない理由
 
 通貨別の月額合計・**支払方法別の月額合計**・家計簿の口座別の月額合計（asset-manager#878。旧Zaim口座の項目は読まない）・契約ごとの明細（契約状況・支払方法つき）・
-**31日以内の支払予定**まで。契約IDやラベル・料金改定の履歴は返さない（それは `asset_manager_subscriptions`）。
+**31日以内の支払予定**まで。契約IDやラベル・料金改定の履歴は返さない（それは `list_subscriptions`）。
 
 **固定費はサブスクだけではない。** Asset Manager の契約には保険・税金・分割払いなども含まれ（区分 `category` は asset-manager#1371 で廃止）、旧 subscription-lists にはなかった保険・税金・
 分割払いも「毎月出ていく額」にあたるため含める。相手の
@@ -1694,8 +1709,8 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 `MoneySummary.totals`（残高・保有銘柄）へは**足さない**。あちらは「いま持っている額」（ストック）で
 固定費は「毎月出ていく額」（フロー）にあたり、同じ合計に混ぜると意味が壊れる。
 
-**MCP層でもストックとフローで分けている**（#373）。`aide_balances` が残高・保有銘柄、
-`aide_fixed_costs` が月額固定費を返す。問いが別なだけでなく、分けたことで残高だけを尋ねられた
+**MCP層でもストックとフローで分けている**（#373）。`get_balances` が残高・保有銘柄、
+`get_fixed_costs` が月額固定費を返す。問いが別なだけでなく、分けたことで残高だけを尋ねられた
 ときに Asset Manager を叩かなくなり、固定費だけを尋ねられたときにZaimのキャッシュを
 読まなくなった。**読み取りAPI（`GET /api/money/summary`）は両方を合わせた1本のまま。**
 
@@ -1711,7 +1726,7 @@ Frankfurter のレートで計算した参考値で、取得できていなけ�
 いまの部屋の状態（室温・湿度・気圧・CO2・照度とエアコンの運転状態）。**AIDEはセンサーの値を
 集めない。** [myroom](https://github.com/guchi-apps/myroom) が Raspberry Pi からの受信・保存・
 鮮度判定まで持っているため、サーバー間参照用の読み取りAPI（`GET /api/internal/room-state`）を
-叩いて `aide_room_sensors` と `aide_aircon_status` へ畳むだけにしている。
+叩いて `get_room_sensors` と `get_aircon_status` へ畳むだけにしている。
 ops-dashboard・Asset Manager と同じ「既にある集約をビューへ畳む」ケース。
 
 ```
@@ -1753,8 +1768,8 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 
 | myroom の内部API | 使うツール |
 |---|---|
-| `GET /api/internal/remote/buttons` | `aide_room_buttons`（`aide_room_press` も押す前に引く） |
-| `POST /api/internal/remote/buttons/{id}/send` | `aide_room_press` |
+| `GET /api/internal/remote/buttons` | `list_room_buttons`（`press_room_button` も押す前に引く） |
+| `POST /api/internal/remote/buttons/{id}/send` | `press_room_button` |
 
 どちらも `INTERNAL_CONTROL_API_KEY`（AIDE側は `AIDE_MYROOM_CONTROL_TOKEN`）で通る、操作専用の口で
 [myroom#419](https://github.com/guchi-apps/myroom/issues/419) で追加する。**未実装のバージョンに対しては
@@ -1770,7 +1785,7 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 
 **結果は「myroom が Nature Remo へ送信を依頼できたか」まで。** 赤外線は片方向で、機器が反応したかは
 返ってこない（myroom#106）。応答を待ちきれなかったときは送れたか分からないため `unknown` を返し、
-再送せずに利用者へ確かめるよう案内する。照明なら `aide_room_sensors` の照度の変化でも確かめられる。
+再送せずに利用者へ確かめるよう案内する。照明なら `get_room_sensors` の照度の変化でも確かめられる。
 
 ### エアコンの操作（aide#316）
 
@@ -1780,8 +1795,8 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 
 | myroom の内部API | 使うもの |
 |---|---|
-| `GET /api/internal/aircon/units/{ac_id}/state` | `aide_aircon_control`（送る前の状態と、送った後の読み戻し。**DBではなく白くまくんから直接読む**） |
-| `POST /api/internal/aircon/units/{ac_id}/control` | `aide_aircon_control`（受けるのは電源・運転モード・設定温度・風量の4項目だけ） |
+| `GET /api/internal/aircon/units/{ac_id}/state` | `control_aircon`（送る前の状態と、送った後の読み戻し。**DBではなく白くまくんから直接読む**） |
+| `POST /api/internal/aircon/units/{ac_id}/control` | `control_aircon`（受けるのは電源・運転モード・設定温度・風量の4項目だけ） |
 
 どちらも照明の操作と同じ `INTERNAL_CONTROL_API_KEY`（AIDE側は `AIDE_MYROOM_CONTROL_TOKEN`）で通る。
 **契約は AIDE 側で先に決めた**（[myroom#439](https://github.com/guchi-apps/myroom/issues/439) の実装より前）。
@@ -1791,7 +1806,7 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 誤操作は次で防ぐ。
 
 - **`acId` と名前の両方を受け取り、送る直前に myroom の今の状態と突き合わせる。** 一致しなければ
-  送らずに `mismatch` を返す。名前は `aide_aircon_status` の値をそのまま渡す
+  送らずに `mismatch` を返す。名前は `get_aircon_status` の値をそのまま渡す
 - **オフライン（`online: false`）のエアコンには送らない。** 送っても反映されないのに、成功に見える
 - **今と同じ値なら送らない**（`changed: false`）。絶対値で指定するので二重に送っても結果は変わらないが、
   送れたか分からない状況での再試行が白くまくんの回数制限を食うだけになるため
@@ -1829,12 +1844,12 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 
 ### MCP層では2本に分ける（#373）
 
-測定値（`aide_room_sensors`）とエアコン（`aide_aircon_status`）は別の問いなので分けている。
+測定値（`get_room_sensors`）とエアコン（`get_aircon_status`）は別の問いなので分けている。
 「エアコンはついているか」に答えるだけで全センサーの値と屋外との対比まで返るのは過剰だった。
 ビュー（`summarizeRoom`）は1つのままで、`problems` は `source`（`sensors` / `aircons`）で
 振り分ける（ops と同じ立て付け）。
 
-**操作（`aide_room_buttons` / `aide_room_press`）とは別**。読み取りと書き込みを畳むと、
+**操作（`list_room_buttons` / `press_room_button`）とは別**。読み取りと書き込みを畳むと、
 クライアント側で「常に許可」にしたときに操作まで素通しになる。
 
 
@@ -1846,12 +1861,12 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 
 | kurashio の内部API | トークン | 使うツール |
 |---|---|---|
-| `GET /api/internal/energy/kepco-hourly?start=&end=` | 読み取り用（`MYROOM_INTERNAL_API_KEY`） | `kurashio_get_kepco_hourly`（登録後の読み戻し・`unknown` の確認にも使う） |
-| `POST /api/internal/energy/kepco-hourly/import` | 書込専用（共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`） | `kurashio_import_kepco_hourly` |
+| `GET /api/internal/energy/kepco-hourly?start=&end=` | 読み取り用（`MYROOM_INTERNAL_API_KEY`） | `get_hourly_power_usage`（登録後の読み戻し・`unknown` の確認にも使う） |
+| `POST /api/internal/energy/kepco-hourly/import` | 書込専用（共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`） | `import_hourly_power_usage` |
 
 - **入力は抽出対象期間と日別24時間値だけ。** CSVの先頭行（お客さま番号・住所・契約種別）は受けず、ログにも出さない。`MM/DD` の年は抽出対象期間から復元する
 - **空欄（公開前）の時間は `null` にして送らない。** 0で埋めない。期間内で記録の無い時間は kurashio が `missing` で返す
-- 結果は `created`（読み戻しで全時間一致し、期間内の全時間がそろった）／`unchanged`／`incomplete`／`conflict`（何も書かれない）／`unverified`／`unknown`（保存されたか不明。再送せず `kurashio_get_kepco_hourly` で確かめる）。期間は最長62日・未来日不可・1時間0〜100kWh
+- 結果は `created`（読み戻しで全時間一致し、期間内の全時間がそろった）／`unchanged`／`incomplete`／`conflict`（何も書かれない）／`unverified`／`unknown`（保存されたか不明。再送せず `get_hourly_power_usage` で確かめる）。期間は最長62日・未来日不可・1時間0〜100kWh
 - **期間内に記録の無い時間が残れば `incomplete`**（#690）。送った分が保存済みでも、`created` / `unchanged` とせず `isError` にする。必要な件数が kurashio でそろうまで「登録済み」と通知しないため。公開後に期間全体を送り直せば、保存済みの時間は書き換えられず（`unchanged` の件数に入る）、欠けていた時間だけが入る
 - **リリース順:** kurashio#823 は kurashio の `develop` にあり、`main` には未反映の場合がある。未反映の間は `unsupported`（404）を返すだけで書き込まない。kurashio を先に本番へ出してから AIDE を出す
 
@@ -1860,13 +1875,13 @@ src/core/views/printer.ts    3Dプリンターの正規化と鮮度判定（後�
 関西電力の使用量のお知らせなどで確かめた電気・ガスの月次確定請求を、会話から kurashio
 （`utility_bills`）へ入れて読み戻す。**正本・検証・重複判定は kurashio 側**（guchi-apps/kurashio#814）で、
 AIDEは内部APIを叩いて結果を分類するだけ（`src/core/connectors/myroom/bills.ts`）。Zaim由来の
-`aide_utility_bills` とは保存先も目的も違う。
+`get_utility_bill_trend` とは保存先も目的も違う。
 
 | kurashio の内部API | トークン | 使うツール |
 |---|---|---|
-| `GET /api/internal/bills/contracts` | 読み取り用（`MYROOM_INTERNAL_API_KEY`） | `kurashio_utility_bill_contracts`（登録の前の契約キーの確認にも使う） |
-| `GET /api/internal/bills/record` | 同上 | `kurashio_get_utility_bill`（登録後の読み戻しにも使う） |
-| `POST /api/internal/bills/import` | 書込専用（共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`） | `kurashio_import_utility_bill` |
+| `GET /api/internal/bills/contracts` | 読み取り用（`MYROOM_INTERNAL_API_KEY`） | `list_utility_bill_contracts`（登録の前の契約キーの確認にも使う） |
+| `GET /api/internal/bills/record` | 同上 | `get_utility_bill`（登録後の読み戻しにも使う） |
+| `POST /api/internal/bills/import` | 書込専用（共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`） | `import_utility_bill` |
 
 - **契約キー**は収集スクリプトと同じお客さま番号のハッシュ先頭12文字（読めなかった契約は `default`）。
   会話側からは作れないので候補一覧から選び、候補に無いキーは `contract_unresolved` で止める（新しい契約を推測で作らない）。
@@ -1880,7 +1895,7 @@ AIDEは内部APIを叩いて結果を分類するだけ（`src/core/connectors/m
 - 結果は `created`（読み戻して一致を確認済み）/ `duplicate` / `conflict` / `unverified` / `invalid` /
   `contract_unresolved` / `contract_month_conflict` / `insufficient_data` / `not_configured` / `unauthorized` / `unsupported` / `failed` / `unknown`。
   `unknown`（応答待ちが切れた・書込の5xx・送信後に接続が切れた）は保存されたか分からないので、再送させずに
-  `kurashio_get_utility_bill` を `sourceMessageId` で引く方法を返す。書込で `failed` にするのは、名前解決・接続の確立で
+  `get_utility_bill` を `sourceMessageId` で引く方法を返す。書込で `failed` にするのは、名前解決・接続の確立で
   失敗したと分かるとき（`ECONNREFUSED` 等）だけ
 - kurashio 側の実装（認証・一意制約・rollback）・本番の稼働版・書込トークンの登録状況を照合した記録は
   [docs/kurashio-bills-integration.md](./docs/kurashio-bills-integration.md)
@@ -1890,13 +1905,13 @@ AIDEは内部APIを叩いて結果を分類するだけ（`src/core/connectors/m
 3Dプリンター（Bambu Lab A1 mini）の進捗・残り時間・完了・エラー。**AIDEはプリンターへ直接繋がない。**
 サブPCの常駐プロセスがLAN内のローカルMQTTから状態を集め、[myroom](https://github.com/guchi-apps/myroom)
 が正規化して内部API（`GET /api/internal/bambu/printer`）で返す（myroom#428）。AIDEはそれを
-`aide_printer_status` へ畳み、異常（停止・エラー）を Discord へ通知する。Bambu のシリアル番号・アクセスコード・
+`get_printer_status` へ畳み、異常（停止・エラー）を Discord へ通知する。Bambu のシリアル番号・アクセスコード・
 ホストは**myroomのサブPC側にしか無く、AIDEは持たない**。
 
 ```
 src/core/connectors/myroom/index.ts   fetchPrinterState（room-state と同じ通信・同じ AIDE_MYROOM_TOKEN）
 src/core/views/printer.ts             正規化と鮮度判定（summarizePrinter は純粋関数。テストはここ）
-src/mcp/tools/printer.ts              aide_printer_status
+src/mcp/tools/printer.ts              get_printer_status
 src/worker/jobs/printer-watch.ts      状態遷移の見張り（2分ごと）
 src/worker/printer-notify.ts          遷移の判定（decidePrinterEvents）と通知本文
 deploy/systemd/aide-printer-watch.*   サブPCの systemd timer
@@ -2032,7 +2047,7 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 ### 設定とリリース順
 
 `printer-watch` は**サブPCで動き、myroom の公開URLを読む**（VPSの `127.0.0.1` には届かない）。
-ツール（`aide_printer_status`）はVPSのサーバーが読むので、既定のlocalhostのままでよい。
+ツール（`get_printer_status`）はVPSのサーバーが読むので、既定のlocalhostのままでよい。
 
 | 場所 | 設定 |
 |---|---|
@@ -2051,8 +2066,8 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 ### MCP層では1本にしている
 
 進捗・残り時間・完了・エラー・温度・レイヤー・AMS Lite は、同じ1台の同じ時点の値で、どれを尋ねられても
-同じ鮮度の確認が要る。分けると確認を何度も要求することになるため、`aide_printer_status` 1本にしている
-（#373の「1つの問い」は「3Dプリンターはいまどうなっているか」）。部屋の温度・CO2（`aide_room_sensors`）とは
+同じ鮮度の確認が要る。分けると確認を何度も要求することになるため、`get_printer_status` 1本にしている
+（#373の「1つの問い」は「3Dプリンターはいまどうなっているか」）。部屋の温度・CO2（`get_room_sensors`）とは
 問いが違うので別ツールで、説明文で互いを名指ししている。**プリンターを操作する口（印刷の開始・停止・
 一時停止）は持たない。**
 
@@ -2062,7 +2077,7 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 今日・今週の予定と空き時間。**AIDEはGoogleカレンダーへ直接繋がない。**
 [DaySpan](https://github.com/guchi-apps/dayspan) が Google Calendar の予定・Notion のタスクと
 日付リマインド・移動を1つのカレンダーへ統合済みなので、サーバー間参照用の読み取りAPI
-（`GET /api/internal/schedule`）を叩いて `aide_schedule` の予定に畳む。
+（`GET /api/internal/schedule`）を叩いて `list_events` の予定に畳む。
 ops-dashboard・Asset Manager・myroom と同じ「既にある集約をビューへ畳む」ケース。
 
 ```
@@ -2193,7 +2208,7 @@ AIDEが持つのは読み取りのビューと、下記のIssue起票だけに�
 ### GitHubへの書き込みはIssueの起票1本だけ
 
 外出先でClaudeアプリに思いついたことを話し、そのままIssueにしたいという要望
-（guchi-apps/question#15）に対して `aide_create_issue` を持つ（aide#50）。
+（guchi-apps/question#15）に対して `create_issue` を持つ（aide#50）。
 
 **Claudeアプリからの経路だけが塞がっていた**ため入れたもの。Claude Code（端末・GitHub Actions）は
 `gh issue create` で起票できるが、issue-deck はMCPサーバーを持たず `POST /api/issues` は
@@ -2228,14 +2243,14 @@ Cookie認証のため、Claudeアプリから叩けるものが1つも無かっ�
 ツールは追加しない。返す量が大きくなるうえ「MCP層は狭く」の方針とぶつかる。コードの詳細は
 Claude Code（CLI）とissue-deckが担当する。
 
-取得のツールは**3本**（`aide_dev_status` / `aide_repo_status` / `aide_repo_labels`）。
-以前は `aide_dev_status` 1本で、引数 `repo` の有無で「全体の俯瞰」と「1リポジトリの詳細」を
+取得のツールは**3本**（`get_dev_status` / `get_repo_status` / `list_repo_labels`）。
+以前は `get_dev_status` 1本で、引数 `repo` の有無で「全体の俯瞰」と「1リポジトリの詳細」を
 切り替えていたが、**同じツールが答えの形ごと変わる**うえ、起票に使うラベルの候補が欲しいだけの
 ときにもコミット・Issue・Pull Request の一覧まで返っていた。#373 で問いの単位へ分けた
-（起票の `aide_create_issue` は上記「GitHubへの書き込みはIssueの起票1本だけ」）。
+（起票の `create_issue` は上記「GitHubへの書き込みはIssueの起票1本だけ」）。
 
 **3本とも取得は `buildDevStatus()` 1つを共有する。** 詳細モード（`repo` 付き）は
-GitHubへのGraphQLを1回叩き、`aide_repo_status` と `aide_repo_labels` は返す区画だけが違う。
+GitHubへのGraphQLを1回叩き、`get_repo_status` と `list_repo_labels` は返す区画だけが違う。
 
 `attention` に注意点が1行ずつ入り、これだけ読めば答えられるようにしている。しきい値は
 `src/core/views/dev.ts` の `DEFAULTS` にまとめてある。
@@ -2243,11 +2258,11 @@ GitHubへのGraphQLを1回叩き、`aide_repo_status` と `aide_repo_labels` は
 ### 起票に使うラベルの候補
 
 `repo` を指定して呼んだときだけ、そのリポジトリに定義されているラベル（名前・色・説明）を
-`detail.labels` に返す（aide#122）。Claudeアプリから `aide_create_issue` を呼ぶとき、
+`detail.labels` に返す（aide#122）。Claudeアプリから `create_issue` を呼ぶとき、
 **どのラベルが実在するかを知る手段が無かった**ため。実在しない名前は起票時に黙って落ちるので、
 知らないまま渡すと「付けたつもりのラベルが付いていない」だけの結果になる。
 
-**ラベルは専用のツール（`aide_repo_labels`）で返す**（#373）。もとは詳細モードの一部
+**ラベルは専用のツール（`list_repo_labels`）で返す**（#373）。もとは詳細モードの一部
 （`detail.labels`）として返しており、ラベルの候補が欲しいだけのときにもコミット・Issue・
 Pull Request の一覧が付いてきた。起票の前段としては重すぎるため分けた。
 取得そのものは詳細モードと同じクエリを使う。
@@ -2284,7 +2299,7 @@ compare・releases・commits・issues）。GraphQLなら**1リクエスト・実
 | 環境変数 | 未設定のとき |
 |---|---|
 | `AIDE_GITHUB_TOKEN` | 取得を試みず「未設定」を返す |
-| `AIDE_GITHUB_ISSUE_TOKEN` | `aide_create_issue` が「未設定」を返す。GitHubへは何も送らない。アプリ連携の「Issueを起案…」は出ない |
+| `AIDE_GITHUB_ISSUE_TOKEN` | `create_issue` が「未設定」を返す。GitHubへは何も送らない。アプリ連携の「Issueを起案…」は出ない |
 | `AIDE_GITHUB_ORG` | `guchi-apps` |
 | `AIDE_GITHUB_REPOS` | archived を除き、直近 `AIDE_GITHUB_ACTIVE_DAYS` 日にpushがあったものを自動で拾う |
 | `AIDE_GITHUB_ACTIVE_DAYS` | `90` |
@@ -2298,8 +2313,8 @@ JWT署名→インストールトークン交換の実装が重い）。**取得
 
 | トークン | 権限 | 使うところ |
 |---|---|---|
-| `AIDE_GITHUB_TOKEN` | Metadata / Contents / Issues / Pull requests / Actions の **read のみ**。**対象リポジトリに `guchi-apps/docs` を含める** | `aide_dev_status` |
-| `AIDE_GITHUB_ISSUE_TOKEN` | Metadata: read と **Issues: read and write** のみ | `aide_create_issue`、アプリ連携の「Issueを起案」（`POST /map/issue`） |
+| `AIDE_GITHUB_TOKEN` | Metadata / Contents / Issues / Pull requests / Actions の **read のみ**。**対象リポジトリに `guchi-apps/docs` を含める** | `get_dev_status` |
+| `AIDE_GITHUB_ISSUE_TOKEN` | Metadata: read と **Issues: read and write** のみ | `create_issue`、アプリ連携の「Issueを起案」（`POST /map/issue`） |
 
 1本にまとめて取得側にも書き込み権限を持たせると、26リポジトリを横断する取得の経路が
 そのまま書き込みのできる経路になる。分ければ、起票を止めたいときにこのトークンだけ失効させればよい。
@@ -2356,7 +2371,7 @@ myroom（`backend/weather.py`）と portfolio（`src/hooks/use-weather.ts`）が
 |---|---|
 | `AIDE_WEATHER_LAT` | `34.82`（myroom の `OUTDOOR_LAT` と同じ） |
 | `AIDE_WEATHER_LON` | `135.56`（myroom の `OUTDOOR_LON` と同じ） |
-| `AIDE_WEATHER_LOCATION_NAME` | 名前なし（`aide_weather` の `location.name` が `null`。座標だけ返す） |
+| `AIDE_WEATHER_LOCATION_NAME` | 名前なし（`get_weather` の `location.name` が `null`。座標だけ返す） |
 
 **値が要るのは worker が動くサブPCだけ**（VPSはキャッシュを読むだけ）。座標として読めない値は
 既定へ落とさず例外にする。黙って既定へ戻すと、書き間違えたまま「別の地点の予報が正常に
@@ -2367,7 +2382,7 @@ myroom（`backend/weather.py`）と portfolio（`src/hooks/use-weather.ts`）が
 
 ### 予報の地点を返す（#673）
 
-`aide_weather` は応答のトップレベルに `location: { name, latitude, longitude }` を返す。
+`get_weather` は応答のトップレベルに `location: { name, latitude, longitude }` を返す。
 Morrowのダッシュボードが「どこの天気か」を見出しに出すためで、地点の正をAIDEに置く
 （利用側が自宅を別に持つと二重管理になり、ずれると別の場所の名前が出る）。
 
@@ -2381,7 +2396,7 @@ Morrowのダッシュボードが「どこの天気か」を見出しに出す�
 ## コネクタ: Claude Code（サブPCのセッション）
 
 サブPCで動いている Claude Code のセッションと、その**リモートコントロールURL**（#123）。
-Claudeとの会話から `aide_claude_sessions` を呼べば、URLをタップしてそのセッションの画面へ
+Claudeとの会話から `list_claude_sessions` を呼べば、URLをタップしてそのセッションの画面へ
 移動できる。URLだけでは終了済みか判別できず、複数セッションのどれかも区別できないため、
 状態・プロジェクト・経過時間を併せて返す。
 
@@ -2463,7 +2478,7 @@ Issueが挙げた「放置セッションかの判断がつかない」に直接
 - **別リポジトリ（ops-dashboard）のエージェント改修とデプロイが前提になる。**
   向こうの手当てが済むまでAIDE側は何も返せず、リリースの単位が2リポジトリにまたがる。
 
-代償は鮮度で、**2分ぶん古くなりうる**（向こうなら30秒）。`aide_claude_sessions` が返す
+代償は鮮度で、**2分ぶん古くなりうる**（向こうなら30秒）。`list_claude_sessions` が返す
 `snapshotAgeMinutes` はそのための値で、間隔を詰めても消えない性質のものとして扱っている。
 実運用で2分では足りないと分かった場合は、host-stats エージェント側に
 `bridgeSessionId` / `status` / `startedAt` を足して相乗りへ移すのが素直な移行先になる。
@@ -2481,7 +2496,7 @@ Claudeアプリから「今日の天気は」「傘は要るか」と聞いた�
 
 ```
 src/core/views/weather.ts   予報の器・畳み込み（純粋関数。テストはここ）
-src/mcp/tools/weather.ts    aide_weather
+src/mcp/tools/weather.ts    get_weather
 ```
 
 ### 朝のブリーフィングを畳んだ（#373）
@@ -2491,7 +2506,7 @@ src/mcp/tools/weather.ts    aide_weather
 
 #373 でMCPツールを**「1つの問い」ごと**に分け直したさいに、この畳み込みは解いた。
 
-- **予定は `aide_schedule` が既に答えていた。** あちらは期間を指定して予定と空き時間を返すもので、
+- **予定は `list_events` が既に答えていた。** あちらは期間を指定して予定と空き時間を返すもので、
   日付を省けば今日ぶんになる。今日だけ答えが2本に割れており、ツール選択が曖昧になっていた
 - **交通は取得元が未定**（trainrouteの廃止により白紙。aide#265）。`not_connected` とだけ返す欄を
   毎回持ち回っても、答えは良くならない
@@ -2517,9 +2532,9 @@ src/mcp/tools/weather.ts    aide_weather
 全体は落とさず `tomorrow` だけを `null` にし、**「明日の天気が無い」と読まれないよう `note` に
 断り書きを添える**。日をまたいだ直後だけ毎日起きる状態なので、鮮度の判定で表現しようとすると壊れる。
 
-### `aide_room_sensors` との棲み分け
+### `get_room_sensors` との棲み分け
 
-`aide_weather` が返すのは**今日・明日の予報**、`aide_room_sensors` が返すのは**いまの実測**
+`get_weather` が返すのは**今日・明日の予報**、`get_room_sensors` が返すのは**いまの実測**
 （室温・湿度・CO2と、myroom 経由の屋外の気温・湿度・気圧）。「いま暑いか」は後者、「今日は暑くなるか」
 「傘は要るか」は前者にあたる。**両方のツールの説明文でこの違いを書き分ける**——
 選択が曖昧になれば、分けた意味が無くなる。
@@ -2647,13 +2662,13 @@ subpcのシステムTZはUTCなので、タイマーには `Asia/Tokyo` の明�
 - **サブPCが復旧した直後は動かさない。** systemd の `Persistent=true` で取り戻す実行も問い合わせを通るため、
   30分続くまでは担当外として見送る（`AIDE_WORKER_JOBS=none` の手作業は要らない）。
 - **`self-update` は担当に関係なく両ホストで動く**（ホスト自身の更新のため）。問い合わせはハートビートとして送る。
-- **`claude-sessions-sync` は担当の判定に従う**（担当ホストのセッションだけが `aide_claude_sessions` に出る）。
+- **`claude-sessions-sync` は担当の判定に従う**（担当ホストのセッションだけが `list_claude_sessions` に出る）。
   台帳はホストごとにあり、送り先はキー1件（`claude-sessions`）への上書きなので、両ホストで動かすと2分ごとに
   一覧が入れ替わる。予備の Mac mini のセッションは、Mac mini が担当のときだけ見える（#891 の計画レビューで判断）。
 - 切り替わる（自動・手動とも）と、**新しい担当ホストの次のジョブ実行時に、そのホストの `AIDE_DISCORD_WEBHOOK_URL` から
   1回だけ通知する**（VPS には Webhook を配線していないため）。Zaim のログイン状態はホストごとに別なので、
   引き継いだ側で再ログインが要ることがある。
-- **手動の切り替え**は MCP（`aide_worker_assignment` で表示・`aide_set_worker_assignment` で変更）か、
+- **手動の切り替え**は MCP（`get_worker_assignment` で表示・`set_worker_assignment` で変更）か、
   `GET` / `POST /api/worker/assignment`（StatusHub 用。読み取りは `AIDE_STATUS_SECRET` か
   `AIDE_WORKER_CONTROL_SECRET`、変更は `AIDE_WORKER_CONTROL_SECRET` だけ。本文は `{"mode":"auto"|"subpc"|"macmini"}`）。
   メンテナンス・再起動・Mac mini での動作確認の前に固定し、終わったら `auto` へ戻す。
@@ -2838,7 +2853,7 @@ Claudeアプリ等へMCPで出しているのと同じデータを、既存の�
 | | |
 |---|---|
 | エンドポイント | `GET /api/money/summary` |
-| 返す内容 | `aide_balances` と `aide_fixed_costs` を合わせたビュー（`buildMoneySummary()`）。**MCP層だけが2本に分かれており、この読み取りAPIは1本のまま**（#373） |
+| 返す内容 | `get_balances` と `get_fixed_costs` を合わせたビュー（`buildMoneySummary()`）。**MCP層だけが2本に分かれており、この読み取りAPIは1本のまま**（#373） |
 | 認証 | `Authorization: Bearer $AIDE_READ_SECRET` |
 
 ```bash
@@ -3387,7 +3402,7 @@ Morrowのサーバーが、メールの一覧・本文・整理に使う（実�
 ## ChatGPTからAsset Managerへ請求情報を取り込む（MCP）
 
 ChatGPTのスケジュールからGmailの請求情報を取り込む経路として、MCPツール
-`asset_manager_import_payment` を提供する（#199）。このツールはZaim APIを直接呼ばず、
+`import_payment` を提供する（#199）。このツールはZaim APIを直接呼ばず、
 Asset Managerの `POST /api/receipts/import` だけを呼び出す。`gmailMessageId` と
 `confidence` は必須で、`source: "gmail"` はAIDE側が付与する。同じ `gmailMessageId` の再送は
 Asset Manager側の冪等性で `duplicate` になる。
@@ -3432,7 +3447,7 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 ## Asset Managerのサブスクを読む（MCP）
 
 「いま何にいくら払っているか」「次に何が更新されるか」に答えるための読み取りツール
-`asset_manager_subscriptions`（#345）。asset-manager#491 でサブスク管理アプリ（旧 subscription-lists）の
+`list_subscriptions`（#345）。asset-manager#491 でサブスク管理アプリ（旧 subscription-lists）の
 機能が Asset Manager へ移管され、その読み出し口 `GET /api/subscriptions[?includeEnded=1]` を呼ぶ。
 実装は `src/mcp/tools/asset-manager.ts`。引数は `includeEnded`（真偽値。既定は解約済みを含めない）と
 `includeHistory`（真偽値。既定は契約ごとの `priceHistory`・`paymentMethodHistory` を省く。#489）。
@@ -3449,25 +3464,25 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 - **解約予定（`SCHEDULED_TO_END`）は合計に含まれる**（まだ払っているため）。「解約したもの」は `ENDED` だけ
 - `usdJpyRate` が `null` のときドル建ては合計から外れる。**`summary.excludedFromTotal` が空かを見てから**合計を答える
 
-### `aide_fixed_costs` との関係
+### `get_fixed_costs` との関係
 
-**どちらも同じ Asset Manager の `GET /api/subscriptions` を読む**（#347。以前は `aide_fixed_costs` だけが
+**どちらも同じ Asset Manager の `GET /api/subscriptions` を読む**（#347。以前は `get_fixed_costs` だけが
 旧ソース subscription-lists を読んでいて、同じ問いに別のデータで答えうる状態だった）。
 役割は**粒度**で分ける。
 
-| | `aide_fixed_costs` | `asset_manager_subscriptions` |
+| | `get_fixed_costs` | `list_subscriptions` |
 |---|---|---|
 | 返すもの | 畳んだ要約。通貨別の月額合計・支払方法別の合計・明細・31日以内の支払予定 | APIの応答（既定は契約ごとの履歴を省く。`includeHistory: true` で料金改定・支払方法の履歴も）。契約ごとのプラン・ラベル・契約期間・解約予定の終了日など |
 | 対象 | 固定費全体（サブスク・保険・税金・分割払いなど） | 全契約（区分は廃止済み）。`summary.monthlyTotalJpy` と互換項目 `summary.fixedCost*` はどちらも解約済みを除く全契約の集計 |
 | 使いどころ | 「毎月いくら出ていくか」「どのカードから落ちるか」 | 契約の中身を見る・料金改定の履歴を調べる・登録前に `id` や支払方法名を確かめる |
 
-固定費を `asset_manager_subscriptions` に任せて `aide_fixed_costs` を外す案は採らなかった。支払方法別の
+固定費を `list_subscriptions` に任せて `get_fixed_costs` を外す案は採らなかった。支払方法別の
 合計と31日以内の支払予定は Asset Manager の応答に無くAIDE側で積み上げており、`GET /api/money/summary` の
 `fixedCosts` も同じ器で読まれているため、外すと読み手が壊れる。
 
 ## Asset Managerのサブスクを登録・料金追加する（MCP）
 
-`asset_manager_create_subscription` と `asset_manager_add_subscription_price`（#346）は、サブスクの初回登録と価格改定の記録を行う書き込みツールである。読み取りの `asset_manager_subscriptions` とは別ツールにし、MCPクライアント側で書き込みの承認を分ける。
+`create_subscription` と `add_subscription_price`（#346）は、サブスクの初回登録と価格改定の記録を行う書き込みツールである。読み取りの `list_subscriptions` とは別ツールにし、MCPクライアント側で書き込みの承認を分ける。
 
 新規登録では `name`・`paymentMethodName`・契約開始日と、初回料金（`amount`・通貨・請求周期・適用開始日）を渡す。支払い方法は Asset Manager に登録済みの名前を使う。料金改定では一覧が返した `id` と改定後の料金を渡す。**既存料金を更新しない。** 値上げ・値下げ・請求周期の変更はいずれも `effectiveFrom` を持つ料金履歴を1件追加する。
 
@@ -3479,33 +3494,33 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 
 ## Asset Managerの契約を編集・解約記録する（MCP）
 
-`asset_manager_update_subscription` と `asset_manager_record_subscription_cancellation`（#642）は、ChatGPT・Claudeとの会話から既存契約の修正と解約情報の記録まで完結させるための書き込みツールである。使い分けは次のとおり。
+`update_subscription` と `record_subscription_cancellation`（#642）は、ChatGPT・Claudeとの会話から既存契約の修正と解約情報の記録まで完結させるための書き込みツールである。使い分けは次のとおり。
 
 | やりたいこと | ツール |
 |---|---|
-| 新しい契約を登録する（登録前に同名・類似名を自動確認し、候補があれば登録しない。`allowDuplicate: true` で押し切る） | `asset_manager_create_subscription` |
-| 値上げ・プラン変更を履歴に足す | `asset_manager_add_subscription_price` |
-| 名前・支払方法・ラベル・メモ・開始日・終了日・自動更新・解約予定を直す | `asset_manager_update_subscription` |
-| 解約の意向／手続き完了を記録する | `asset_manager_record_subscription_cancellation` |
-| 対象のIDを確かめる（`name` で絞り込める） | `asset_manager_subscriptions` |
+| 新しい契約を登録する（登録前に同名・類似名を自動確認し、候補があれば登録しない。`allowDuplicate: true` で押し切る） | `create_subscription` |
+| 値上げ・プラン変更を履歴に足す | `add_subscription_price` |
+| 名前・支払方法・ラベル・メモ・開始日・終了日・自動更新・解約予定を直す | `update_subscription` |
+| 解約の意向／手続き完了を記録する | `record_subscription_cancellation` |
+| 対象のIDを確かめる（`name` で絞り込める） | `list_subscriptions` |
 
 **解約の3状態を区別する。** 「検討中」（`considering`＝`cancelPlanned` のみ）、「事業者での手続き完了」（`procedure_completed`＝自動更新停止・終了日＝利用できる最終日・メモへ1行追記）、「利用終了」（終了日が過ぎれば Asset Manager が `ENDED` にする。別途記録しない）。手続き完了後は終了日まで利用中として扱われ、終了日を過ぎると終了になり、自動更新を止めたあとの更新請求は出ない（計算は Asset Manager）。**台帳の更新だけで、事業者サイトでの実際の解約・購入は行わない。**応答の `note` でもそう返し、「解約した」ではなく「解約手続き済みと記録した」と報告させる。
 
-**なぜ「作成だけ」の例外を許すか（条件3）。** 契約の正本は Asset Manager で、利用者が会話で「解約手続きした」と伝えても記録の手段が無いと、台帳が実際とずれて固定費の表示（`aide_fixed_costs`）が誤る。そこで次の範囲に限って編集を許す。
+**なぜ「作成だけ」の例外を許すか（条件3）。** 契約の正本は Asset Manager で、利用者が会話で「解約手続きした」と伝えても記録の手段が無いと、台帳が実際とずれて固定費の表示（`get_fixed_costs`）が誤る。そこで次の範囲に限って編集を許す。
 
 - **利用者が明示的に依頼した変更だけ。** ツール説明で、内容を利用者に確認してから呼ぶよう指示している
 - **対象は契約の項目だけ。** 料金履歴・支払方法の履歴は書き換えず、支払方法を変えるときは適用開始日つきで履歴を1件足す。**削除は持たない**
 - **指定した項目だけ変更する。** 未指定の項目と料金履歴は保持する。同じ内容の再実行は `unchanged` で何も送らない
 - **誤更新の防止。** `subscriptionId` と `expectedName`（契約名）の両方が一致しなければ変更しない。送る直前に一覧を引き直した `updatedAt` を `expectedUpdatedAt` として添え、Asset Manager が競合（409）を拒否する。日付の形式・開始日と終了日の前後はAIDEと Asset Manager の両方で検証する。対象の契約は `ZAIM_SYNC_USER_EMAIL` で決まる1ユーザーのものだけで、他ユーザーの契約は見えない
 - **結果を明示する。** `status`・`applied`・対象 `id`・変更前後（`before`/`after`。更新後に一覧を再取得した値）を返し、失敗時は `applied: false` と「変更は反映されていません」を返す
-- **資格情報は増やさない。** 認証は他の `asset_manager_*` と同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`
+- **資格情報は増やさない。** 認証は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`
 
 Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expectedName, expectedUpdatedAt?, subscription: {変更する項目だけ} }`、`GET /api/subscriptions` が契約ごとに `updatedAt` を返すこと）で、asset-manager#711 で追加する。**リリース順は asset-manager の main 反映 → AIDE の本番反映。** 先にAIDEだけ出ると、編集系の2ツールは `applied: false`（受け口が無い旨）を返して何も変更しない（読み取り・新規登録・料金追加は影響を受けない）。
 
 ## 電気代・ガス代を読む（MCP）
 
 「今月の電気代」「先月のガス使用量」「最近の推移」に答えるための読み取りツール
-`aide_utility_bills`（#324）。実装は `src/core/views/utility-bills.ts`（集計）と
+`get_utility_bill_trend`（#324）。実装は `src/core/views/utility-bills.ts`（集計）と
 `src/core/connectors/myroom/bills.ts`（kurashio の月次請求の内部API）。引数は `kind`
 （`electricity` / `gas` / `all`）と `months`（今月を含めて遡る請求月の数。既定13・上限36）。
 
@@ -3516,7 +3531,7 @@ Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expe
 金額・使用量も請求そのものの値なので、品名から使用量を読む必要が無くなった。
 
 - 契約は `GET /api/internal/bills/contracts`、請求は `GET /api/internal/bills/record`（契約・請求月ごとに1件）で読む。
-  トークンは `kurashio_get_utility_bill` と同じ読み取り用（`MYROOM_INTERNAL_API_KEY`）
+  トークンは `get_utility_bill` と同じ読み取り用（`MYROOM_INTERNAL_API_KEY`）
 - 契約の最新の請求月より先の月は問い合わせない。それ以外は契約ごとに期間の月数ぶん逐次で引く
 - **途中の月で取得に失敗したら、その種類ごと `unavailable` にする。** 一部の月だけ欠けた推移を出すと、
   無い月を「請求が無かった」と読まれるため
@@ -3532,9 +3547,10 @@ Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expe
 ## 外部のClaude CodeからのZaim登録（MCP・廃止）
 
 `aide_zaim_master`（口座・カテゴリ・ジャンルの一覧）と `aide_zaim_payment`（支出の登録。aide#135）は、
-Zaim公式APIで動いていたため**公式APIの終了に伴い廃止した**（aide#714）。ツール自体は残し、呼ばれたら
-`kind: "retired"` と廃止の理由・代わりの手段（Zaimの画面で登録する）を返す。カタログから消すと
-Claudeには「ツールが無い」としか見えず、なぜ登録できないのかが利用者へ伝わらないため。
+Zaim公式APIで動いていたため**公式APIの終了に伴い廃止した**（aide#714）。廃止後もしばらくは登録を残し、
+呼ばれたら `kind: "retired"` と廃止の理由・代わりの手段（Zaimの画面で登録する）を返していた。
+「ツールが無い」としか見えないと、なぜ登録できないのかが利用者へ伝わらないためだった。
+**ツール名の改名（#927）のときに登録から外した。** 旧名を通す対象にも入れていない。
 
 Web版の画面を操作する経路（`/api/zaim/payment/web`）へは付け替えていない。分類を名前で受け取り、
 口座・分類の一覧を返す手段も持たないため、会話から安全に登録できる形にするには新しい実装が要る。
@@ -3669,7 +3685,7 @@ Morrowのチャット（Hermes Agent・morrow profile）が受信メールを自
 - **本文・件名・差出人はログにもキャッシュにも残さない**（失敗の種類だけをログへ出す）
 - 送信・下書き・返信・整理・完全削除の道具は無い。両ツールとも `readOnlyHint: true`
 
-### `aide_mail_search`（scope `mail:read`）
+### `search_mail`（scope `mail:read`）
 
 | 入力 | 型 | 内容 |
 |---|---|---|
@@ -3706,9 +3722,9 @@ Morrowのチャット（Hermes Agent・morrow profile）が受信メールを自
 { "partial": true, "failedAccounts": ["サブ"], "messages": [ /* メインの分 */ ] }
 ```
 
-### `aide_mail_get`（scope `mail:read`）
+### `get_mail`（scope `mail:read`）
 
-入力は `ids`（必須・1〜5件の文字列配列。`aide_mail_search` の `id`）。応答は
+入力は `ids`（必須・1〜5件の文字列配列。`search_mail` の `id`）。応答は
 `{ notice, messages: [{ id, from, to, subject, receivedAt, body, truncated }], missing: string[] }`。
 
 - `body` はテキスト（HTMLしか無ければタグを除いたテキスト）。**1通3,000字**で切り、**全体で12,000字**を超えた分は後ろの通から削って `truncated: true`
@@ -3754,7 +3770,7 @@ AIDEのOAuthは従来パスワードだけで、認可した本人を持たな�
 
 | 場合 | 返るもの |
 |---|---|
-| scope `mail:read` が無い | `ツール aide_mail_search には mail:read の認可が必要です。再接続して明示的に許可してください。`（transportの共通の形） |
+| scope `mail:read` が無い | `ツール search_mail には mail:read の認可が必要です。再接続して明示的に許可してください。`（transportの共通の形） |
 | 本人記録の無い古いトークン | 「このトークンには認可した本人の記録がありません（古い接続です）…接続を作り直し（再ログイン）、mail:read を許可してください。」 |
 | 本人がメールの持ち主でない | 「認可した本人がメールの持ち主ではないため、メールの内容は返せません。…」 |
 | メールを取得できない（設定なし・全アカウント失敗） | 「メールを取得できませんでした（接続できない・設定が無い・全アカウントの取得に失敗）。…」 |
@@ -3764,12 +3780,12 @@ AIDEのOAuthは従来パスワードだけで、認可した本人を持たな�
 ### つなぎ方
 
 デプロイ後に人が `hermes -p morrow mcp login aide` で繋ぎ直し、`mail:read` を許可する（Morrow側の手作業。Hermesは
-`scopes_supported` を全部求めるので、繋ぎ直せば付く）。接続の権限は `aide_connection_permissions` の `mail:read` で確かめられる。
+`scopes_supported` を全部求めるので、繋ぎ直せば付く）。接続の権限は `get_connection_permissions` の `mail:read` で確かめられる。
 
 ## 位置共有（iOS → AIDE → MCP、#715）
 
 iPhoneの AIDE iOS が測位を送り、AIDEは**最新の1件だけ**を `data/location.json`（0600・gitignore済み）へ置く。
-Discord等で「現在地は？」と聞かれたとき、MCP `aide_current_location` が**最後に測定された位置**を返す。
+Discord等で「現在地は？」と聞かれたとき、MCP `get_current_location` が**最後に測定された位置**を返す。
 履歴・移動経路・通知・他者への共有は持たない。**共有は初期オフ**で、端末が明示的にオンにしたときだけ動く。
 
 ### 契約（iOS側の実装は #716）
@@ -3792,7 +3808,7 @@ Discord等で「現在地は？」と聞かれたとき、MCP `aide_current_loca
 
 ### MCP と権限
 
-`aide_current_location` は専用 scope `location:read` が要る。既存の接続は再同意しても、クライアントが `location:read` を明示して要求しない限り付与されない（`parseSupportedScopes`）。書き込み用scopeはMCPに無く、位置を書けるのは端末トークンだけ。接続の権限は `aide_connection_permissions` で確かめられる。
+`get_current_location` は専用 scope `location:read` が要る。既存の接続は再同意しても、クライアントが `location:read` を明示して要求しない限り付与されない（`parseSupportedScopes`）。書き込み用scopeはMCPに無く、位置を書けるのは端末トークンだけ。接続の権限は `get_connection_permissions` で確かめられる。
 
 ### 停止・失効の手順
 

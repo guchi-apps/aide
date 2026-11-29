@@ -92,7 +92,7 @@ const VALID = {
   confidence: 0.95,
 };
 
-describe("kurashio_import_utility_bill の入力検証", () => {
+describe("import_utility_bill の入力検証", () => {
   it("金額が無ければ insufficient_data で送らない（0円で埋めない）", () => {
     const { amountYen: _, ...rest } = VALID;
     const parsed = parseImportArgs(rest);
@@ -147,7 +147,7 @@ describe("kurashio_import_utility_bill の入力検証", () => {
   });
 });
 
-describe("kurashio_import_utility_bill", () => {
+describe("import_utility_bill", () => {
   it("新規は書込トークンで送り、読み取りトークンで読み戻して一致したときだけ created", async () => {
     const { calls, fetchImpl } = fakeKurashio({
       contracts: CONTRACTS,
@@ -297,7 +297,7 @@ describe("kurashio_import_utility_bill", () => {
     const res = await createKurashioImportBillTool(deps(fetchImpl)).handler(VALID, { sessionId: null });
     assert.equal(body(res)["status"], "unknown");
     const lookup = body(res)["lookup"] as Record<string, unknown>;
-    assert.equal(lookup["tool"], "kurashio_get_utility_bill");
+    assert.equal(lookup["tool"], "get_utility_bill");
     assert.deepEqual(lookup["arguments"], { kind: "gas", contractKey: KEY, sourceMessageId: "msg-1" });
   });
 
@@ -315,7 +315,7 @@ describe("kurashio_import_utility_bill", () => {
       const { fetchImpl } = fakeKurashio({ contracts: CONTRACTS, import: () => { throw thrown; } });
       const res = await createKurashioImportBillTool(deps(fetchImpl)).handler(VALID, { sessionId: null });
       assert.equal(body(res)["status"], "unknown");
-      assert.equal((body(res)["lookup"] as Record<string, unknown>)["tool"], "kurashio_get_utility_bill");
+      assert.equal((body(res)["lookup"] as Record<string, unknown>)["tool"], "get_utility_bill");
     }
   });
 
@@ -366,7 +366,7 @@ describe("kurashio_import_utility_bill", () => {
   });
 });
 
-describe("kurashio_get_utility_bill", () => {
+describe("get_utility_bill", () => {
   it("月か出典のどちらか一方だけで引く", async () => {
     const { fetchImpl } = fakeKurashio({ record: () => json(200, { record: record(), source: SOURCE }) });
     const tool = createKurashioGetBillTool(deps(fetchImpl));
@@ -401,7 +401,7 @@ describe("kurashio_get_utility_bill", () => {
   });
 });
 
-describe("kurashio_utility_bill_contracts", () => {
+describe("list_utility_bill_contracts", () => {
   it("契約候補を不透明キーのまま返す", async () => {
     const { fetchImpl } = fakeKurashio({ contracts: CONTRACTS });
     const res = await createKurashioBillContractsTool(deps(fetchImpl)).handler({ kind: "gas" }, { sessionId: null });

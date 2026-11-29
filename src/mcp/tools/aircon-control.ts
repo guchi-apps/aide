@@ -19,7 +19,7 @@ import type { Tool, ToolResult } from "../types.ts";
  * エアコンの操作（aide#316）。myroom 経由で白くまくんへ運転指示を送る。
  * README「書き込みをどこまで持つか」の3条件は `src/core/connectors/myroom/aircon-control.ts` を参照。
  *
- * **読み取り（`aide_aircon_status`）と操作を分けている。** 1本に畳むと、クライアント側で
+ * **読み取り（`get_aircon_status`）と操作を分けている。** 1本に畳むと、クライアント側で
  * 「常に許可」にしたときに操作まで素通しになる（Zaim・照明と同じ理由）。
  *
  * 誤操作を防ぐため、送る前に次を確かめる。
@@ -68,14 +68,14 @@ function matchesCommand(state: AirconState, command: AirconCommand): boolean {
 }
 
 export const airconControlTool: Tool = {
-  name: "aide_aircon_control",
+  name: "control_aircon",
   description:
     "エアコンの電源・運転モード・設定温度・風量を変更する（myroom 経由で白くまくんへ運転指示を送る）。" +
     "**実際に部屋のエアコンを操作するツール。**" +
     "利用者がエアコンの操作を明示的に頼んだときだけ呼ぶ。会話にエアコンの話が出ただけでは呼ばない。" +
-    "先に aide_aircon_status で対象の acId と name を確かめる（エアコンが複数あって決まらなければ利用者に選んでもらう）。" +
+    "先に get_aircon_status で対象の acId と name を確かめる（エアコンが複数あって決まらなければ利用者に選んでもらう）。" +
     "**送る前に、対象の名前と変更内容（例:「リビングを冷房26℃・風量自動にします」）を利用者に伝えて確認を取ること。**" +
-    "acId と expectedName（aide_aircon_status の name をそのまま）の両方を渡す。今の登録と食い違うと送らずに返す。" +
+    "acId と expectedName（get_aircon_status の name をそのまま）の両方を渡す。今の登録と食い違うと送らずに返す。" +
     "power・mode・targetTemperature・fanSpeed のうち変えたい項目だけを渡す（指定しない項目は今のまま）。" +
     "設定温度は16〜32℃の0.5℃刻み。**自動運転（mode: AUTO）では設定温度を指定できない**" +
     "（自動運転の設定温度は室温からのシフト量で意味が違うため）。" +
@@ -83,18 +83,18 @@ export const airconControlTool: Tool = {
     "結果は、送信後の状態の読み戻し（readback.matches）まで返す。" +
     "**matches が false でも失敗とは限らず、反映に少し時間がかかっているだけのことがある**ので、" +
     "利用者には「送信しました。反映を確認できていません」と伝え、再送せずしばらくしてから状態を確かめる" +
-    "（aide_aircon_status は最大5分前の記録なので、すぐの確認には向かない）。" +
+    "（get_aircon_status は最大5分前の記録なので、すぐの確認には向かない）。" +
     "kind が unknown のときは送れたか分からないので、**再送せず**利用者にエアコンの様子を確認してもらう。" +
     "応答の before は変更前の状態で、間違えたときはその値で元に戻せる。" +
     "**どの項目をどう変えるか自信が無いときは dryRun: true で呼ぶ**と、送らずに「変更前→変更後」だけを返す。" +
-    "照明などの操作は aide_room_buttons と aide_room_press。",
+    "照明などの操作は list_room_buttons と press_room_button。",
   inputSchema: {
     type: "object",
     properties: {
-      acId: { type: "integer", description: "操作するエアコンのID（aide_aircon_status の acId）。" },
+      acId: { type: "integer", description: "操作するエアコンのID（get_aircon_status の acId）。" },
       expectedName: {
         type: "string",
-        description: "操作するエアコンの名前（aide_aircon_status の name。例: 「リビング」）。",
+        description: "操作するエアコンの名前（get_aircon_status の name。例: 「リビング」）。",
       },
       power: { type: "string", enum: [...AIRCON_POWERS], description: "電源。ON / OFF。" },
       mode: {
@@ -131,7 +131,7 @@ export const airconControlTool: Tool = {
       return json({
         ok: false,
         kind: "invalid",
-        reason: "acId（1以上の整数）と expectedName が必要です（aide_aircon_status で確かめてください）",
+        reason: "acId（1以上の整数）と expectedName が必要です（get_aircon_status で確かめてください）",
       });
     }
 
@@ -153,7 +153,7 @@ export const airconControlTool: Tool = {
         ok: false,
         kind: "mismatch",
         reason: `そのIDのエアコンは「${before.name}」で、指定の「${expectedName}」と一致しません。何も送っていません。`,
-        hint: "操作するエアコンを利用者に確認し直してから、aide_aircon_status の acId と name の組み合わせで呼び直してください。",
+        hint: "操作するエアコンを利用者に確認し直してから、get_aircon_status の acId と name の組み合わせで呼び直してください。",
       });
     }
     const target = before.name || expectedName;
