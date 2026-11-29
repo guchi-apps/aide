@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { completeTaskTool, createTaskTool, listTasksTool, taskDate, updateTaskTool } from "./tasks.ts";
+import { completeTaskTool, createTaskTool, listTasksTool, sourceMail, taskDate, updateTaskTool } from "./tasks.ts";
 
 describe("タスク専用MCPツール", () => {
   it("読み取りと書き込みでOAuth scopeを分離する", () => {
@@ -34,6 +34,16 @@ describe("タスク専用MCPツール", () => {
   it("作成時に時刻付きの不正な期限はYoteiFlowへ送らずinvalidで返す（#857）", async () => {
     const output = await createTaskTool.handler({ title: "t", idempotencyKey: "k", due: "2026-11-20T15:00" }, { sessionId: null });
     assert.equal(JSON.parse((output.content[0] as { text: string }).text).kind, "invalid");
+  });
+
+  it("元メールはそのまま中継し、IDの形が違えばYoteiFlowへ送らない（#942）", async () => {
+    const mail = { messageId: "main~SU5CT1g.7.10", subject: "件名", from: "a@example.com", receivedAt: "2026-11-20T06:00:00.000Z" };
+    assert.equal(sourceMail(mail), mail);
+    assert.equal(sourceMail(undefined), undefined);
+    for (const value of ["abc", null, [], {}, { messageId: "a/b" }]) {
+      const output = await createTaskTool.handler({ title: "t", idempotencyKey: "k", sourceMail: value }, { sessionId: null });
+      assert.equal(JSON.parse((output.content[0] as { text: string }).text).kind, "invalid", JSON.stringify(value));
+    }
   });
 
   it("更新は古い読取結果を使わないためversionを必須にする", () => {

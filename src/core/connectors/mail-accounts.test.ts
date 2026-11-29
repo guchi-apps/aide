@@ -24,6 +24,7 @@ function fake(kind: "gmail" | "imap", messages: MailSummary[], opts: { fail?: bo
     async getAttachment(id, attachmentId) {
       return { ok: true, value: { filename: `${id}:${attachmentId}`, mimeType: "text/plain", size: 1, data: Buffer.from("a") } };
     },
+    async archive(id): Promise<GmailResult<void>> { calls.apply.push({ ids: [id], action: "archive", label: null }); return { ok: true, value: undefined }; },
     async apply(ids, action, label): Promise<GmailResult<void>> { calls.apply.push({ ids, action, label }); return { ok: true, value: undefined }; },
   };
   return { inbox, calls };
@@ -137,6 +138,17 @@ describe("MultiMailInbox", () => {
     // 未知のアカウントが混ざっていても、既知のアカウントは変更しない。
     assert.equal((await multi.apply(["main~m1", "zzz~x"], "read", null)).ok, false);
     assert.equal(main.calls.apply.length, 0);
+  });
+
+  it("archive はIDの鍵のアカウントへ渡し、未知の鍵は not_found（#942）", async () => {
+    const { multi, main, sub } = await setup();
+    assert.ok((await multi.archive("sub~s1")).ok);
+    assert.deepEqual(sub.calls.apply[0]!.ids, ["s1"]);
+    assert.equal(main.calls.apply.length, 0);
+    for (const id of ["zzz~x", "x"]) {
+      const result = await multi.archive(id);
+      assert.equal(!result.ok && result.kind, "not_found");
+    }
   });
 
   it("本文はIDの鍵のアカウントから取り、持ち主の確認はメインで行う", async () => {

@@ -7,6 +7,7 @@ import {
   taskAction,
   updateTask,
 } from "../../core/connectors/dayspan/tasks.ts";
+import { isMessageId } from "../../api/mail.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 const TASK_READ = ["tasks:read"] as const;
@@ -117,6 +118,18 @@ function fields(args: Record<string, unknown>, creating: boolean): Record<string
   return next;
 }
 
+/**
+ * 元メール（#942）。YoteiFlowが完了時のアーカイブ確認に使う。件名・差出人の切り詰めと
+ * 値の検証はYoteiFlow側の契約（形が違えば400）に任せ、ここではIDだけ確かめてそのまま渡す。
+ */
+export function sourceMail(value: unknown): Record<string, unknown> | ToolResult | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return invalid("sourceMail はオブジェクトで指定してください");
+  const mail = value as Record<string, unknown>;
+  if (!isMessageId(mail["messageId"] as string)) return invalid("sourceMail.messageId にはAIDEのメッセージIDを指定してください");
+  return mail;
+}
+
 const fieldProperties = {
   title: { type: "string", description: "タスク名。" },
   due: {
@@ -216,6 +229,18 @@ export const createTaskTool: Tool = {
     properties: {
       ...fieldProperties,
       idempotencyKey: { type: "string", description: "作成要求を識別するキー。安全な再送時も同じ値を使う。" },
+      sourceMail: {
+        type: "object",
+        description: "メールから作るタスクの元メール。完了時にYoteiFlowがアーカイブを確かめる。元メールが無ければ省略する。",
+        properties: {
+          messageId: { type: "string", description: "AIDEのメッセージID（search_mail・get_mail の id）。" },
+          subject: { type: "string" },
+          from: { type: "string" },
+          receivedAt: { type: "string", description: "受信日時（ISO 8601）。" },
+        },
+        required: ["messageId"],
+        additionalProperties: false,
+      },
     },
     required: ["title", "idempotencyKey"],
     additionalProperties: false,
@@ -225,6 +250,9 @@ export const createTaskTool: Tool = {
     if (typeof key !== "string") return key;
     const body = fields(args, true);
     if (isToolResult(body)) return body;
+    const mail = sourceMail(args["sourceMail"]);
+    if (isToolResult(mail)) return mail;
+    if (mail) body.sourceMail = mail;
     const config = await readTaskWriteConfig();
     if (!config) {
       return result({

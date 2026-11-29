@@ -46,6 +46,23 @@ describe("loadGmailInboxCredentials", () => {
   });
 });
 
+describe("GmailInbox.archive（#942）", () => {
+  it("実在を確かめてから受信トレイを外し、無いIDは何も変えずに not_found", async () => {
+    const { fetchImpl, calls } = fakeFetch([
+      ["/messages/batchModify", () => new Response(null, { status: 204 })],
+      ["/messages/a1?format=minimal", () => Response.json({ id: "a1" })],
+    ]);
+    const inbox = await GmailInbox.connect({ credentials, fetchImpl });
+    assert.ok(inbox.ok);
+    const missing = await inbox.value.archive("zz");
+    assert.equal(!missing.ok && missing.kind, "not_found");
+    assert.ok(!calls.some((c) => c.url.endsWith("/messages/batchModify")));
+    assert.ok((await inbox.value.archive("a1")).ok);
+    const batch = calls.find((c) => c.url.endsWith("/messages/batchModify"))!;
+    assert.deepEqual(JSON.parse(batch.body!), { ids: ["a1"], addLabelIds: [], removeLabelIds: ["INBOX"] });
+  });
+});
+
 describe("labelChangeFor", () => {
   it("操作をラベルの付け外しへ写す", () => {
     assert.deepEqual(labelChangeFor("read", null), { addLabelIds: [], removeLabelIds: ["UNREAD"] });

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { handleAppVersion } from "./api/app-version.ts";
 import { handleImageMailSend } from "./api/image-mail.ts";
-import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage } from "./api/mail.ts";
+import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage, handleMailArchive } from "./api/mail.ts";
 import { handleIngest } from "./api/ingest.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
 import { handleTextMailSend } from "./api/text-mail.ts";
@@ -375,6 +375,14 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
     return;
   }
 
+  // ---- YoteiFlow専用のアーカイブ口（#942） ----
+  // タスクを完了したときに元メールをアーカイブする。持つ操作はそれだけで、トークンも
+  // Morrow向けとは別（YOTEIFLOW_MAIL_ARCHIVE_TOKEN）。
+  if (path === "/api/mail/archive" && req.method === "POST") {
+    await handleMailArchive(req, res);
+    return;
+  }
+
   // ---- 業界ニュース週報メール送信API（#257） ----
   // Research Desk**のサーバー**からapplication/jsonで届くHTML/テキスト本文をGmailで送る。
   // 画像メールと同じくサーバー間通信で、公開URLの遮断リストには入れない。
@@ -411,7 +419,7 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
       res,
       baseUrl,
       access === "disabled"
-        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "review-agent:read", "review-agent:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read", "shopping:read", "shopping:write"]
+        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "review-agent:read", "review-agent:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read", "shopping:read", "shopping:write", "activity:read", "activity:write"]
         : (access.scopes ?? []),
       access === "disabled" ? DEV_AUTH_DISABLED_CLIENT_ID : access.clientId,
       access === "disabled" ? null : (access.subject ?? null),

@@ -52,10 +52,12 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `POST /api/text-mail/send`（aide#841） | work-relay経由での共有メモのメール送信 | **例外**（週報メールと同じ理由） | Gmail OAuth（共用）＋別トークン | 作成のみ |
 | `POST /api/news-mail/send`（aide#257） | Research Desk経由での業界ニュース週報メール送信 | **例外**（下記） | Gmail OAuth（画像メールと共用）＋別トークン | 作成のみ |
 | `POST /api/mail/actions`（#795） | Morrowのサーバーからの受信メールの整理（既読/未読・アーカイブ・スター・ラベル・ゴミ箱。旧メール画面 #770 の操作を引き継ぐ） | **例外**（下記。#770の延長） | 専用の共有トークン `AIDE_MAIL_API_TOKEN`（issue-deck）＋メール画面と同じ `gmail.modify` / IMAPの資格情報 | **例外**（下記。#770と同じ、元に戻せる操作だけ） |
+| `POST /api/mail/archive`（#942） | YoteiFlowのサーバーからの、タスク完了時の元メールのアーカイブ | **例外**（下記。#795の延長） | 専用の共有トークン `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`（issue-deck）＋メール画面と同じ資格情報 | **例外**（下記。アーカイブだけ） |
 | `create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
 | `update_event` / `delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
 | `create_task` / `update_task` / 状態変更4本（#562） | YoteiFlow経由での固定タスクDBの正式操作 | **狭い例外**（下記） | `AIDE_DAYSPAN_TASKS_WRITE_TOKEN` とOAuth `tasks:write`（読取り双方から分離） | **例外**（下記。YoteiFlowが競合・冪等性・繰り返しを処理） |
 | `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（更新・削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
+| `start_activity` / `stop_activity` / `update_running_activity` / `update_activity_record`（#939） | YoteiFlow経由での活動記録の開始・停止と、記録中の開始時刻・過去の記録の修正 | **満たす**（下記） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求。読み取り用とは別）とOAuth `activity:write`（確認の `activity:read` と分離） | **例外**（下記。停止・修正を持つ。削除の口なし） |
 | `add_shopping_item` / `mark_shopping_item_purchased`（#926） | 固定の「🛒 買い物リスト」への項目の追加と、購入済みの付け外し | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外しは**例外**（下記。状態の変更。削除の口なし） |
 | `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
 | `press_room_button`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
@@ -203,6 +205,15 @@ Morrowの**サーバー**が `/api/mail/*` を叩き、画面の描画・通知�
 - MCPツールには出さない（[Gmailを載せていない理由](#gmailを載せていない理由aide173)はMCP層について据え置き）
 - AIDEの `/mail` 画面は、Morrowのメール画面が本番に出たため #798 で削除した。古い `/mail*` へのアクセスは404（Morrowへの転送はしない）
 
+#### YoteiFlow専用のアーカイブ口（#942）
+
+メールから作ったタスクをYoteiFlowで完了したとき、元メールをアーカイブできるようにする口
+（起点 guchi-apps/yoteiflow#1793）。契約は[Morrow向けのメールAPI](#morrow向けのメールapi795)の下に置く。
+
+- 条件1・3は上のMorrow向けと同じ例外。**持つ操作はアーカイブだけ**（元に戻せる。本文・件名も返さない）
+- 条件2: トークンはMorrow向けと共用しない `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`。このトークンでは一覧・本文を読めない
+- Morrowの口と違い、呼び出し元が指定する `owner`（YoteiFlowの利用者のメール）を**AIDEが照合してから**操作する
+
 #### MCP経由のZaim登録は条件1を満たす（aide#135・廃止済み）
 
 **このツールは Zaim公式APIの終了に伴い廃止した（aide#714）。** 判断の経緯として残している。
@@ -314,12 +325,13 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 応答と振る舞い:
 
-- `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
-- `add_shopping_item` は `name`（必須）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`・`wanted`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
+- `add_shopping_item` は `name`（必須）・`wanted`（**必須**の真偽値）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
+- 区分 `wanted`（#938）はNotionの `ほしい物`（checkbox）で、`true`＝「欲しいもの」、`false`＝「買うもの」。`list_shopping_items` の `items[]`、追加と購入済みの応答の `item`（`dryRun`・同名ありを含む）が返す。`add_shopping_item` は省略や真偽値以外を書かずに `invalid` にする。同名の判定は区分をまたぎ、返した項目の `wanted` でどちらにあるかが分かる。既存の項目の区分は変えない
 - `mark_shopping_item_purchased` は `itemId` と `purchased`（省略時 `true`。`false` で取り消し）を受ける。購入済みの一覧は返さないので、取り消しは直前の応答の `id` を使う
 - 失敗は `{ok:false, kind, reason}`。トークン未設定は `unavailable`。Notionのエラー本文は中継しない
-- DBの `ほしい物`・`期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
-- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`）をNotion側で改名すると `invalid` になる
+- DBの `期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
+- プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`・`ほしい物`）をNotion側で改名すると、書き込みは `invalid` になる（`ほしい物` の改名は読み取りでは失敗にならず、全項目が `wanted: false` に見える）
 - **既存の接続は再承認（再接続）するまで新scopeを持たない**
 
 ### 移動の登録（`create_travel` / `get_travel`、#707）
@@ -331,6 +343,27 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 - **運用**: 利用者の明示指示と、日時・区間・交通手段の確認の後だけ呼ぶ。先に `list_events` で同日の既存の移動・予定を確かめ、`dryRun` で内容を見せる。`idempotencyKey` は必須で、タイムアウト・結果不明（`result_unknown`）・処理中（`in_progress`）では**同じキー・同じ内容**で再送する。同一内容があれば `duplicate`（`existingTravelId`）で止まり、別の移動と確認できたときだけ `confirmDuplicate`
 - **結果**: `saved`（保存成否）と `googleExport`（`exported` / `skipped` / `failed`）は別。書き出しが失敗しても移動は保存済みで、同じキーで再送すると書き出しだけやり直す。成功はツール応答だけで断定せず、`get_travel` か `list_events` の対象日で読み戻す
 - **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する（`main` に無いと本番で404になる）
+
+### 活動記録の確認・開始・停止・修正（#939）
+
+YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継する。**開始・停止・修正を持つのは、利用者がyoteiflow#1792で明示的に求めたため**（条件3の例外）。条件1は、記録中の項目を扱える公開のMCPが無いので満たす。
+
+| 道具 | 区分 | 内容 |
+|---|---|---|
+| `get_activity_status` | 読 | 記録中の項目と開始時刻、登録済みの項目 |
+| `list_activity_records` | 読 | 過去の記録の一覧（省略時は今日までの7日・最大31日） |
+| `start_activity` | 書 | 開始。別の項目を記録中なら保存して切り替え、同じ項目なら何もしない |
+| `stop_activity` | 書 | 停止して予定にする |
+| `update_running_activity` | 書 | 記録中の開始時刻の修正 |
+| `update_activity_record` | 書 | 過去の記録の項目名・開始・終了の修正 |
+
+- **認可**: 確認は OAuth `activity:read`、書き込みは `activity:write`。**既存の接続は再承認（再接続）するまで新scopeを持たない**
+- **鍵**: 読み取りは `AIDE_DAYSPAN_TOKEN`、書き込みは `AIDE_DAYSPAN_WRITE_TOKEN`。新しい秘密値は無い
+- **取り違えの防止**: 停止・開始時刻の修正は直前に読んだ項目名と `startedAt`、過去の記録の修正は現在の項目名が必須で、食い違えば何も変えない。書き込み4本は `dryRun` を持つ
+- **時刻**: 入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。AIDEは変換しない
+- **持たないもの**: 取消（予定にせず捨てる）・過去の記録の手入力追加。記録の削除は `delete_event`
+- **結果不明**: タイムアウト・5xxは `result_unknown`。再送の前に状態を読み直す
+- **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する
 
 #### IssueDeckへの画像アップロードは3条件を満たす（#449）
 
@@ -3398,6 +3431,25 @@ Morrowのサーバーが、メールの一覧・本文・整理に使う（実�
 - **応答**: 成功は `{ ok: true, owner, source, supportsLabels, ... }`。失敗は `{ ok: false, error }` で、
   `error` は `unconfigured`（503）・`not_found`（404）・`too_large`（413。添付のみ）・`unauthorized`・`failed`（取得元の失敗。502）・`invalid_request`（400）
 - **メール本文はAIDEに残さない。** ログに出すのは失敗の種類と理由だけで、件名・差出人・本文・IDは出さない
+
+### YoteiFlow向けのアーカイブ口（#942）
+
+`POST /api/mail/archive`。本文は `{ "messageId": "<AIDEのメッセージID>", "owner": "<YoteiFlowの利用者のメール>" }`、
+認証は `Authorization: Bearer <YOTEIFLOW_MAIL_ARCHIVE_TOKEN>`（issue-deckの共有トークン。取れなければ同名の環境変数）。
+
+| 状況 | 応答 |
+|---|---|
+| アーカイブした・すでにアーカイブ済み | `200 { "ok": true }` |
+| `owner` がメールボックスの持ち主（メインのアカウント）と違う | `403 { ok: false, error: "not_owner" }`（何も変えない） |
+| そのIDのメールを指せない | `404 { ok: false, error: "not_found" }` |
+| 本文の形が違う・トークンが違う・未設定 | 400・401・503 |
+| 取得元の失敗 | 502（取得元が未設定なら503） |
+
+IMAPのメッセージIDはフォルダ内の位置なので、移した後は「アーカイブ済み」と「削除済み」を区別できない。
+形が正しくUIDVALIDITYが変わっていないIDは、移動元に無くても成功（受信トレイには無い）とする。
+
+`create_task` は任意の `sourceMail`（`{ messageId, subject?, from?, receivedAt? }`）をYoteiFlowの作成APIへ
+そのまま渡し、YoteiFlowがタスクと元メールを結び付ける。
 
 ## ChatGPTからAsset Managerへ請求情報を取り込む（MCP）
 
