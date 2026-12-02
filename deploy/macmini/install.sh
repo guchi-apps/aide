@@ -30,9 +30,9 @@ JOBS=(
   "weather-sync|120|Calendar:*:0"
   "gmail-watch|120|Calendar:4:0"
   "zaim-keep-alive|900|Calendar:*:0,*:30"
-  "zaim-refresh|3300|Calendar:10:30,22:30"
-  "zaim-sync|3300|Calendar:11:30,23:30"
-  "zaim-money-sync|3300|Calendar:11:30,23:30"
+  "zaim-refresh|3300|Calendar:23:30,5:30,11:30,17:30,21:30"
+  "zaim-sync|3300|Calendar:0:30,6:30,12:30,18:30,22:30"
+  "zaim-money-sync|3300|Calendar:0:30,6:30,12:30,18:30,22:30"
   "claude-sessions-sync|60|StartInterval:120"
   "printer-watch|60|StartInterval:120"
 )

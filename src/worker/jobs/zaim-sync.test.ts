@@ -13,9 +13,15 @@ import { decideStaleAccountCheck, isFinalSyncOfDay } from "./zaim-sync.ts";
  * まだ進んでおらず、遅いだけの口座を毎晩警告していたため巡回側へ移した（#178）。
  */
 describe("その日の最後の巡回かの判定", () => {
-  it("23:30 JST の巡回では判定する", () => {
-    // UTC 14:30 は JST 23:30（deploy/systemd/aide-zaim-sync.timer の夜の1回）。
-    assert.equal(isFinalSyncOfDay(new Date("2026-08-16T14:30:00.000Z")), true);
+  it("22:30 JST の巡回では判定する", () => {
+    // UTC 13:30 は JST 22:30（deploy/systemd/aide-zaim-sync.timer の最後の1回）。
+    assert.equal(isFinalSyncOfDay(new Date("2026-08-16T13:30:00.000Z")), true);
+  });
+
+  it("0:30・6:30・12:30・18:30 JST の巡回では判定しない", () => {
+    for (const utc of ["15:30", "21:30", "03:30", "09:30"]) {
+      assert.equal(isFinalSyncOfDay(new Date(`2026-08-16T${utc}:00.000Z`)), false, utc);
+    }
   });
 
   it("11:30 JST の巡回では判定しない", () => {
