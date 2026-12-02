@@ -11,7 +11,7 @@ import { type ZaimMoneySyncResult, syncZaimMoney } from "./jobs/zaim-money-sync.
 /**
  * 明細一覧の取り直しジョブ（#863）。**サブPCの受け口（`zaim-web-server.ts`）の中で動く。**
  *
- * 定期巡回（`zaim-money-sync`。11:30・23:30）を待たずに、Zaimの明細一覧をその場で取り直して
+ * 定期巡回（`zaim-money-sync`。1日5回）を待たずに、Zaimの明細一覧をその場で取り直して
  * `GET /api/money/transactions` のキャッシュ（`zaim-money-snapshot`）を書き換える。中身は巡回と同じ
  * `syncZaimMoney`（今日を含む月＋前月）。**読むだけで、Zaimの取引は登録・更新・削除しない。**
  *
