@@ -64,7 +64,28 @@ export async function callReviewAgentTool(
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     // 拒否の応答（error・message・refetchRequired・details）は、呼び出し側が次の手を決める材料なのでそのまま返す。
-    return { ok: false, httpStatus: response.status, body, reason: `issue-deckがHTTP ${response.status}を返しました` };
+    return { ok: false, httpStatus: response.status, body, reason: describeRejection(response.status, body) };
   }
   return { ok: true, body };
+}
+
+/**
+ * 専用トークンの期限切れ・失効（`401 token_expired`／`token_revoked`）は、呼び出し側（Claude Code等）が
+ * 取得し直しや再試行で回復できず、**人がトークンを差し替えるまで全ツールが失敗し続ける**（#957）。
+ * 「HTTP 401」だけでは原因も直し方も伝わらないため、差し替え先まで reason に書く。値そのものは出さない。
+ */
+const TOKEN_REPLACE_STEPS =
+  "issue-deckの設定＞フリート運用で同じ名前・操作範囲・repositoryの新トークンを発行し、" +
+  "1Passwordの op://apps/aide/issue-deck-review-agent-token を差し替えて本番AIDEへ反映（GitHubのsecret同期・デプロイ）してください。" +
+  "再試行では回復しません。";
+
+function describeRejection(status: number, body: unknown): string {
+  const error = body && typeof body === "object" ? (body as Record<string, unknown>)["error"] : undefined;
+  if (status === 401 && error === "token_expired") {
+    return `AIDEが持つissue-deck用の専用トークン（AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN）の期限が切れています。${TOKEN_REPLACE_STEPS}`;
+  }
+  if (status === 401 && error === "token_revoked") {
+    return `AIDEが持つissue-deck用の専用トークン（AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN）は失効済みです。${TOKEN_REPLACE_STEPS}`;
+  }
+  return `issue-deckがHTTP ${status}を返しました`;
 }
