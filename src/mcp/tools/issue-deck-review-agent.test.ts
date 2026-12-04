@@ -83,4 +83,26 @@ describe("issue-deckの全体レビュー・修正API", () => {
     assert.equal(result.isError, true);
     assert.ok(!result.content[0]!.text.includes("deck.example.test"));
   });
+
+  for (const [error, word] of [["token_expired", "期限が切れています"], ["token_revoked", "失効済み"]] as const) {
+    it(`401 ${error} は、トークンの差し替えが要ることを reason で伝え、応答本体も落とさない（#957）`, async () => {
+      mock.method(globalThis, "fetch", async () => Response.json({ error }, { status: 401 }));
+      const result = await call("get_fix_status", { repository: "a/b", issue: 1 });
+      assert.equal(result.isError, true);
+      const body = parsed(result);
+      assert.equal(body["httpStatus"], 401);
+      assert.deepEqual(body["response"], { error });
+      const reason = body["reason"] as string;
+      assert.ok(reason.includes(word), reason);
+      assert.ok(reason.includes("AIDE_ISSUE_DECK_REVIEW_AGENT_TOKEN"), reason);
+      assert.ok(reason.includes("再試行では回復しません"), reason);
+      assert.ok(!result.content[0]!.text.includes(TOKEN));
+    });
+  }
+
+  it("それ以外の401は従来どおりHTTPステータスだけを reason にする", async () => {
+    mock.method(globalThis, "fetch", async () => Response.json({ error: "unauthorized" }, { status: 401 }));
+    const body = parsed(await call("get_fix_status", { repository: "a/b", issue: 1 }));
+    assert.equal(body["reason"], "issue-deckがHTTP 401を返しました");
+  });
 });
