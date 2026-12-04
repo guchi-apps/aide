@@ -110,6 +110,11 @@ describe("list_events の宣言", () => {
     assert.match(scheduleTool.description, /既定の保存先/);
   });
 
+  it("移動の id を get_travel の travelId に渡せることを説明文に書いている", () => {
+    assert.match(scheduleTool.description, /travels の id/);
+    assert.match(scheduleTool.description, /travelId/);
+  });
+
   it("知らない引数を受け付けない", () => {
     assert.equal(scheduleTool.inputSchema["additionalProperties"], false);
   });

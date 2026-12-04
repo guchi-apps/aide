@@ -68,6 +68,8 @@ export interface ScheduleEvent {
 }
 
 export interface ScheduleTravel {
+  /** `get_travel` の `travelId` に渡して移動を指す値。 */
+  id: string | null;
   title: string;
   origin: string | null;
   destination: string | null;
@@ -304,6 +306,7 @@ function summarizeEvent(event: DaySpanEvent): ScheduleEvent {
 
 function summarizeTravel(travel: DaySpanTravel): ScheduleTravel {
   return {
+    id: text(travel.id),
     title: text(travel.title) ?? "（移動）",
     origin: text(travel.origin),
     destination: text(travel.destination),
