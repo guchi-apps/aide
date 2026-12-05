@@ -120,6 +120,7 @@ export const scheduleTool: Tool = {
     "**中止・不参加にした理由は返らない**（DaySpanのAPIが持ち出していない）。" +
     "時刻はすべてDaySpanが設定タイムゾーン（既定 Asia/Tokyo）で描いた HH:MM で、" +
     "こちらで時差を足し引きしないこと。" +
+    "travels の id は移動を指す値で、get_travel の travelId にそのまま渡せる。" +
     "**予定を新規作成するときの登録先選択にも使える。** events の calendarName はカレンダー名、calendarId はそのIDであり、" +
     "内容に合う既存カレンダーが分かるときは、この calendarId を create_event へ渡すこと。" +
     "候補が返らない、または分類が曖昧なときは calendarId を推測せず、create_event では省いて既定の保存先を使うこと。" +

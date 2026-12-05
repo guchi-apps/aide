@@ -200,6 +200,7 @@ describe("summarizeDay", () => {
       { from: "08:00", to: "12:00", minutes: 240 },
       { from: "14:00", to: "22:00", minutes: 480 },
     ]);
+    assert.equal(summarized.travels[0]?.id, "t");
     assert.equal(summarized.travels[0]?.estimated, true);
   });
 
