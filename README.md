@@ -56,7 +56,8 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
 | `update_event` / `delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
 | `create_task` / `update_task` / 状態変更4本（#562） | YoteiFlow経由での固定タスクDBの正式操作 | **狭い例外**（下記） | `AIDE_DAYSPAN_TASKS_WRITE_TOKEN` とOAuth `tasks:write`（読取り双方から分離） | **例外**（下記。YoteiFlowが競合・冪等性・繰り返しを処理） |
-| `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（更新・削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
+| `append_event_note` / `replace_event_note` / `append_travel_note` / `replace_travel_note`（#974） | YoteiFlow経由での予定・移動のメモの追記と置き換え | **満たす**（移動のメモを書ける公開のMCPは無い） | `AIDE_DAYSPAN_WRITE_TOKEN`（予定の作成・更新と共用）。移動はOAuth `travel:write` | **例外**（下記。対象は名指し。直前の内容を返す） |
+| `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（メモの追記・置き換えは別の道具。削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
 | `start_activity` / `stop_activity` / `update_running_activity` / `update_activity_record`（#939） | YoteiFlow経由での活動記録の開始・停止と、記録中の開始時刻・過去の記録の修正 | **満たす**（下記） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求。読み取り用とは別）とOAuth `activity:write`（確認の `activity:read` と分離） | **例外**（下記。停止・修正を持つ。削除の口なし） |
 | `add_shopping_item` / `mark_shopping_item_purchased`（#926） | 固定の「🛒 買い物リスト」への項目の追加と、購入済みの付け外し | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外しは**例外**（下記。状態の変更。削除の口なし） |
 | `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
@@ -293,7 +294,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 **「対象を名指しさせる」へ置き換えた**（条件1・2は作成と同じ理由で満たす。資格情報も作成と共用）。
 
 - **対象は `list_events` が返す予定の `id`・`calendarId` で指す。** 推測させない
-- **`update_event`** は送った項目だけを変える（タイトル・日付・時刻・終日・場所・メモ・仮/確定）。`dryRun` あり
+- **`update_event`** は送った項目だけを変える（タイトル・日付・時刻・終日・場所・仮/確定）。`dryRun` あり。メモ（説明欄）は変えない（#974。下の「予定・移動のメモ」）
 - **`delete_event`** は予定の**現在のタイトル**を必須にし、DaySpanが一致を確かめて違えば `409`
   （`kind: conflict`・`currentTitle`）で何も消さない。消せるのは1回分だけで、繰り返しの親は断られる。`dryRun` あり
 - どちらも**復唱して利用者の確認を取ってから呼ぶ**前提（説明文に書いてある）。aide-bot側は `MCP_PRESETS` の
@@ -336,13 +337,30 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 ### 移動の登録（`create_travel` / `get_travel`、#707）
 
-会話から航空便などを、通常のGoogleカレンダー予定ではなくYoteiFlowの「移動」（TravelPlan）として登録する。YoteiFlowの `POST /api/internal/travels`・`GET /api/internal/travels/[id]`（yoteiflow#1432。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継するだけで、更新・削除の口は持たず、既存の通常予定・推定移動には触れない。
+会話から航空便などを、通常のGoogleカレンダー予定ではなくYoteiFlowの「移動」（TravelPlan）として登録する。YoteiFlowの `POST /api/internal/travels`・`GET /api/internal/travels/[id]`（yoteiflow#1432。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継するだけで、削除の口は持たず、既存の通常予定・推定移動には触れない（メモの追記・置き換えは下の「予定・移動のメモ」）。
 
 - **認可**: 登録は OAuth `travel:write`、読戻しは `travel:read`。`tasks:write` や読取専用トークンでは登録できない。**既存の接続は再承認（再接続）するまで新scopeを持たない**。`get_connection_permissions` で確認できる
 - **鍵**: 登録はYoteiFlowの契約どおり予定書込鍵（`AIDE_DAYSPAN_WRITE_TOKEN`）、読戻しは読取鍵（`AIDE_DAYSPAN_TOKEN`）。新しい秘密値は無い。対象ユーザーは `AIDE_DAYSPAN_TARGET_EMAIL` 固定で、引数では指定できない。メモ（便名・予約番号など）はログへ出さない
 - **運用**: 利用者の明示指示と、日時・区間・交通手段の確認の後だけ呼ぶ。先に `list_events` で同日の既存の移動・予定を確かめ、`dryRun` で内容を見せる。`idempotencyKey` は必須で、タイムアウト・結果不明（`result_unknown`）・処理中（`in_progress`）では**同じキー・同じ内容**で再送する。同一内容があれば `duplicate`（`existingTravelId`）で止まり、別の移動と確認できたときだけ `confirmDuplicate`
 - **結果**: `saved`（保存成否）と `googleExport`（`exported` / `skipped` / `failed`）は別。書き出しが失敗しても移動は保存済みで、同じキーで再送すると書き出しだけやり直す。成功はツール応答だけで断定せず、`get_travel` か `list_events` の対象日で読み戻す
 - **リリース順**: YoteiFlowの `main` への反映を先に確認し、その後にAIDEを公開してMCPクライアントを再接続する（`main` に無いと本番で404になる）
+
+### 予定・移動のメモ（#974）
+
+座席番号・便名などの予約情報を、予定や移動のメモに残すための道具。YoteiFlowの内部API（yoteiflow#1853。契約の正本は同リポジトリの `docs/internal-api.md`）へ中継する。
+
+| 道具 | 区分 | 内容 |
+|---|---|---|
+| `get_event_note` | 読 | 予定のメモの全文（`list_events` の説明は300字で切れる） |
+| `append_event_note` / `append_travel_note` | 書（戻せる） | 末尾へ改行して追記 |
+| `replace_event_note` / `replace_travel_note` | 書（確認を挟む） | 全体の置き換え。空文字で消去 |
+
+- **追記と置き換えは別の道具。** 利用側（Morrow）は道具の名前で自動実行か確認かを分けるため、引数では分けない。同じ理由で `update_event` は `description` を受けない
+- **追記の結合はYoteiFlow側。** AIDEで読んで書き戻さない。追記に冪等キーは無く、再送すると2回足されるので、結果不明（`executed: "unknown"`）では読み直してから再送する
+- 書き込みの応答は保存後の `note` と直前の `previousNote`。移動の上限は2000字、予定は8000字
+- 認可は移動の書き込みがOAuth `travel:write`（読むのは `get_travel` と `travel:read`）。予定側は `update_event` と同じでscopeの指定なし。鍵は読み取り（`get_event_note`）も含めて `AIDE_DAYSPAN_WRITE_TOKEN`
+- メモはログへ出さない
+- **リリース順**: YoteiFlow → AIDE → Morrow。YoteiFlowの `main` に無いと本番で失敗する
 
 ### 活動記録の確認・開始・停止・修正（#939）
 

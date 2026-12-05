@@ -289,7 +289,7 @@ export async function createDaySpanEvent(
   }
 }
 
-/** 作成POSTの `failed`（拒否と確定できない失敗）に、結果不明の印を付ける。 */
+/** 作成・メモの書き込みの `failed`（拒否と確定できない失敗）に、結果不明の印を付ける。 */
 function markUnknownIfFailed(failure: WriteFailure): WriteFailure {
   // 500 は「対象ユーザーを決められない設定不備」と分類するが、作成後に落ちた汎用500や中継の500とも区別できないため、
   // 作成POSTでは結果不明として扱う（重複より、確認してもらうほうを選ぶ）。
@@ -311,8 +311,6 @@ export interface UpdateEventInput {
   allDay?: boolean;
   /** 空文字で場所を消す。 */
   location?: string;
-  /** 空文字でメモを消す。 */
-  description?: string;
   tentative?: boolean;
 }
 
@@ -394,19 +392,13 @@ export function normalizeUpdateEventInput(
     if (typeof raw["location"] !== "string") return { error: "location は文字列で指定してください" };
     fields.location = raw["location"].trim();
   }
-  if (raw["description"] !== undefined) {
-    if (typeof raw["description"] !== "string") return { error: "description は文字列で指定してください" };
-    const description = raw["description"].trim();
-    if (description.length > DESCRIPTION_MAX) return { error: `description は${DESCRIPTION_MAX}文字以内にしてください` };
-    fields.description = description;
-  }
   if (raw["tentative"] !== undefined) {
     if (typeof raw["tentative"] !== "boolean") return { error: "tentative は true / false で指定してください" };
     fields.tentative = raw["tentative"];
   }
 
   if (Object.keys(fields).length === 0) {
-    return { error: "変える項目（title・date・endDate・startTime と endTime・allDay・location・description・tentative）を1つ以上指定してください" };
+    return { error: "変える項目（title・date・endDate・startTime と endTime・allDay・location・tentative）を1つ以上指定してください" };
   }
   return { input: { ...target, ...fields } };
 }
@@ -434,6 +426,98 @@ export async function updateDaySpanEvent(
     };
   } catch (cause) {
     return classifyThrown(cause);
+  }
+}
+
+/**
+ * 予定のメモ（説明欄）の読み書き（#974）。一覧（`list_events`）の説明は300字で切れるため、
+ * 全文を読む口と、追記・置き換えの口を持つ。**追記はDaySpan側が読んで結合する**（AIDEで読んで
+ * 書き戻すと、間に入った変更が消える）。メモは予約番号などを含むのでログへ出さない。
+ */
+export type EventNoteWrite = { mode: "append" | "replace"; text: string };
+
+export type EventNoteOutcome =
+  | { ok: true; id: string; title: string; description: string }
+  | WriteFailure;
+
+export type EventNoteWriteOutcome =
+  | { ok: true; id: string; description: string; previousDescription: string }
+  | WriteFailure;
+
+/**
+ * メモの本文を検査する。追記は空を断り、置き換えは空文字（消去）を通す。
+ */
+export function normalizeEventNoteInput(
+  raw: Record<string, unknown>,
+  mode: EventNoteWrite["mode"],
+): { input: { eventId: string; calendarId: string; text: string } } | { error: string } {
+  const target = readTarget(raw);
+  if ("error" in target) return target;
+  if (typeof raw["text"] !== "string") return { error: "text は文字列で指定してください" };
+  const text = raw["text"].trim();
+  if (mode === "append" && !text) return { error: "追記する text が空です" };
+  if (text.length > DESCRIPTION_MAX) return { error: `text は${DESCRIPTION_MAX}文字以内にしてください` };
+  return { input: { ...target, text } };
+}
+
+function eventUrl(config: DaySpanWriteConfig, eventId: string): string {
+  return `${config.baseUrl}/api/internal/events/${encodeURIComponent(eventId)}`;
+}
+
+/** 予定のメモを切り詰めずに読む。 */
+export async function getDaySpanEventNote(
+  config: DaySpanWriteConfig,
+  target: { eventId: string; calendarId: string },
+): Promise<EventNoteOutcome> {
+  try {
+    const query = new URLSearchParams({ calendarId: target.calendarId });
+    const res = await fetch(`${eventUrl(config, target.eventId)}?${query}`, {
+      method: "GET",
+      headers: writeHeaders(config, false),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return await classifyResponseFailure(res);
+    const payload = (await res.json()) as { title?: unknown; description?: unknown };
+    if (typeof payload.description !== "string") {
+      return { ok: false, kind: "failed", reason: "DaySpanの応答からメモを読めませんでした" };
+    }
+    return {
+      ok: true,
+      id: target.eventId,
+      title: typeof payload.title === "string" ? payload.title : "",
+      description: payload.description,
+    };
+  } catch (cause) {
+    return classifyThrown(cause);
+  }
+}
+
+/** 予定のメモを追記・置き換えする。直前の内容も返す。 */
+export async function writeDaySpanEventNote(
+  config: DaySpanWriteConfig,
+  input: { eventId: string; calendarId: string } & EventNoteWrite,
+): Promise<EventNoteWriteOutcome> {
+  const field = input.mode === "append" ? "appendDescription" : "description";
+  try {
+    const res = await fetch(eventUrl(config, input.eventId), {
+      method: "PATCH",
+      headers: writeHeaders(config, true),
+      body: JSON.stringify({ calendarId: input.calendarId, [field]: input.text }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return markUnknownIfFailed(await classifyResponseFailure(res));
+    const payload = (await res.json()) as { description?: unknown; previousDescription?: unknown };
+    if (typeof payload.description !== "string" || typeof payload.previousDescription !== "string") {
+      return { ok: false, kind: "failed", reason: "DaySpanの応答から保存後のメモを読めませんでした", outcomeUnknown: true };
+    }
+    return {
+      ok: true,
+      id: input.eventId,
+      description: payload.description,
+      previousDescription: payload.previousDescription,
+    };
+  } catch (cause) {
+    return markUnknownIfFailed(classifyThrown(cause));
   }
 }
 

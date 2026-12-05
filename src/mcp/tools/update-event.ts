@@ -27,6 +27,7 @@ export const updateEventTool: Tool = {
   name: "update_event",
   description:
     "既存の予定を1件変更する（タイトル・日付・時刻・場所・仮/確定）。**書き込みを伴うツール。**" +
+    "**メモ（説明欄）はここでは変えない。** 追記は append_event_note、置き換え・消去は replace_event_note。" +
     "「予定を動かして」「時間を変更して」と明示的に頼まれたときだけ呼ぶ。" +
     "対象は **list_events が返した予定の id と calendarId をそのまま** eventId・calendarId に渡して指す" +
     "（先に list_events で予定を引くこと。IDを推測しない）。" +
@@ -60,10 +61,6 @@ export const updateEventTool: Tool = {
         description: "true で終日の予定へ変える（startTime・endTime と同時には指定しない）。",
       },
       location: { type: "string", description: "新しい場所。空文字で場所を消す。変えないなら省く。" },
-      description: {
-        type: "string",
-        description: "新しいメモ（説明欄）。置き換えになる。空文字でメモを消す。変えないなら省く。",
-      },
       tentative: { type: "boolean", description: "true で仮の予定、false で確定した予定にする。" },
       dryRun: {
         type: "boolean",
@@ -84,6 +81,15 @@ export const updateEventTool: Tool = {
       });
     }
 
+    // 黙って落とすと「メモも変えた」と誤解されるので、はっきり断る（#974）。
+    if (args["description"] !== undefined) {
+      return json({
+        ok: false,
+        kind: "invalid",
+        reason:
+          "update_event はメモを変えません（何も変えていません）。追記は append_event_note、置き換え・消去は replace_event_note を使ってください",
+      });
+    }
     const normalized = normalizeUpdateEventInput(args);
     if ("error" in normalized) return json({ ok: false, kind: "invalid", reason: normalized.error });
 
