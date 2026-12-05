@@ -142,7 +142,11 @@ export interface MailInbox {
   profileEmail(): Promise<GmailResult<string>>;
   labels(): Promise<GmailResult<GmailLabel[]>>;
   list(query: ListQuery): Promise<GmailResult<MailPage>>;
-  get(id: string): Promise<GmailResult<MailDetail>>;
+  /**
+   * 本文1件。`rfcMessageId`（`Message-ID`）を渡すと、`id` で引けないときに同じアカウントのフォルダを
+   * 探し直し、見つかれば今のIDで返す（#967）。GmailのIDは移しても変わらないので、Gmail版は使わない。
+   */
+  get(id: string, rfcMessageId?: string): Promise<GmailResult<MailDetail>>;
   /** 添付1件の中身（#867）。`attachmentId` は `get` が返した部品の識別子。25MBを超えるときは `too_large`。 */
   getAttachment(id: string, attachmentId: string): Promise<GmailResult<MailAttachmentContent>>;
   apply(ids: string[], action: MailAction, labelId: string | null): Promise<GmailResult<void>>;

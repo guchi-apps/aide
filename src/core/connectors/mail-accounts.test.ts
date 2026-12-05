@@ -20,7 +20,7 @@ function fake(kind: "gmail" | "imap", messages: MailSummary[], opts: { fail?: bo
       if (opts.fail) return { ok: false, kind: "failed", reason: "x" };
       return { ok: true, value: { messages, nextPageToken: opts.next ?? null, resultSizeEstimate: messages.length } };
     },
-    async get(id) { return { ok: true, value: { ...summary(id, 1), to: "", cc: "", html: null, text: "t", attachments: [] } as MailDetail }; },
+    async get(id) { return { ok: true, value: { ...summary(id, 1), to: "", cc: "", html: null, text: "t", attachments: [], rfcMessageId: null } as MailDetail }; },
     async getAttachment(id, attachmentId) {
       return { ok: true, value: { filename: `${id}:${attachmentId}`, mimeType: "text/plain", size: 1, data: Buffer.from("a") } };
     },
