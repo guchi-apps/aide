@@ -127,6 +127,7 @@ export type TravelFailureKind =
   | "idempotency_conflict"
   | "in_progress"
   | "unavailable"
+  | "conflict"
   | "result_unknown";
 
 export type TravelApiResult =
@@ -142,6 +143,7 @@ function classify(status: number, body: Record<string, unknown> | null): TravelF
   if (status === 409) {
     if (code === "duplicate_travel") return "duplicate";
     if (code === "operation_in_progress") return "in_progress";
+    if (code === "travel_changed") return "conflict";
     return "idempotency_conflict";
   }
   // 5xx・想定外は保存されたか不明。作り直さず同じキーで再送させる。
@@ -151,7 +153,7 @@ function classify(status: number, body: Record<string, unknown> | null): TravelF
 async function call(
   base: { baseUrl: string; token: string; targetEmail: string },
   path: string,
-  init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string },
+  init: { method: "GET" | "POST" | "PATCH"; headers?: Record<string, string>; body?: string },
 ): Promise<TravelApiResult> {
   try {
     const res = await fetch(`${base.baseUrl}${path}`, {
@@ -193,4 +195,36 @@ export async function getTravel(travelId: string): Promise<TravelApiResult | "un
   if (!token || !targetEmail) return "unconfigured";
   const baseUrl = (process.env["AIDE_DAYSPAN_URL"] ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   return call({ baseUrl, token, targetEmail }, `/api/internal/travels/${encodeURIComponent(travelId)}`, { method: "GET" });
+}
+
+/**
+ * 移動のメモの追記・置き換えの入力を検査する（#974）。追記は空を断り、置き換えは空文字（消去）を通す。
+ */
+export function normalizeTravelNoteInput(
+  raw: Record<string, unknown>,
+  mode: "append" | "replace",
+): { input: { travelId: string; text: string } } | { error: string } {
+  const travelId = typeof raw["travelId"] === "string" ? raw["travelId"].trim() : "";
+  if (!travelId || travelId.length > 200) return { error: "travelId を指定してください" };
+  if (typeof raw["text"] !== "string") return { error: "text は文字列で指定してください" };
+  const text = raw["text"].trim();
+  if (mode === "append" && !text) return { error: "追記する text が空です" };
+  if (text.length > MAX_NOTE) return { error: `text は${MAX_NOTE}文字以内で指定してください` };
+  return { input: { travelId, text } };
+}
+
+/**
+ * 移動のメモを追記・置き換えする。**追記の結合はYoteiFlow側**で、冪等キーは無い。
+ * 応答は `{ id, note, previousNote, googleExport }`。
+ */
+export async function writeTravelNote(
+  input: { travelId: string; mode: "append" | "replace"; text: string },
+): Promise<TravelApiResult | "unconfigured"> {
+  const config = await readDaySpanWriteConfig();
+  if (!config) return "unconfigured";
+  return call(config, `/api/internal/travels/${encodeURIComponent(input.travelId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input.mode === "append" ? { appendNote: input.text } : { note: input.text }),
+  });
 }

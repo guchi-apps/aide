@@ -5,6 +5,7 @@ import { claudeSessionsTool } from "./tools/claude-sessions.ts";
 import { createEventTool } from "./tools/create-event.ts";
 import { deleteEventTool } from "./tools/delete-event.ts";
 import { updateEventTool } from "./tools/update-event.ts";
+import { noteTools } from "./tools/notes.ts";
 import { devStatusTool, repoLabelsTool, repoStatusTool } from "./tools/dev.ts";
 import { garbageCollectionTool } from "./tools/garbage.ts";
 import { issueDeckUploadImageTool } from "./tools/issue-deck.ts";
@@ -137,6 +138,8 @@ export function buildToolRegistry(): ToolRegistry {
   // YoteiFlowの移動（#707）。通常予定の作成では代替しない。読戻しと登録はscopeも別。
   registry.register(createTravelTool);
   registry.register(getTravelTool);
+  // 予定・移動のメモ（#974）。追記と置き換えは、利用側が確認の要否を道具名で分けられるよう別ツール。
+  for (const tool of noteTools) registry.register(tool);
   // YoteiFlowの活動記録（#939）。読み取りと書き込みは別ツール・別scope。
   for (const tool of activityTools) registry.register(tool);
   // 開発状況は俯瞰・1リポジトリの詳細・起票用ラベルで分ける（#373）。
@@ -185,6 +188,10 @@ export function buildToolRegistry(): ToolRegistry {
   }
   for (const name of DESTRUCTIVE_TOOLS) registry.annotate(name, { readOnlyHint: false, destructiveHint: true });
   registry.annotate("update_event", { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+  // メモの置き換え・消去は上書き（#974）。
+  for (const name of ["replace_travel_note", "replace_event_note"]) {
+    registry.annotate(name, { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+  }
   // 時刻・項目名の上書き。同じ内容の再送は照合で止まり、追加の影響が無い（#939）。
   for (const name of ["update_running_activity", "update_activity_record"]) {
     registry.annotate(name, { readOnlyHint: false, destructiveHint: true, idempotentHint: true });

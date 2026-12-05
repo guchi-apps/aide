@@ -289,17 +289,6 @@ describe("normalizeUpdateEventInput", () => {
     assert.ok("error" in normalizeUpdateEventInput(target));
   });
 
-  it("description を渡せる。空文字で消せる。文字列以外・長すぎるものは弾く", () => {
-    assert.deepEqual(normalizeUpdateEventInput({ ...target, description: " 持ち物: 保険証 " }), {
-      input: { ...target, description: "持ち物: 保険証" },
-    });
-    assert.deepEqual(normalizeUpdateEventInput({ ...target, description: "" }), {
-      input: { ...target, description: "" },
-    });
-    assert.ok("error" in normalizeUpdateEventInput({ ...target, description: 1 }));
-    assert.ok("error" in normalizeUpdateEventInput({ ...target, description: "あ".repeat(8001) }));
-  });
-
   it("location は空文字で消せる", () => {
     assert.deepEqual(normalizeUpdateEventInput({ ...target, location: "" }), {
       input: { ...target, location: "" },

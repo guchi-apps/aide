@@ -12,7 +12,7 @@ import type { Tool, ToolResult } from "../types.ts";
  * YoteiFlowの「移動」（TravelPlan）の作成と読戻し（aide#707）。
  *
  * **通常のGoogleカレンダー予定は作らない。** 予定は `create_event` の役割で、ここは移動専用。
- * 既存の予定・推定移動は変更も削除もしない（作成専用。更新・削除の口を持たない）。
+ * 既存の予定・推定移動は変更も削除もしない（このファイルは作成と読戻しだけ。メモの追記・置き換えは `notes.ts`）。
  * 読み取り（`travel:read`）と書き込み（`travel:write`）はOAuth scopeも別。
  * 契約の正本は dayspan の docs/internal-api.md。
  */
@@ -39,6 +39,7 @@ const NEXT: Record<TravelFailureKind, string> = {
   idempotency_conflict: "同じ idempotencyKey で内容が違います。内容を変えるなら新しい idempotencyKey を使う。",
   in_progress: "同じ idempotencyKey の処理が実行中です。retryAfterSeconds 後に**同じ idempotencyKey・同じ内容**で再送する。",
   unavailable: "YoteiFlow側が移動APIを受け付けていません（未登録）。時間を置いて再試行する。",
+  conflict: "同時の書き換えがありました（何も変えていません）。読み直してから呼び直してください。",
   result_unknown:
     "**登録されたか不明です。** 新しい idempotencyKey で作り直さず、**同じ idempotencyKey・同じ内容**で再送する" +
     "（保存済みなら二重には作られない）。再送後は get_travel か list_events の対象日で確認する。",
