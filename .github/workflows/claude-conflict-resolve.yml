@@ -9,7 +9,7 @@ name: Claude Conflict Resolve
 # with:のinputsで吸収する。
 #
 # 参照はタグ固定にする。@developを参照するとissue-deck側の不具合が即座に波及するため。
-# `uses:`のタグと`prompts-ref`は必ず同じ値にする（claude-issue-dispatch.ymlと同じ理由。
+# `uses:`のタグと`prompts-ref`は必ず同じ値にする（`uses:`だけ上げると古いプロンプトが参照される。
 # `prompts-ref`を空にすると呼び出し元＝aideの.github/prompts/を読みに行き、aideはそれを
 # 持たないためClaudeステップで落ちる）。
 #
