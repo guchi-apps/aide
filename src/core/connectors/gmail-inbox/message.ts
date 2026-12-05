@@ -93,6 +93,16 @@ export interface MailDetail extends MailSummary {
   /** テキストの本文。無ければ null。 */
   text: string | null;
   attachments: MailAttachment[];
+  /** `Message-ID` ヘッダー（`<` `>` を含む）。フォルダを移しても変わらない。無い・形が不正なら null（#967）。 */
+  rfcMessageId: string | null;
+}
+
+/**
+ * `Message-ID` として受ける形（印字できるASCIIの998字以内。改行などの制御文字を含まない）。
+ * 検索コマンドへ入れる値なので、使う前に必ず通す（#967）。
+ */
+export function isRfcMessageId(value: string | null | undefined): value is string {
+  return typeof value === "string" && /^[\x20-\x7e]{1,998}$/.test(value);
 }
 
 function header(headers: GmailHeader[] | undefined, name: string): string {
@@ -256,8 +266,10 @@ export function toDetail(message: GmailApiMessage): MailDetail {
   const collected: Collected = { html: null, text: null, attachments: [] };
   if (message.payload) collect(message.payload, collected);
   const headers = message.payload?.headers;
+  const rfcMessageId = header(headers, "Message-ID").trim();
   return {
     ...toSummary(message),
+    rfcMessageId: isRfcMessageId(rfcMessageId) ? rfcMessageId : null,
     to: header(headers, "To"),
     cc: header(headers, "Cc"),
     ...collected,

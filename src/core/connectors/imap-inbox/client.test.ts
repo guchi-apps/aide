@@ -13,6 +13,7 @@ import {
 } from "./client.ts";
 import { decodeMimeWords, parseMime } from "./mime.ts";
 import { toDetail } from "../gmail-inbox/message.ts";
+import { MultiMailInbox } from "../mail-accounts.ts";
 
 const credentials: ImapCredentials = { host: "imap.example.com", port: 993, user: "me@example.com", password: "pw", ownerEmail: null };
 
@@ -268,6 +269,119 @@ describe("ImapInbox", () => {
     const result = await (await inboxWith(session)).apply([encodeMessageId("INBOX", 7, 10)], "trash", null);
     assert.equal(!result.ok && result.kind, "not_found");
     assert.deepEqual(rec.moved, []);
+  });
+});
+
+describe("Message-ID での探し直し（#967）", () => {
+  const MESSAGE_ID = "<abc+1@example.com>";
+  type Stored = { uid: number; messageId: string | null };
+
+  /** フォルダごとにメールを持つ偽のサーバー。HEADER検索は実サーバーと同じ部分一致。 */
+  function folderSession(folders: Record<string, Stored[]>, specialUse: Record<string, string> = {}) {
+    const { session, rec } = fakeSession();
+    let open = "";
+    session.list = async () => Object.keys(folders).map((path) => ({ path, specialUse: specialUse[path] }));
+    session.getMailboxLock = async (path) => {
+      if (!folders[path]) throw Object.assign(new Error("no mailbox"), { mailboxMissing: true, responseStatus: "NO" });
+      open = path;
+      rec.locked.push(path);
+      return { release() {} };
+    };
+    session.search = async (query) => {
+      rec.searched.push(query);
+      const wanted = (query["header"] as Record<string, string>)["message-id"]!;
+      return folders[open]!.filter((m) => m.messageId?.includes(wanted)).map((m) => m.uid);
+    };
+    session.fetch = async function* (range: string) {
+      const uids = range.split(",").map(Number);
+      for (const m of folders[open]!.filter((x) => uids.includes(x.uid))) {
+        yield { uid: m.uid, envelope: { messageId: m.messageId ?? undefined } };
+      }
+    };
+    session.fetchOne = async (range) => {
+      const m = folders[open]!.find((x) => x.uid === Number(range));
+      if (!m) return false;
+      const head = m.messageId ? `Message-ID:\r\n ${m.messageId}\r\n` : "";
+      return { uid: m.uid, source: Buffer.from(`${head}Subject: s\r\n\r\nbody`) };
+    };
+    return { session, rec };
+  }
+
+  const oldId = encodeMessageId("INBOX", 7, 10);
+
+  it("本文は rfcMessageId を返し、ヘッダーが無ければ null", async () => {
+    const { session } = folderSession({ INBOX: [{ uid: 10, messageId: MESSAGE_ID }, { uid: 11, messageId: null }] });
+    const inbox = await inboxWith(session);
+    const withHeader = await inbox.get(oldId);
+    assert.equal(withHeader.ok && withHeader.value.rfcMessageId, MESSAGE_ID);
+    const without = await inbox.get(encodeMessageId("INBOX", 7, 11));
+    assert.equal(without.ok && without.value.rfcMessageId, null);
+  });
+
+  it("移したメールを元のID＋rfcMessageIdで引け、返ったIDで以後も引ける。指定が無ければ not_found", async () => {
+    const { session, rec } = folderSession(
+      { INBOX: [], Archive: [{ uid: 3, messageId: MESSAGE_ID }] },
+      { Archive: "\\Archive" },
+    );
+    const inbox = await inboxWith(session);
+    const plain = await inbox.get(oldId);
+    assert.equal(!plain.ok && plain.kind, "not_found");
+    assert.deepEqual(rec.searched, []);
+
+    const found = await inbox.get(oldId, MESSAGE_ID);
+    assert.ok(found.ok);
+    assert.equal(found.value.id, encodeMessageId("Archive", 7, 3));
+    assert.equal(found.value.rfcMessageId, MESSAGE_ID);
+    const again = await inbox.get(found.value.id);
+    assert.equal(again.ok && again.value.id, found.value.id);
+  });
+
+  it("元のフォルダが消えていても、ゴミ箱まで探す", async () => {
+    const { session } = folderSession({ INBOX: [], Trash: [{ uid: 4, messageId: MESSAGE_ID }] }, { Trash: "\\Trash" });
+    const found = await (await inboxWith(session)).get(encodeMessageId("消えた", 7, 1), MESSAGE_ID);
+    assert.equal(found.ok && found.value.id, encodeMessageId("Trash", 7, 4));
+  });
+
+  it("複数あれば受信トレイ → アーカイブの順。部分一致だけのメールは採らない", async () => {
+    const folders = {
+      仕事: [{ uid: 1, messageId: MESSAGE_ID }],
+      "All Mail": [{ uid: 2, messageId: MESSAGE_ID }],
+      INBOX: [{ uid: 5, messageId: `${MESSAGE_ID}.other` }],
+    };
+    const { session, rec } = folderSession(folders, { "All Mail": "\\All" });
+    const inbox = await inboxWith(session);
+    const found = await inbox.get(encodeMessageId("仕事", 6, 1), MESSAGE_ID);
+    assert.equal(found.ok && found.value.id, encodeMessageId("All Mail", 7, 2));
+    // 元のID → INBOXを検索 → All Mail を検索して読む。
+    assert.deepEqual(rec.locked, ["仕事", "INBOX", "All Mail", "All Mail"]);
+    folders.INBOX.push({ uid: 6, messageId: MESSAGE_ID });
+    const inInbox = await inbox.get(encodeMessageId("仕事", 6, 1), MESSAGE_ID);
+    assert.equal(inInbox.ok && inInbox.value.id, encodeMessageId("INBOX", 7, 6));
+  });
+
+  it("どこにも無ければ not_found。改行を含む値は検索に使わない", async () => {
+    const { session, rec } = folderSession({ INBOX: [] });
+    const inbox = await inboxWith(session);
+    const missing = await inbox.get(oldId, MESSAGE_ID);
+    assert.equal(!missing.ok && missing.kind, "not_found");
+    rec.searched.length = 0;
+    const bad = await inbox.get(oldId, "<a>\r\nA1 LOGOUT");
+    assert.equal(!bad.ok && bad.kind, "not_found");
+    assert.deepEqual(rec.searched, []);
+  });
+
+  it("複数アカウントでは、接頭辞のアカウントを探して接頭辞付きの今のIDを返す", async () => {
+    const main = folderSession({ INBOX: [] });
+    const sub = folderSession({ INBOX: [], Archive: [{ uid: 3, messageId: MESSAGE_ID }] });
+    const multi = await MultiMailInbox.connect(
+      await inboxWith(main.session),
+      [{ key: "sub", name: "サブ", credentials }],
+      { createSession: () => sub.session },
+    );
+    assert.ok(multi.ok);
+    const found = await multi.value.get(`sub~${oldId}`, MESSAGE_ID);
+    assert.equal(found.ok && found.value.id, `sub~${encodeMessageId("Archive", 7, 3)}`);
+    assert.deepEqual(main.rec.locked, []);
   });
 });
 

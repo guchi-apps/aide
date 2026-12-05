@@ -13,7 +13,7 @@ import {
   type MailInbox,
 } from "../core/connectors/gmail-inbox/client.ts";
 import { ImapInbox, loadImapCredentials, type ImapInboxDeps } from "../core/connectors/imap-inbox/client.ts";
-import { isAttachmentId } from "../core/connectors/gmail-inbox/message.ts";
+import { isAttachmentId, isRfcMessageId } from "../core/connectors/gmail-inbox/message.ts";
 import { getSharedToken } from "../core/connectors/issue-deck/shared-tokens.ts";
 import { CROSS_ACCOUNT_REASON, loadExtraMailAccounts, MultiMailInbox, type ExtraMailAccount } from "../core/connectors/mail-accounts.ts";
 import { bearerToken, secretMatches } from "./secret.ts";
@@ -28,7 +28,8 @@ import { bearerToken, secretMatches } from "./secret.ts";
  *
  * - `GET  /api/mail/messages?view=&label=&q=&page=&since=` — 一覧（1ページ分）。`since`（UNIX時刻・ミリ秒）を
  *   付けると、そのページのうち受信がそれ以降のものだけを返す（新着の確認用。ページをまたいでは探さない）
- * - `GET  /api/mail/messages/<id>` — 本文1件
+ * - `GET  /api/mail/messages/<id>` — 本文1件。`?rfcMessageId=<Message-ID>` を付けると、`<id>` で引けない
+ *   （フォルダを移した）ときに同じアカウントを探し直し、今のIDで返す（#967。値はログに出さない）
  * - `GET  /api/mail/messages/<id>/attachments/<attachmentId>` — 添付1件の中身（base64。25MB超は413 `too_large`。#867）
  * - `POST /api/mail/actions` — `{ "action": "...", "ids": ["..."], "labelId": "..." }`。持つ操作は
  *   **元に戻せるものだけ**（既読/未読・アーカイブ・受信トレイへ戻す・スター・ラベル・ゴミ箱の出し入れ）
@@ -334,7 +335,9 @@ export async function handleMailApiMessage(
   if (!id) return json(res, 404, { ok: false, error: "not_found" });
   const mailbox = await connectMailbox(deps);
   if (!mailbox.ok) return failure(res, mailbox.kind);
-  const message = await mailbox.inbox.get(id);
+  // 形の違う値は検索に使わず、指定が無いのと同じに扱う（`id` で引けるメールまで失敗させない）。
+  const rfcMessageId = new URL(req.url ?? "/", "http://localhost").searchParams.get("rfcMessageId")?.trim();
+  const message = await mailbox.inbox.get(id, isRfcMessageId(rfcMessageId) ? rfcMessageId : undefined);
   if (!message.ok) {
     logMailFailure("api:get", message.kind, message.reason);
     return failure(res, message.kind);

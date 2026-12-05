@@ -37,7 +37,7 @@ function summary(id: string, overrides: Partial<MailSummary> = {}): MailSummary 
 }
 
 function detail(id: string, overrides: Partial<MailDetail> = {}): MailDetail {
-  return { ...summary(id), to: OWNER, cc: "", html: null, text: "本文", attachments: [], ...overrides };
+  return { ...summary(id), to: OWNER, cc: "", html: null, text: "本文", attachments: [], rfcMessageId: null, ...overrides };
 }
 
 interface Fake {

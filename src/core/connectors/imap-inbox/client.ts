@@ -11,6 +11,7 @@ import type {
 import {
   describeAttachment,
   findAttachmentPart,
+  isRfcMessageId,
   MAX_ATTACHMENT_BYTES,
   toDetail,
   toSummary,
@@ -29,6 +30,7 @@ import { parseMime } from "./mime.ts";
  * **IDの表し方。** IMAPのUIDはフォルダごとに採番されるため、メッセージIDは
  * `<フォルダ名(base64url)>.<UIDVALIDITY>.<UID>` とする。UIDVALIDITY が変わった（サーバー側で
  * フォルダが作り直された）IDは別のメールを指しうるので `not_found` にする。
+ * 移したメールは元のIDで引けないので、呼び出し元が `Message-ID` を渡したときだけ探し直す（#967）。
  * ラベルIDはフォルダの `F<フォルダ名(base64url)>`。
  *
  * **持つ操作は元に戻せるものだけ。** 既読/未読・スター・フォルダ間の移動（ゴミ箱への移動と戻し）。
@@ -83,7 +85,13 @@ export interface ImapSession {
   ): AsyncIterable<{
     uid: number;
     flags?: Set<string> | undefined;
-    envelope?: { subject?: string | undefined; from?: { name?: string | undefined; address?: string | undefined }[] | undefined } | undefined;
+    envelope?:
+      | {
+          subject?: string | undefined;
+          from?: { name?: string | undefined; address?: string | undefined }[] | undefined;
+          messageId?: string | undefined;
+        }
+      | undefined;
     internalDate?: Date | string | undefined;
   }>;
   fetchOne(
@@ -175,7 +183,31 @@ function formatAddress(a: { name?: string | undefined; address?: string | undefi
   return a.address ?? a.name ?? "";
 }
 
-type Special = { path: string; specialUse?: string | undefined };
+type Special = { path: string; specialUse?: string | undefined; flags?: Set<string> | undefined };
+
+/**
+ * `Message-ID` で探し直すときのフォルダの順（#967）。同じ `Message-ID` が複数あれば先に見つかった方を返すので、
+ * 受信トレイ → アーカイブ（`\Archive`、無ければ `\All`） → その他 → 迷惑メール・ゴミ箱の順に並べる。
+ */
+export function searchOrder(boxes: Special[]): string[] {
+  const selectable = boxes.filter((b) => !b.flags?.has("\\Noselect") && !b.flags?.has("\\NonExistent"));
+  const archive =
+    selectable.find((b) => b.specialUse === "\\Archive") ?? selectable.find((b) => b.specialUse === "\\All");
+  const rank = (b: Special) => {
+    if (b.path.toUpperCase() === "INBOX") return 0;
+    if (b === archive) return 1;
+    return b.specialUse === "\\Junk" || b.specialUse === "\\Trash" ? 3 : 2;
+  };
+  return [...selectable].sort((a, b) => rank(a) - rank(b)).map((b) => b.path);
+}
+
+/** そのフォルダを開けなかっただけ（消えた・サーバーが断った）か。接続の失敗とは分ける。 */
+function isFolderRefusal(cause: unknown): boolean {
+  const e = cause as { mailboxMissing?: boolean; responseStatus?: string } | null;
+  return e?.mailboxMissing === true || e?.responseStatus === "NO";
+}
+
+const NOT_FOUND_REASON = "メールが見つかりません";
 
 function failure<T>(kind: GmailFailureKind, reason: string): GmailResult<T> {
   return { ok: false, kind, reason };
@@ -321,27 +353,83 @@ export class ImapInbox implements MailInbox {
     };
   }
 
-  async get(id: string): Promise<GmailResult<MailDetail>> {
+  /**
+   * 本文1件。`id` で引けず（`not_found`）、`rfcMessageId` があれば全フォルダを `Message-ID` で探し直す（#967）。
+   */
+  async get(id: string, rfcMessageId?: string): Promise<GmailResult<MailDetail>> {
     const ref = decodeMessageId(id);
-    if (!ref) return failure("not_found", "メールが見つかりません");
+    const wanted = isRfcMessageId(rfcMessageId) ? rfcMessageId : null;
+    if (!ref && !wanted) return failure("not_found", NOT_FOUND_REASON);
     return this.withSession(async (session) => {
-      const lock = await session.getMailboxLock(ref.folder);
-      try {
-        const uidValidity = session.mailbox ? session.mailbox.uidValidity : 0;
-        if (String(uidValidity) !== ref.uidValidity) return failure<MailDetail>("not_found", "メールが見つかりません");
-        const m = await session.fetchOne(
-          String(ref.uid),
-          { uid: true, flags: true, internalDate: true, source: { maxLength: MAX_SOURCE_BYTES } },
-          { uid: true },
-        );
-        if (!m || !m.source) return failure<MailDetail>("not_found", "メールが見つかりません");
-        const api = this.toApiMessage(ref.folder, uidValidity, ref.uid, m.flags, m.internalDate);
-        api.payload = parseMime(m.source);
-        return { ok: true, value: toDetail(api) };
-      } finally {
-        lock.release();
+      if (ref) {
+        try {
+          const direct = await this.read(session, ref.folder, ref.uid, ref.uidValidity);
+          if (direct.ok || direct.kind !== "not_found" || !wanted) return direct;
+        } catch (cause) {
+          // 元のフォルダごと消えたときも探し直す。指定が無ければ従来どおり失敗にする。
+          if (!wanted || (cause as { mailboxMissing?: boolean } | null)?.mailboxMissing !== true) throw cause;
+        }
       }
+      return wanted ? this.findByMessageId(session, wanted) : failure("not_found", NOT_FOUND_REASON);
     });
+  }
+
+  /** フォルダを開いて1通読む。`uidValidity` を渡したときは、違えば `not_found`。 */
+  private async read(
+    session: ImapSession,
+    folder: string,
+    uid: number,
+    uidValidity: string | null,
+  ): Promise<GmailResult<MailDetail>> {
+    const lock = await session.getMailboxLock(folder);
+    try {
+      const current = session.mailbox ? session.mailbox.uidValidity : 0;
+      if (uidValidity !== null && String(current) !== uidValidity) return failure("not_found", NOT_FOUND_REASON);
+      const m = await session.fetchOne(
+        String(uid),
+        { uid: true, flags: true, internalDate: true, source: { maxLength: MAX_SOURCE_BYTES } },
+        { uid: true },
+      );
+      if (!m || !m.source) return failure("not_found", NOT_FOUND_REASON);
+      const api = this.toApiMessage(folder, current, uid, m.flags, m.internalDate);
+      api.payload = parseMime(m.source);
+      return { ok: true, value: toDetail(api) };
+    } finally {
+      lock.release();
+    }
+  }
+
+  private async findByMessageId(session: ImapSession, rfcMessageId: string): Promise<GmailResult<MailDetail>> {
+    for (const folder of searchOrder(await session.list())) {
+      let uid: number | null;
+      try {
+        uid = await this.searchFolder(session, folder, rfcMessageId);
+      } catch (cause) {
+        if (isFolderRefusal(cause)) continue;
+        throw cause;
+      }
+      if (uid === null) continue;
+      const found = await this.read(session, folder, uid, null);
+      if (found.ok || found.kind !== "not_found") return found;
+    }
+    return failure("not_found", NOT_FOUND_REASON);
+  }
+
+  /** フォルダ内で `Message-ID` が一致するメールのUID（複数なら新しい方）。無ければ null。 */
+  private async searchFolder(session: ImapSession, folder: string, rfcMessageId: string): Promise<number | null> {
+    const lock = await session.getMailboxLock(folder);
+    try {
+      const found = (await session.search({ header: { "message-id": rfcMessageId } }, { uid: true })) || [];
+      if (found.length === 0) return null;
+      // IMAPのHEADER検索は部分一致なので、envelopeの値が完全に一致するものだけを採る。
+      let match: number | null = null;
+      for await (const m of session.fetch(found.join(","), { uid: true, envelope: true }, { uid: true })) {
+        if (m.envelope?.messageId?.trim() === rfcMessageId && (match === null || m.uid > match)) match = m.uid;
+      }
+      return match;
+    } finally {
+      lock.release();
+    }
   }
 
   async getAttachment(id: string, attachmentId: string): Promise<GmailResult<MailAttachmentContent>> {

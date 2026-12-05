@@ -192,6 +192,34 @@ describe("Morrow向けメールAPI（#795）", () => {
     assert.equal(connected, false);
   });
 
+  it("rfcMessageId は復号して取得元へ渡し、改行を含む値や指定なしは渡さない（#967）", async () => {
+    const seen: (string | undefined)[] = [];
+    const base = fakeDeps(record);
+    const deps = fakeDeps(record, {
+      connect: (async () => {
+        const mailbox = (await (base.connect as unknown as () => Promise<{ value: Record<string, unknown> }>)()).value;
+        const get = mailbox["get"] as (id: string) => Promise<unknown>;
+        return {
+          ok: true,
+          value: {
+            ...mailbox,
+            get: async (id: string, rfcMessageId?: string) => {
+              seen.push(rfcMessageId);
+              return get(id);
+            },
+          },
+        };
+      }) as unknown as MailApiDeps["connect"],
+    });
+    const path = "/api/mail/messages/abc123";
+    for (const query of [`?rfcMessageId=${encodeURIComponent("<a+b@example.com>")}`, "?rfcMessageId=a%0D%0Ab", ""]) {
+      const res = response();
+      await handleMailApiMessage(request(`${path}${query}`, auth), res, path, deps);
+      assert.equal(res.status, 200);
+    }
+    assert.deepEqual(seen, ["<a+b@example.com>", undefined, undefined]);
+  });
+
   it("パスのIDは形を確かめる", () => {
     assert.equal(messageIdFromPath("/api/mail/messages/abc.1.2"), "abc.1.2");
     assert.equal(messageIdFromPath("/api/mail/messages/a%2Fb"), null);

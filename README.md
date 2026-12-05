@@ -3420,10 +3420,17 @@ Morrowのサーバーが、メールの一覧・本文・整理に使う（実�
 | メソッド・パス | 内容 |
 |---|---|
 | `GET /api/mail/messages?view=&label=&q=&page=&since=` | 1ページ分の一覧。`view` は `inbox`・`unread`・`starred`・`all`・`trash`。`since`（UNIX時刻・ミリ秒）を付けると、**そのページのうち**受信がそれ以降のものだけを返す（ページをまたいでは探さない） |
-| `GET /api/mail/messages/<id>` | 本文1件。HTMLは加工せずに返すので、表示側でスクリプトを動かさない枠に閉じ込める。`attachments[]` は `filename`・`mimeType`・`size` に加え、`attachmentId`（部品の識別子。`partId`／IMAPは部品番号で、開き直しても変わらない。英数字・`.`・`-`・`_` の64字以内）・`contentId`（`Content-ID` の `<` `>` を外した値。無ければ `null`。本文の `cid:` と照合する）・`inline`（本文に埋め込まれた部品か）を持つ。`Content-ID` を持つ `image/*` は名前が無くても `inline: true` で載る（名前は `"(名前なし)"`） |
+| `GET /api/mail/messages/<id>` | 本文1件。HTMLは加工せずに返すので、表示側でスクリプトを動かさない枠に閉じ込める。`attachments[]` は `filename`・`mimeType`・`size` に加え、`attachmentId`（部品の識別子。`partId`／IMAPは部品番号で、開き直しても変わらない。英数字・`.`・`-`・`_` の64字以内）・`contentId`（`Content-ID` の `<` `>` を外した値。無ければ `null`。本文の `cid:` と照合する）・`inline`（本文に埋め込まれた部品か）を持つ。`Content-ID` を持つ `image/*` は名前が無くても `inline: true` で載る（名前は `"(名前なし)"`）。`rfcMessageId`（`Message-ID` ヘッダー。`<` `>` を含む。無い・形が不正なら `null`）も持つ。任意のクエリ `?rfcMessageId=<値>` は下記（#967） |
 | `GET /api/mail/messages/<id>/attachments/<attachmentId>` | 添付1件の中身。成功は `{ ok, owner, source, filename, mimeType, size, data }`（`data` は標準base64・改行なし）。**25MB（26,214,400バイト）を超える部品は413 `too_large`** で中身を返さない。メールか部品が無ければ404 `not_found`。中身・ファイル名はログにも `data/` にも残さない（#867） |
 
 | `POST /api/mail/actions` | `{ "action": "archive", "ids": ["..."], "labelId": "Label_1" }`。`action` は10種類（`MAIL_ACTIONS`）。`ids` は1〜100件。複数アカウントを束ねている環境では、**1アカウントのメールだけ**を指定する（またがると1件も変更せず400 `invalid_request`。#810） |
+
+**移したメールの探し直し（#967）。** IMAPのIDはフォルダ内の位置なので、アーカイブなどで移すと元のIDでは引けない。
+`GET /api/mail/messages/<id>?rfcMessageId=<値>`（値は `encodeURIComponent` で符号化する。`+` を素のまま送ると空白になる）を
+付けると、`<id>` で引けないときに同じアカウント（IDの接頭辞 `<鍵>~`）のフォルダを受信トレイ → アーカイブ
+（`\Archive`、無ければ `\All`） → その他 → 迷惑メール・ゴミ箱の順に探し、最初に見つかったものを**今のID**で返す
+（無ければ404）。値は印字できるASCIIの998字以内だけを検索に使い、それ以外は指定が無いものとして扱う。
+Gmail APIの取得元はIDが変わらないため探し直さない。
 
 - **認証**: `Authorization: Bearer <AIDE_MAIL_API_TOKEN>`。値はissue-deckの共有トークン（同名）から取り、
   取れなければ環境変数（手元での確認用。本番の `.env` へは配らない）。どちらも無ければ503、違えば401
