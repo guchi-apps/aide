@@ -260,11 +260,12 @@ export class MultiMailInbox implements MailInbox {
     };
   }
 
-  async get(id: string): Promise<GmailResult<MailDetail>> {
+  /** 探し直し（`rfcMessageId`）も、IDの接頭辞が指すアカウントの中だけで行う（#967）。 */
+  async get(id: string, rfcMessageId?: string): Promise<GmailResult<MailDetail>> {
     const split = splitId(id);
     const member = split ? this.find(split.key) : undefined;
     if (!split || !member) return { ok: false, kind: "not_found", reason: "メールが見つかりません" };
-    const result = await member.inbox.get(split.rest);
+    const result = await member.inbox.get(split.rest, rfcMessageId);
     if (!result.ok) return result;
     const detail = result.value;
     return {
