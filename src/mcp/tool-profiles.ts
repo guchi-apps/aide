@@ -63,6 +63,12 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   unskip_task: { area: "予定・タスク", access: "reversible" },
   create_travel: { area: "予定・タスク", access: "reversible" },
   get_travel: { area: "予定・タスク", access: "read" },
+  // 追記は置き換えで戻せる。置き換え・消去は打ち直しが難しい内容が消えるので、利用側で確認を挟む（#974）。
+  get_event_note: { area: "予定・タスク", access: "read" },
+  append_event_note: { area: "予定・タスク", access: "reversible" },
+  replace_event_note: { area: "予定・タスク", access: "irreversible" },
+  append_travel_note: { area: "予定・タスク", access: "reversible" },
+  replace_travel_note: { area: "予定・タスク", access: "irreversible" },
   // 停止・切り替えで出来た記録は delete_event で消せ、時刻・項目名は直し直せる。
   get_activity_status: { area: "予定・タスク", access: "read" },
   list_activity_records: { area: "予定・タスク", access: "read" },
