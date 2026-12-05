@@ -84,11 +84,15 @@ Swift の変更はビルドを確かめられないまま渡る。作業ルー�
 - ログインの戻り先（`src/web/app-auth.ts` の `APP_CALLBACK_URL`）を変えるときは、Swift の `callbackScheme`・
   `AIDEios-Info.plist` も同時に直す（`check-consistency.mjs` が照合する）
 
-## マルチエージェント運用（GitHub Actions 無人実行）
+## マルチエージェント運用
 
-`@claude` コメントを起点に、計画提示〜実装〜develop向けPR作成までを GitHub Actions 上で無人実行する。
+**Issueの計画・実装はホスト上のセッションで行い、GitHub Actions では行わない。** `@claude` コメントから
+実装を起こす `claude-issue-dispatch.yml` は、呼び先が共有ワークフローから廃止されたため削除した
+（issue-deck#4680・#978。呼び先は `workflows/v53` 以降に無いので、戻さない）。
+
+GitHub Actions に残るのはPRレビュー・CI修復・コンフリクト解消・進捗同期・リリース・デプロイなど。
 ワークフローの実体は `guchi-apps/issue-deck` にあり、このリポジトリの `.github/workflows/` には
-`uses:` で参照する薄い caller だけを置いている（`@workflows/v27`）。
+`uses:` で参照する薄い caller だけを置いている（`@workflows/v58`）。
 
 develop向けPRが `develop` とコンフリクトした場合は、`claude-conflict-resolve.yml`（caller）が
 無人でClaude Codeによる解消を試みる。人が `@claude コンフリクトを解消して` と依頼する必要はない。
@@ -99,7 +103,7 @@ develop向けPRが `develop` とコンフリクトした場合は、`claude-conf
 設計・運用の詳細は issue-deck 側を参照する。
 
 - 進捗管理の設計: [progress-status-architecture.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/progress-status-architecture.md)
-- 無人実行の挙動: [multi-agent/dispatch.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/multi-agent/dispatch.md)
+- Actionsでの実装の廃止: [actions-implementation-retirement.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/actions-implementation-retirement.md)
 - 自動修復の挙動: [multi-agent/auto-repair.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/multi-agent/auto-repair.md)
 
 ### IssueやPRの本文をプログラムで読むときは `gh api` を使う
@@ -171,8 +175,8 @@ VPSの `authorized_keys` の `command=` が固定する。旧配布物の削除�
 Issue専用ブランチは `develop` から作成し、ブランチ名は **`issue-<Issue番号>`** とする（例: `issue-11`）。
 ワークフローはブランチ名から対象Issueを特定するため、**この命名規約に従わないブランチはすべて対象外**になる。
 
-デフォルトブランチは `develop` から変えない。`issues`・`issue_comment` イベントはデフォルトブランチの
-ワークフローしか起動しないため、`main` にすると `@claude` コメントに反応しなくなる。
+デフォルトブランチは `develop` から変えない。`issues`・`workflow_run`・`schedule` などのイベントは
+デフォルトブランチのワークフロー定義で動くため、`main` にすると `develop` で直した内容が反映されない。
 
 ### Issueの進捗
 
