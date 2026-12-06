@@ -154,6 +154,11 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD" \
             | tail -n 60
 
+      - name: entitlements を仮署名で埋め込む（署名なしアーカイブは entitlements を持たない・#982）
+        run: |
+          bash ios/scripts/embed-entitlements.sh "$RUNNER_TEMP/AIDEios.xcarchive"
+          bash ios/scripts/verify-entitlements.sh "$RUNNER_TEMP/AIDEios.xcarchive/Products/Applications/AIDEios.app"
+
       - name: エクスポート（IPA）
         run: |
           xcodebuild -exportArchive \
@@ -165,6 +170,9 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls "$RUNNER_TEMP/export"
+
+      - name: 書き出したIPAの entitlements を検査する
+        run: bash ios/scripts/verify-entitlements.sh "$(ls "$RUNNER_TEMP"/export/*.ipa | head -n 1)"
 
       - name: アップロード（App Store Connect）
         run: |
