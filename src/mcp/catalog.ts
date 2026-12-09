@@ -61,6 +61,7 @@ import {
   assetManagerSalaryLookupTool,
   assetManagerSalaryPreviewTool,
 } from "./tools/salary-agent.ts";
+import { createFurusatoDonationTool, getFurusatoStatusTool } from "./tools/furusato.ts";
 import { researchDeskImportWeeklyReportTool } from "./tools/research-desk.ts";
 import { reportWorkTool, workReportsTool } from "./tools/work-reports.ts";
 import { RENAMED_TOOLS, TOOL_PROFILES } from "./tool-profiles.ts";
@@ -174,6 +175,9 @@ export function buildToolRegistry(): ToolRegistry {
   registry.register(assetManagerSalaryApprovalStatusTool);
   registry.register(assetManagerSalaryCommitTool);
   registry.register(assetManagerSalaryLookupTool);
+  // ふるさと納税の残り枠の確認と寄付の登録（#987。Asset Manager 側は asset-manager#1877）。
+  registry.register(getFurusatoStatusTool);
+  registry.register(createFurusatoDonationTool);
   registry.register(researchDeskImportWeeklyReportTool);
   registry.register(createNotificationTool);
   registry.register(createTaskCandidateTool);

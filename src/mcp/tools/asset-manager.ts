@@ -317,7 +317,7 @@ async function responseBody(response: Response): Promise<unknown> {
  * シークレットはMCPの入力・出力・ログへ出さない。未設定・タイムアウト・接続失敗は状態として返し（`isError` にしない）、
  * 2xx以外だけ `httpFailure` で `isError: true` にする。
  */
-async function callAssetManager(path: string, request: { method: "GET" | "POST" | "PATCH"; body?: unknown }): Promise<ToolResult> {
+export async function callAssetManager(path: string, request: { method: "GET" | "POST" | "PATCH"; body?: unknown }): Promise<ToolResult> {
   const config = await readAssetManagerConfig();
   if (!config) return invalid("未設定（Asset Manager連携用の認証情報がありません）");
 

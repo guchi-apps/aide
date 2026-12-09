@@ -94,6 +94,7 @@ describe("MCPツールの登録簿", () => {
       "stop_activity",
       "update_running_activity",
       "update_activity_record",
+      "create_furusato_donation",
     ]) {
       const properties = tool(name).inputSchema["properties"] as Record<string, unknown>;
       assert.ok(properties["dryRun"], `dryRun が無い: ${name}`);

@@ -82,7 +82,7 @@ export const GROUPS: DestinationGroup[] = [
         id: "asset-manager",
         name: "Asset Manager",
         dir: "both",
-        what: "月額固定費・サブスクを読む／登録・料金追加／請求メールを取り込む／カード引き落とし見込みを読む・確定額で上書き",
+        what: "月額固定費・サブスクを読む／登録・料金追加／請求メールを取り込む／カード引き落とし見込みを読む・確定額で上書き／ふるさと納税の残り枠を読む・寄付を登録",
         uses: [
           "get_fixed_costs",
           "list_subscriptions",
@@ -97,6 +97,8 @@ export const GROUPS: DestinationGroup[] = [
           "get_salary_approval_status",
           "commit_salary",
           "get_salary",
+          "get_furusato_status",
+          "create_furusato_donation",
         ],
       },
     ],
