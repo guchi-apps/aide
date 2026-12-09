@@ -66,6 +66,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `import_payment`（#199） | ChatGPTのスケジュールからAsset Managerへの請求情報（Gmailの請求メール1件）の取り込み | 満たす（下記） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの読み取り〔#345〕にも同じ値を使う。下記） | 作成のみ（下記） |
 | `create_subscription` / `add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（取り込み・サブスクの読み取りと共用。下記） | 作成のみ（下記） |
 | `update_subscription` / `record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
+| `create_furusato_donation`（#987。残り枠の `get_furusato_status` は読み取り） | 利用者が会話で確認した、Asset Managerへのふるさと納税の寄付1件の登録 | 満たす（ふるさと納税を記録できるのは Asset Manager の画面だけで、チャットから登録する口は他に無い） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの登録と共用。下記） | 作成のみ（編集・削除の口なし。誤登録は Asset Manager の画面で消す） |
 | `create_notification` / `create_task_candidate` / `save_daily_brief`（aide#205） | ChatGPTのスケジュールからaide-botへの通知・タスク候補・日次ブリーフの登録 | 満たす（下記） | `AIDE_BOT_TOKEN`（aide-botの `NOTICE_INGEST_TOKEN`。登録専用で、読み取り用は無い） | **例外**（下記。同じ `dedupeKey` は上書き） |
 | `import_weekly_industry_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
 | `import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
@@ -3596,6 +3597,23 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 - **資格情報は増やさない。** 認証は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`
 
 Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expectedName, expectedUpdatedAt?, subscription: {変更する項目だけ} }`、`GET /api/subscriptions` が契約ごとに `updatedAt` を返すこと）で、asset-manager#711 で追加する。**リリース順は asset-manager の main 反映 → AIDE の本番反映。** 先にAIDEだけ出ると、編集系の2ツールは `applied: false`（受け口が無い旨）を返して何も変更しない（読み取り・新規登録・料金追加は影響を受けない）。
+
+## ふるさと納税の残り枠を読む・寄付を登録する（MCP）
+
+`get_furusato_status`（読み取り）と `create_furusato_donation`（書き込み）（#987）は、チャットからふるさと納税の
+寄付を記録し、その年に自己負担2,000円のまま追加で寄付できる見込み額を確かめるための道具である。寄付先の提案は
+呼び出し側のLLMに任せ、AIDEは予算（残り枠）を返すところまでを持つ。
+
+- **残り枠は計算し直さない。** Asset Manager の `GET /api/furusato?year=` が画面（`/furusato`）と同じ `computeQuota` の
+  結果を返し、AIDEはそのまま渡す。`quota.status` が `estimate` なら給与・賞与の見込みを含む推定、`available: false` は
+  年収の記録が無く計算できない年
+- **登録は `POST /api/furusato/donations`。** 送る前に同じ年の寄付を読み、受領日・自治体・金額が同じものがあれば登録せず
+  `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` で押し切る）。登録後は残り枠を読み直して添える。
+  `dryRun: true` は検証だけで送らない
+- 認証・宛先は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` で、新しい環境変数・secret は要らない
+
+**リリース順に注意する。** 受け口は asset-manager#1877（PR #1878）で追加した。**asset-manager の main 反映 → AIDE の本番反映**の順にする。
+先にAIDEだけ出ると、どちらの道具も Asset Manager の404を `isError` で返す（何も登録しない）。
 
 ## 電気代・ガス代を読む（MCP）
 

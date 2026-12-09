@@ -47,6 +47,9 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   get_salary_approval_status: { area: "お金", access: "read" },
   commit_salary: { area: "お金", access: "irreversible" },
   get_salary: { area: "お金", access: "read" },
+  get_furusato_status: { area: "お金", access: "read" },
+  // 削除はこの経路に無い（誤登録は Asset Manager の画面で消す）。
+  create_furusato_donation: { area: "お金", access: "irreversible" },
 
   list_events: { area: "予定・タスク", access: "read" },
   create_event: { area: "予定・タスク", access: "reversible" },
