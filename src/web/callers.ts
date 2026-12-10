@@ -48,6 +48,8 @@ export const CALLERS: Caller[] = [
       "get_salary_approval_status",
       "commit_salary",
       "get_salary",
+      "get_furusato_status",
+      "create_furusato_donation",
       "get_host_status",
       "list_uptime_monitors",
       "get_service_quotas",
