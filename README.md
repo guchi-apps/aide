@@ -3610,6 +3610,8 @@ Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expe
 - **登録は `POST /api/furusato/donations`。** 送る前に同じ年の寄付を読み、受領日・自治体・金額が同じものがあれば登録せず
   `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` で押し切る）。登録後は残り枠を読み直して添える。
   `dryRun: true` は検証だけで送らない
+- **POSTの結果が分からないときは `status: unknown`・`applied: null`**（タイムアウト・切断・503以外の5xx・読めない2xx。#997）。
+  相手に届いて登録された後に応答が切れることがあるので、再送の前に `get_furusato_status` で確かめる
 - 認証・宛先は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` で、新しい環境変数・secret は要らない
 
 **リリース順に注意する。** 受け口は asset-manager#1877（PR #1878）で追加した。**asset-manager の main 反映 → AIDE の本番反映**の順にする。

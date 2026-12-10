@@ -316,8 +316,14 @@ async function responseBody(response: Response): Promise<unknown> {
  * 向こうでは `POST /api/receipts/import`・`GET /api/subscriptions` とも同じ `ZAIM_SYNC_SECRET` で照合される。
  * シークレットはMCPの入力・出力・ログへ出さない。未設定・タイムアウト・接続失敗は状態として返し（`isError` にしない）、
  * 2xx以外だけ `httpFailure` で `isError: true` にする。
+ *
+ * `onNoResponse` は、送ったのに応答を受け取れなかった（タイムアウト・切断）ときだけ呼ぶ。この場合は相手に届いて
+ * 処理が済んでいる可能性があり、書き込む側が「未反映」と言い切らないために使う（#997）。
  */
-export async function callAssetManager(path: string, request: { method: "GET" | "POST" | "PATCH"; body?: unknown }): Promise<ToolResult> {
+export async function callAssetManager(
+  path: string,
+  request: { method: "GET" | "POST" | "PATCH"; body?: unknown; onNoResponse?: () => void },
+): Promise<ToolResult> {
   const config = await readAssetManagerConfig();
   if (!config) return invalid("未設定（Asset Manager連携用の認証情報がありません）");
 
@@ -337,6 +343,7 @@ export async function callAssetManager(path: string, request: { method: "GET" | 
     const responseJson = await responseBody(response);
     return response.ok ? result(responseJson) : httpFailure(response.status, responseJson);
   } catch (cause) {
+    request.onNoResponse?.();
     const reason = cause instanceof Error && cause.name === "AbortError" ? "Asset Managerへの接続がタイムアウトしました" : "Asset Managerへの接続に失敗しました";
     return invalid(reason);
   } finally {

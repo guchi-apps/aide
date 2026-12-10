@@ -92,7 +92,7 @@ Swift の変更はビルドを確かめられないまま渡る。作業ルー�
 
 GitHub Actions に残るのはPRレビュー・CI修復・コンフリクト解消・進捗同期・リリース・デプロイなど。
 ワークフローの実体は `guchi-apps/issue-deck` にあり、このリポジトリの `.github/workflows/` には
-`uses:` で参照する薄い caller だけを置いている（`@workflows/v58`）。
+`uses:` で参照する薄い caller だけを置いている（`@workflows/v59`）。
 
 develop向けPRが `develop` とコンフリクトした場合は、`claude-conflict-resolve.yml`（caller）が
 無人でClaude Codeによる解消を試みる。人が `@claude コンフリクトを解消して` と依頼する必要はない。

@@ -147,6 +147,32 @@ describe("ふるさと納税（#987）", () => {
       assert.equal(parsed(result)["reason"], "寄付額が大きすぎます");
     });
 
+    for (const [label, post] of [
+      ["タイムアウト", async () => Promise.reject(Object.assign(new Error("aborted"), { name: "AbortError" }))],
+      ["切断", async () => Promise.reject(new TypeError("fetch failed"))],
+      ["502", async () => new Response("<html></html>", { status: 502 })],
+      ["読めない2xx", async () => new Response("<html></html>", { status: 200 })],
+    ] as const) {
+      it(`POST が${label}なら、未登録と言い切らない`, async () => {
+        mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) =>
+          init?.method === "POST" ? post() : json(yearBody([])),
+        );
+        const result = parsed(await createFurusatoDonationTool.handler(args, { sessionId: null }));
+        assert.equal(result["status"], "unknown");
+        assert.equal(result["applied"], null);
+        assert.match(String(result["reason"]), /get_furusato_status/);
+      });
+    }
+
+    it("503（切替前の受付拒否）は結果不明にしない", async () => {
+      mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) =>
+        init?.method === "POST" ? json({ status: "error", reason: "準備中" }, 503) : json(yearBody([])),
+      );
+      const result = await createFurusatoDonationTool.handler(args, { sessionId: null });
+      assert.equal(result.isError, true);
+      assert.equal(parsed(result)["status"], "error");
+    });
+
     it("登録後の残り枠が読めなくても、登録の成功は返す", async () => {
       let gets = 0;
       mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
