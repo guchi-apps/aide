@@ -79,7 +79,7 @@ describe("import_payment", () => {
     }
   });
 
-  it("本文のstatusが業務上の値でも、2xx以外なら status: error にそろえる", async () => {
+  it("本文のstatusが業務上の値でも、5xxなら業務上の値を残さず unknown にする", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
     process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
     const fetchMock = mock.method(globalThis, "fetch", async () =>
@@ -88,12 +88,9 @@ describe("import_payment", () => {
     try {
       const result = await assetManagerImportPaymentTool.handler({ gmailMessageId: "message-5xx-json", confidence: 0.9 }, { sessionId: null });
       assert.equal(result.isError, true);
-      assert.deepEqual(parsed(result), {
-        status: "error",
-        reason: "Asset ManagerがHTTP 500を返しました",
-        receiptId: "r-1",
-        httpStatus: 500,
-      });
+      const { reason, ...rest } = parsed(result) as Record<string, unknown>;
+      assert.match(String(reason), /^Asset ManagerがHTTP 500を返しました。取り込めている可能性/);
+      assert.deepEqual(rest, { status: "unknown", applied: null, receiptId: "r-1", httpStatus: 500 });
     } finally {
       fetchMock.mock.restore();
     }
@@ -107,11 +104,11 @@ describe("import_payment", () => {
       try {
         const result = await assetManagerImportPaymentTool.handler({ gmailMessageId: `message-${status}`, confidence: 0.9 }, { sessionId: null });
         assert.equal(result.isError, true);
-        assert.deepEqual(parsed(result), {
-          status: "error",
-          reason: `Asset ManagerがHTTP ${status}を返しました`,
-          httpStatus: status,
-        });
+        const { reason, ...rest } = parsed(result) as Record<string, unknown>;
+        assert.match(String(reason), new RegExp(`^Asset ManagerがHTTP ${status}を返しました`));
+        assert.doesNotMatch(String(reason), /<html>/);
+        // 503 は受け付ける前の拒否。それ以外の5xxは取り込めている可能性が残る（#1000）。
+        assert.deepEqual(rest, status === 503 ? { status: "error", httpStatus: status } : { status: "unknown", applied: null, httpStatus: status });
       } finally {
         fetchMock.mock.restore();
       }
@@ -947,6 +944,30 @@ describe("add_subscription_price", () => {
   });
 });
 
+describe("応答を受け取れなかった書き込み（#1000）", () => {
+  it("作成・料金追加・取り込み・引き落としの確定は unknown と確かめ方を返す", async () => {
+    process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
+    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    const price = { amount: 1080, currency: "JPY", billingCycle: "MONTHLY", billingInterval: 1, billingDay: 15, effectiveFrom: "2026-10-01" };
+    const fetchMock = mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+    try {
+      for (const [tool, args, advice] of [
+        [assetManagerCreateSubscriptionTool, { name: "x", paymentMethodName: "楽天カード", startDate: "2026-09-01", allowDuplicate: true, ...price }, /list_subscriptions/],
+        [assetManagerAddSubscriptionPriceTool, { subscriptionId: 5, ...price }, /priceHistory/],
+        [assetManagerImportPaymentTool, { gmailMessageId: "message-1", confidence: 0.9 }, /同じ gmailMessageId/],
+        [assetManagerConfirmCardWithdrawalTool, { cardId: 1, paymentDate: "2026-10-27", amount: 1000, sourceKey: "<m@example>" }, /同じ sourceKey/],
+      ] as const) {
+        const out = parsed(await tool.handler(args, { sessionId: null })) as Record<string, unknown>;
+        assert.equal(out["status"], "unknown", tool.name);
+        assert.equal(out["applied"], null, tool.name);
+        assert.match(String(out["reason"]), advice);
+      }
+    } finally {
+      fetchMock.mock.restore();
+    }
+  });
+});
+
 describe("create_subscription の重複確認（#642）", () => {
   it("類似名の既存契約があれば登録せず候補を返す。allowDuplicate: true なら登録する", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
@@ -1088,6 +1109,49 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
       } finally {
         mocked.mock.restore();
       }
+    }
+  });
+
+  it("PATCHの結果を確かめられないときは unknown で、未反映と言い切らない（#1000）", async () => {
+    useEnv();
+    const disconnect = async (): Promise<Response> => { throw new TypeError("fetch failed"); };
+    const timeout = async (): Promise<Response> => { throw new DOMException("aborted", "AbortError"); };
+    const gateway = async (): Promise<Response> => new Response("<html>504</html>", { status: 504 });
+    const unreadable = async (): Promise<Response> => new Response("<html>ok</html>", { status: 200 });
+    for (const [patch, isError] of [[disconnect, false], [timeout, false], [gateway, true], [unreadable, false]] as const) {
+      const mocked = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) =>
+        init?.method === "GET" ? new Response(JSON.stringify({ status: "ok", subscriptions: [BEFORE] }), { status: 200 }) : patch(),
+      );
+      try {
+        for (const run of [
+          () => assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", memo: "x" }, { sessionId: null }),
+          () => assetManagerRecordSubscriptionCancellationTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", stage: "considering" }, { sessionId: null }),
+        ]) {
+          const result = await run();
+          assert.equal(result.isError, isError);
+          const out = parsed(result) as Record<string, any>;
+          assert.equal(out.status, "unknown");
+          assert.equal(out.applied, null);
+          assert.equal(out.id, 5);
+          assert.equal(out.before.memo, "個人用");
+          assert.match(out.reason, /list_subscriptions で現在の内容を確かめて/);
+          assert.doesNotMatch(out.reason, /反映されていません/);
+        }
+      } finally {
+        mocked.mock.restore();
+      }
+    }
+  });
+
+  it("503は受け付け前の拒否なので applied: false のまま（#1000）", async () => {
+    useEnv();
+    const { mocked } = fakeAssetManager({ patchStatus: 503 });
+    try {
+      const out = parsed(await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", memo: "x" }, { sessionId: null })) as Record<string, unknown>;
+      assert.equal(out["applied"], false);
+      assert.match(String(out["reason"]), /変更は反映されていません/);
+    } finally {
+      mocked.mock.restore();
     }
   });
 

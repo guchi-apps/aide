@@ -1,5 +1,5 @@
 import type { Tool, ToolResult } from "../types.ts";
-import { callAssetManager } from "./asset-manager.ts";
+import { callAssetManager, writeAssetManager } from "./asset-manager.ts";
 
 /**
  * ふるさと納税の残り枠確認と寄付の登録（#987。Asset Manager 側の受け口は asset-manager#1877）。
@@ -158,7 +158,9 @@ export const createFurusatoDonationTool: Tool = {
     "登録前に同じ年の寄付を読み、受領日・自治体・金額が同じ寄付があれば登録せず status: duplicateCandidates と候補を返す（別の寄付なら allowDuplicate: true で再実行）。" +
     "dryRun: true なら検証だけ行い、送る内容（payload）を返して登録しない。" +
     "成功すると status: ok・applied: true・登録した donation と、登録後の残り枠 quota（get_furusato_status と同じ形）を返す。" +
-    "入力の誤りは status: error と reason を返し、何も登録しない。",
+    "入力の誤りは status: error と reason を返し、何も登録しない。" +
+    "status: unknown・applied: null は、送ったが結果を確かめられなかった（タイムアウト・切断・5xxなど）という意味で、登録できている可能性がある。" +
+    "「登録できなかった」と答えず、再実行する前に get_furusato_status で寄付一覧を確かめる（確かめずに allowDuplicate: true で再送しない）。",
   inputSchema: {
     type: "object",
     properties: {
@@ -213,9 +215,15 @@ export const createFurusatoDonationTool: Tool = {
       }
     }
 
-    const created = await callAssetManager("/api/furusato/donations", { method: "POST", body: payload });
+    // 応答なし・5xx・読めない2xxは、登録が済んでいる可能性があるので「未登録」と言い切らない（#997）。
+    const { unknown, response: created } = await writeAssetManager(
+      "/api/furusato/donations",
+      { method: "POST", body: payload },
+      "寄付は登録できている可能性があります。再実行する前に get_furusato_status で寄付一覧を確かめてください",
+    );
+    if (unknown) return created;
     const createdBody = parseBody(created);
-    // 入力エラー（400）・連携の失敗はそのまま返す。未設定・接続失敗には登録されていないことを明示する。
+    // 入力エラー（400）などの2xx以外はそのまま返す。未設定には登録されていないことを明示する。
     if (created.isError || !createdBody) return created;
     if (createdBody["status"] !== "ok") return result({ ...createdBody, applied: false });
 
