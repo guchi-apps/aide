@@ -1,5 +1,5 @@
 import type { Tool, ToolResult } from "../types.ts";
-import { callAssetManager } from "./asset-manager.ts";
+import { callAssetManager, writeAssetManager } from "./asset-manager.ts";
 
 /**
  * ふるさと納税の残り枠確認と寄付の登録（#987。Asset Manager 側の受け口は asset-manager#1877）。
@@ -149,20 +149,6 @@ function findSameDonations(donations: unknown, payload: Record<string, unknown>)
   });
 }
 
-/** 登録できたか分からない結果。`isError` は元の応答に合わせる（MCPアクセスの記録が見るため）。 */
-function unknownOutcome(response: ToolResult, body: Record<string, unknown> | null): ToolResult {
-  const reason = typeof body?.["reason"] === "string" ? body["reason"] : "Asset Managerの応答を読めませんでした";
-  return {
-    ...result({
-      ...body,
-      status: "unknown",
-      applied: null,
-      reason: `${reason}。寄付は登録できている可能性があります。再実行する前に get_furusato_status で寄付一覧を確かめてください`,
-    }),
-    isError: response.isError,
-  };
-}
-
 export const createFurusatoDonationTool: Tool = {
   name: "create_furusato_donation",
   description:
@@ -229,20 +215,14 @@ export const createFurusatoDonationTool: Tool = {
       }
     }
 
-    let noResponse = false;
-    const created = await callAssetManager("/api/furusato/donations", {
-      method: "POST",
-      body: payload,
-      onNoResponse: () => {
-        noResponse = true;
-      },
-    });
-    const createdBody = parseBody(created);
     // 応答なし・5xx・読めない2xxは、登録が済んでいる可能性があるので「未登録」と言い切らない（#997）。
-    // 503 は Asset Manager が受け付ける前に断る（明細ラボからの切替が未完了）ので、未登録の側に入れる。
-    const httpStatus = createdBody?.["httpStatus"];
-    const serverFailure = typeof httpStatus === "number" && httpStatus >= 500 && httpStatus !== 503;
-    if (noResponse || serverFailure || (!created.isError && !createdBody)) return unknownOutcome(created, createdBody);
+    const { unknown, response: created } = await writeAssetManager(
+      "/api/furusato/donations",
+      { method: "POST", body: payload },
+      "寄付は登録できている可能性があります。再実行する前に get_furusato_status で寄付一覧を確かめてください",
+    );
+    if (unknown) return created;
+    const createdBody = parseBody(created);
     // 入力エラー（400）などの2xx以外はそのまま返す。未設定には登録されていないことを明示する。
     if (created.isError || !createdBody) return created;
     if (createdBody["status"] !== "ok") return result({ ...createdBody, applied: false });

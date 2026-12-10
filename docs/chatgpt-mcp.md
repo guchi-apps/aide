@@ -68,6 +68,9 @@ ChatGPT定期タスクは、Gmailから抽出した明細を `import_payment` �
 - `receiptId` は Asset Manager の応答をそのまま返す（`duplicate` でも含まれる）
 - **リリース順**: 旧版のAsset Managerは `review` を無視して自動登録に進みうるので、asset-manager#1216 の本番反映後に本番へ出す
 
+**結果が分からないとき（#1000）。** タイムアウト・切断・503以外の5xxなどは `status: unknown`・`applied: null` を返す。
+取り込めている可能性があるので失敗と決めつけず、同じ `gmailMessageId` で再送する（取り込み済みなら `duplicate`）。
+
 ツールの `description` にも同じ線引きを書いている。定期タスクのプロンプト側にも同じ線引きを入れる
 （ユーザー自身がChatGPTの画面で直す）。
 
