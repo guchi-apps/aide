@@ -351,6 +351,44 @@ export async function callAssetManager(
   }
 }
 
+/**
+ * Asset Manager への書き込み。**結果を確かめられなかったときは「未反映」と言い切らない**（#997・#1000）。
+ *
+ * 応答なし（タイムアウト・切断）・503以外の5xx・読めない2xxは、書き込みが済んでいる可能性があるので
+ * `status: unknown`・`applied: null` にし、`advice`（再実行の前に何を確かめるか）を添える。
+ * 503 は Asset Manager が受け付ける前に断る応答なので、未反映の側に入れる。
+ * `isError` は元の応答に合わせる（MCPアクセスの記録が見るため）。それ以外の応答はそのまま返す。
+ */
+export async function writeAssetManager(
+  path: string,
+  request: { method: "POST" | "PATCH"; body: unknown },
+  advice: string,
+): Promise<{ unknown: boolean; response: ToolResult }> {
+  let noResponse = false;
+  const response = await callAssetManager(path, {
+    ...request,
+    onNoResponse: () => {
+      noResponse = true;
+    },
+  });
+  const parsed = parseToolBody(response);
+  const body = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  const httpStatus = body?.["httpStatus"];
+  const serverFailure = typeof httpStatus === "number" && httpStatus >= 500 && httpStatus !== 503;
+  if (!noResponse && !serverFailure && (response.isError || body)) return { unknown: false, response };
+
+  const reason = typeof body?.["reason"] === "string" ? body["reason"] : "Asset Managerの応答を読めませんでした";
+  return {
+    unknown: true,
+    response: { ...result({ ...body, status: "unknown", applied: null, reason: `${reason}。${advice}` }), isError: response.isError },
+  };
+}
+
+/** 書き込みツールの説明に添える、`status: unknown` の読み方。 */
+const UNKNOWN_OUTCOME_NOTE =
+  "status: unknown・applied: null は、送ったが結果を確かめられなかった（タイムアウト・切断・5xxなど）という意味で、反映されている可能性がある。" +
+  "「失敗した」「反映されていない」と答えず、reason のとおりに確かめてから再実行する。";
+
 export const assetManagerImportPaymentTool: Tool = {
   name: "import_payment",
   description:
@@ -374,7 +412,8 @@ export const assetManagerImportPaymentTool: Tool = {
     "（合わないと確認待ちになる）。items を渡すときは name と amount を省ける（amount は品目の合計になる）。" +
     "review: true を付けると、分類・信頼度によらず確認待ちで作り、確定も家計簿への登録もしない（place・amount も省ける）。" +
     "利用者がAsset Managerのレシート編集画面（/receipts/<receiptId>）で品目・カテゴリを直してから確定する流れに使う。" +
-    "receiptId は duplicate の結果にも含まれるので、同じレシートを開き直すのに使える。",
+    "receiptId は duplicate の結果にも含まれるので、同じレシートを開き直すのに使える。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -466,7 +505,12 @@ export const assetManagerImportPaymentTool: Tool = {
     const payload = buildPayload(args);
     if (typeof payload === "string") return invalid(payload);
 
-    return callAssetManager("/api/receipts/import", { method: "POST", body: payload });
+    const { response } = await writeAssetManager(
+      "/api/receipts/import",
+      { method: "POST", body: payload },
+      "取り込めている可能性があります。再実行するときは同じ gmailMessageId のまま送り、duplicate なら取り込み済みです",
+    );
+    return response;
   },
 };
 
@@ -609,7 +653,8 @@ export const assetManagerCreateSubscriptionTool: Tool = {
     "料金は「1回あたりの請求額」を amount に入れ、プラン名が分かるときは planName に入れ（メモと分ける）、プラン変更・値上げはこのツールで作り直さず add_subscription_price を使う。" +
     "登録前に同名・類似名の既存契約（解約済みを含む）を自動で確認し、候補があれば登録せず status: duplicateCandidates と候補を返す。" +
     "既存契約の名前・メモ・終了日・解約情報の更新はこのツールではなく update_subscription / record_subscription_cancellation を使う。" +
-    "実行すると契約と初回料金が作成されるため、内容を利用者に確認してから呼ぶ。",
+    "実行すると契約と初回料金が作成されるため、内容を利用者に確認してから呼ぶ。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -659,7 +704,12 @@ export const assetManagerCreateSubscriptionTool: Tool = {
         });
       }
     }
-    return callAssetManager("/api/subscriptions", { method: "POST", body: payload });
+    const { response } = await writeAssetManager(
+      "/api/subscriptions",
+      { method: "POST", body: payload },
+      "契約は登録できている可能性があります。再実行する前に list_subscriptions（includeEnded: true）で同じ契約が無いか確かめ、確かめずに allowDuplicate: true で再送しないでください",
+    );
+    return response;
   },
 };
 
@@ -670,7 +720,8 @@ export const assetManagerAddSubscriptionPriceTool: Tool = {
     "Asset Managerの既存サブスクへ、プラン変更・値上げ・値下げ後の料金を履歴として追加する書き込みツール。" +
     "既存料金を上書きしない。プラン変更のときは新しいプラン名を planName に入れる（変更理由は memo）。対象は list_subscriptions の id で指定し、適用開始日 effectiveFrom を必ず指定する。" +
     "同じ適用開始日の料金は追加できない。既存の適用開始日は list_subscriptions を includeHistory: true で呼んで priceHistory の effectiveFrom を確かめる。" +
-    "内容を利用者に確認してから呼ぶ。",
+    "内容を利用者に確認してから呼ぶ。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -691,7 +742,12 @@ export const assetManagerAddSubscriptionPriceTool: Tool = {
   handler: async (args) => {
     const payload = buildAddSubscriptionPricePayload(args);
     if (typeof payload === "string") return invalid(payload);
-    return callAssetManager(`/api/subscriptions/${payload["subscriptionId"]}/prices`, { method: "POST", body: { price: payload["price"] } });
+    const { response } = await writeAssetManager(
+      `/api/subscriptions/${payload["subscriptionId"]}/prices`,
+      { method: "POST", body: { price: payload["price"] } },
+      "料金は追加できている可能性があります。再実行する前に list_subscriptions（includeHistory: true）の priceHistory で、同じ effectiveFrom の料金が無いか確かめてください",
+    );
+    return response;
   },
 };
 
@@ -861,7 +917,8 @@ function effectivePatch(before: SubscriptionRecord, patch: SubscriptionPatch): S
 
 /**
  * 契約を更新する共通の流れ。対象の確認 → 変更前の取得 → 検証 → PATCH → 再取得。
- * どの段階で失敗しても `applied: false` を返し、誤って「更新した」と読めないようにする。
+ * 反映されていないと分かる失敗は `applied: false` を返し、誤って「更新した」と読めないようにする。
+ * PATCH の結果を確かめられなかったときだけは `status: unknown`・`applied: null`（#1000）。
  */
 async function updateSubscription(
   target: { subscriptionId: number; expectedName: string },
@@ -898,14 +955,22 @@ async function updateSubscription(
     return result({ status: "error", applied: false, reason: "endDate は startDate 以後の日付にしてください" });
   }
 
-  const response = await callAssetManager(`/api/subscriptions/${target.subscriptionId}`, {
-    method: "PATCH",
-    body: {
-      expectedName: String(before["name"]),
-      ...(typeof before["updatedAt"] === "string" ? { expectedUpdatedAt: before["updatedAt"] } : {}),
-      subscription: changed,
+  const { unknown, response } = await writeAssetManager(
+    `/api/subscriptions/${target.subscriptionId}`,
+    {
+      method: "PATCH",
+      body: {
+        expectedName: String(before["name"]),
+        ...(typeof before["updatedAt"] === "string" ? { expectedUpdatedAt: before["updatedAt"] } : {}),
+        subscription: changed,
+      },
     },
-  });
+    "変更は反映されている可能性があります。再実行する前に list_subscriptions で現在の内容を確かめてください",
+  );
+  // 何を変えようとしたかと変更前の値を添え、確認のときに見比べられるようにする。
+  if (unknown) {
+    return { ...result({ ...(parseToolBody(response) as object), id: target.subscriptionId, changedFields, before: snapshotOf(before) }), isError: response.isError };
+  }
   const body = parseToolBody(response) as Record<string, unknown> | null;
   if (response.isError || !body || body["status"] === "error") {
     return withNotApplied(response, response.isError ? "更新に失敗しました" : undefined);
@@ -960,7 +1025,8 @@ export const assetManagerUpdateSubscriptionTool: Tool = {
     "支払方法を変えるときは適用開始日 paymentMethodEffectiveFrom も渡す（支払方法の履歴に1件追加される）。" +
     "labels は渡した配列で置き換える（全件を渡す）。endDate: null で終了日を消す。memo: null でメモを消す。" +
     "同じ内容での再実行は status: unchanged で何も変えない。結果は status・applied・変更前後（before/after）を返し、" +
-    "失敗時は applied: false で未反映を明示する。これは台帳の更新で、事業者サイトでの契約・解約そのものは行わない。",
+    "反映されていない失敗は applied: false で明示する。これは台帳の更新で、事業者サイトでの契約・解約そのものは行わない。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -1000,7 +1066,8 @@ export const assetManagerRecordSubscriptionCancellationTool: Tool = {
     "利用が終わった（ENDED）状態は終了日が過ぎれば自動でなるので、別途記録しない。" +
     "解約を取り消すときは update_subscription（cancelPlanned: false・autoRenew: true・endDate: null）を使う。" +
     "メモは既存の内容を残して1行追記する。同じ内容の再実行は status: unchanged。" +
-    "呼ぶ前に list_subscriptions で対象を確かめ、subscriptionId と expectedName が一致しないと変更しない。内容を利用者に確認してから呼ぶ。",
+    "呼ぶ前に list_subscriptions で対象を確かめ、subscriptionId と expectedName が一致しないと変更しない。内容を利用者に確認してから呼ぶ。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -1103,7 +1170,8 @@ export const assetManagerConfirmCardWithdrawalTool: Tool = {
     "sourceKey にはメールの Message-ID など、そのメールを一意に表す値を入れる。これが冪等キーで、" +
     "同じ sourceKey・同じ内容の再送は何も変えない（result: unchanged）。同じ sourceKey で内容が違うと取り違えの疑いとして上書きせず status: error を返す。" +
     "同じカード・同じ引き落とし日に別の sourceKey で届いたときは、新しいほうを正として上書きする（result: replaced。前の額は previousAmountJpy）。" +
-    "元の見込みへ戻す操作はこのツールには無い。",
+    "元の見込みへ戻す操作はこのツールには無い。" +
+    UNKNOWN_OUTCOME_NOTE,
   inputSchema: {
     type: "object",
     properties: {
@@ -1161,6 +1229,11 @@ export const assetManagerConfirmCardWithdrawalTool: Tool = {
       payload["note"] = note;
     }
 
-    return callAssetManager("/api/card-withdrawals", { method: "POST", body: payload });
+    const { response } = await writeAssetManager(
+      "/api/card-withdrawals",
+      { method: "POST", body: payload },
+      "確定額は上書きできている可能性があります。再実行する前に list_card_withdrawals の source・confirmation を確かめ、再実行するときは同じ sourceKey・同じ内容で送ってください",
+    );
+    return response;
   },
 };

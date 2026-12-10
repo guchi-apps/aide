@@ -3519,7 +3519,8 @@ Asset Managerの突合せタブでカードの連携明細の金額に合わせ�
 ならず、**項目が黙って捨てられて通常の明細として扱われ**、外貨の請求が概算にならずZaimへ自動登録
 されうる。**asset-manager の main 反映 → AIDE の本番反映**の順にする。
 
-Asset ManagerのレスポンスJSON（`status`、`receiptId`、`zaimMoneyId`、`reason` 等）は加工せず返す。
+Asset ManagerのレスポンスJSON（`status`、`receiptId`、`zaimMoneyId`、`reason` 等）は加工せず返す
+（送った結果を確かめられなかったときだけ `status: unknown`。下の「結果が分からない書き込み」）。
 認証用の `ZAIM_SYNC_SECRET` は `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` としてAIDE側だけが保持し、
 MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANAGER_URL`（既定は
 `https://asset.gucchii.com`）で指定する。デプロイ時のsecret/variable配線は
@@ -3593,10 +3594,19 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 - **対象は契約の項目だけ。** 料金履歴・支払方法の履歴は書き換えず、支払方法を変えるときは適用開始日つきで履歴を1件足す。**削除は持たない**
 - **指定した項目だけ変更する。** 未指定の項目と料金履歴は保持する。同じ内容の再実行は `unchanged` で何も送らない
 - **誤更新の防止。** `subscriptionId` と `expectedName`（契約名）の両方が一致しなければ変更しない。送る直前に一覧を引き直した `updatedAt` を `expectedUpdatedAt` として添え、Asset Manager が競合（409）を拒否する。日付の形式・開始日と終了日の前後はAIDEと Asset Manager の両方で検証する。対象の契約は `ZAIM_SYNC_USER_EMAIL` で決まる1ユーザーのものだけで、他ユーザーの契約は見えない
-- **結果を明示する。** `status`・`applied`・対象 `id`・変更前後（`before`/`after`。更新後に一覧を再取得した値）を返し、失敗時は `applied: false` と「変更は反映されていません」を返す
+- **結果を明示する。** `status`・`applied`・対象 `id`・変更前後（`before`/`after`。更新後に一覧を再取得した値）を返し、反映されていないと分かる失敗は `applied: false` と「変更は反映されていません」を返す（結果が分からないときは次節）
 - **資格情報は増やさない。** 認証は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`
 
 Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expectedName, expectedUpdatedAt?, subscription: {変更する項目だけ} }`、`GET /api/subscriptions` が契約ごとに `updatedAt` を返すこと）で、asset-manager#711 で追加する。**リリース順は asset-manager の main 反映 → AIDE の本番反映。** 先にAIDEだけ出ると、編集系の2ツールは `applied: false`（受け口が無い旨）を返して何も変更しない（読み取り・新規登録・料金追加は影響を受けない）。
+
+## 結果が分からない書き込み（Asset Manager向け）
+
+Asset Managerへの書き込み（`import_payment`・`create_subscription`・`add_subscription_price`・`update_subscription`・
+`record_subscription_cancellation`・`confirm_card_withdrawal`・`create_furusato_donation`）は、**送った結果を確かめられ
+なかったとき `status: unknown`・`applied: null`** を返す（#997・#1000）。対象はタイムアウト・切断・503以外の5xx・
+読めない2xx。相手に届いて処理された後に応答が切れることがあるので「未反映」と言い切らず、`reason` で再実行の前に
+確かめる方法を伝える。503は受け付ける前に断る応答なので未反映として扱う。判定は
+`src/mcp/tools/asset-manager.ts` の `writeAssetManager` にまとめてあり、書き込みを足すときはこれを通す。
 
 ## ふるさと納税の残り枠を読む・寄付を登録する（MCP）
 
@@ -3610,8 +3620,7 @@ Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expe
 - **登録は `POST /api/furusato/donations`。** 送る前に同じ年の寄付を読み、受領日・自治体・金額が同じものがあれば登録せず
   `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` で押し切る）。登録後は残り枠を読み直して添える。
   `dryRun: true` は検証だけで送らない
-- **POSTの結果が分からないときは `status: unknown`・`applied: null`**（タイムアウト・切断・503以外の5xx・読めない2xx。#997）。
-  相手に届いて登録された後に応答が切れることがあるので、再送の前に `get_furusato_status` で確かめる
+- **POSTの結果が分からないときは `status: unknown`・`applied: null`**（前節）。再送の前に `get_furusato_status` で確かめる
 - 認証・宛先は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` で、新しい環境変数・secret は要らない
 
 **リリース順に注意する。** 受け口は asset-manager#1877（PR #1878）で追加した。**asset-manager の main 反映 → AIDE の本番反映**の順にする。
