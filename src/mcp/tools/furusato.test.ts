@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type { ToolResult } from "../types.ts";
-import { buildDonationPayload, createFurusatoDonationTool, getFurusatoStatusTool } from "./furusato.ts";
+import { buildDonationPayload, createFurusatoDonationTool, donationSourceKey, getFurusatoStatusTool } from "./furusato.ts";
 
 const SECRET = "test-asset-manager-secret";
 const BASE = "https://asset.example.test";
@@ -91,7 +91,7 @@ describe("ふるさと納税（#987）", () => {
     it("dryRun は何も送らない", async () => {
       const fetchMock = mock.method(globalThis, "fetch", async () => json({}));
       const result = await createFurusatoDonationTool.handler({ ...args, dryRun: true }, { sessionId: null });
-      assert.deepEqual(parsed(result), { status: "dryRun", applied: false, payload: args });
+      assert.deepEqual(parsed(result), { status: "dryRun", applied: false, payload: { ...args, sourceKey: donationSourceKey(args, 1) } });
       assert.equal(fetchMock.mock.callCount(), 0);
     });
 
@@ -100,7 +100,7 @@ describe("ふるさと納税（#987）", () => {
       mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
         calls.push(`${init?.method} ${String(input)}`);
         if (init?.method === "POST") {
-          assert.deepEqual(JSON.parse(String(init.body)), args);
+          assert.deepEqual(JSON.parse(String(init.body)), { ...args, sourceKey: donationSourceKey(args, 1) });
           return json({ status: "ok", donation: { ...EXISTING, id: "d2", ...args } }, 201);
         }
         return json(yearBody([EXISTING], calls.length > 1 ? { ...QUOTA, remaining: 50000 } : QUOTA));
@@ -124,6 +124,7 @@ describe("ふるさと納税（#987）", () => {
       const result = parsed(await createFurusatoDonationTool.handler(args, { sessionId: null }));
       assert.equal(result["status"], "duplicateCandidates");
       assert.equal(result["applied"], false);
+      assert.equal(result["nextOccurrence"], 2);
       assert.equal(fetchMock.mock.callCount(), 1);
     });
 
@@ -133,9 +134,59 @@ describe("ふるさと納税（#987）", () => {
         methods.push(String(init?.method));
         return init?.method === "POST" ? json({ status: "ok", donation: EXISTING }, 201) : json(yearBody([EXISTING]));
       });
-      const result = parsed(await createFurusatoDonationTool.handler({ ...args, allowDuplicate: true }, { sessionId: null }));
+      const result = parsed(await createFurusatoDonationTool.handler({ ...args, allowDuplicate: true, occurrence: 2 }, { sessionId: null }));
       assert.deepEqual(methods, ["POST", "GET"]);
       assert.equal(result["applied"], true);
+    });
+
+    it("冪等キーは同じ寄付なら同じ、occurrence や内容が違えば別になる（#1006）", () => {
+      const key = donationSourceKey(args, 1);
+      assert.ok(key.length <= 191);
+      assert.equal(donationSourceKey({ ...args, municipality: "宮崎県　都城市", returnItem: "牛肉" }, 1), key);
+      assert.notEqual(donationSourceKey(args, 2), key);
+      assert.notEqual(donationSourceKey({ ...args, amount: 20001 }, 1), key);
+      assert.notEqual(donationSourceKey({ ...args, donatedAt: "2026-06-02" }, 1), key);
+    });
+
+    it("同じ allowDuplicate の呼び出しの再送は同じキーを送り、unchanged は新規登録と答えない（#1006）", async () => {
+      const keys: unknown[] = [];
+      mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
+        if (init?.method !== "POST") return json(yearBody([EXISTING]));
+        const { sourceKey } = JSON.parse(String(init.body)) as { sourceKey: string };
+        const created = !keys.includes(sourceKey);
+        keys.push(sourceKey);
+        return json({ status: "ok", result: created ? "created" : "unchanged", donation: EXISTING }, created ? 201 : 200);
+      });
+      const call = { ...args, allowDuplicate: true, occurrence: 2 };
+      const first = parsed(await createFurusatoDonationTool.handler(call, { sessionId: null }));
+      const second = parsed(await createFurusatoDonationTool.handler(call, { sessionId: null }));
+      assert.equal(keys[0], keys[1]);
+      assert.equal(first["status"], "ok");
+      assert.equal(first["applied"], true);
+      assert.equal(second["status"], "unchanged");
+      assert.equal(second["applied"], false);
+      assert.equal((second["donation"] as { id: string }).id, "d1");
+      assert.deepEqual(second["quota"], QUOTA);
+    });
+
+    it("allowDuplicate で occurrence が無い・不正な occurrence は何も送らない（#1006）", async () => {
+      const fetchMock = mock.method(globalThis, "fetch", async () => json({}));
+      for (const extra of [{ allowDuplicate: true }, { allowDuplicate: true, occurrence: 1 }, { occurrence: 0 }, { occurrence: 1.5 }]) {
+        const result = parsed(await createFurusatoDonationTool.handler({ ...args, ...extra }, { sessionId: null }));
+        assert.equal(result["status"], "error");
+        assert.equal(result["applied"], false);
+      }
+      assert.equal(fetchMock.mock.callCount(), 0);
+    });
+
+    it("削除済みの寄付と同じキー（409）は、occurrence で登録し直す案内にする（#1006）", async () => {
+      mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) =>
+        init?.method === "POST" ? json({ status: "error", reason: "別の sourceKey で送ってください" }, 409) : json(yearBody([])),
+      );
+      const result = await createFurusatoDonationTool.handler(args, { sessionId: null });
+      assert.equal(result.isError, true);
+      assert.equal(parsed(result)["applied"], false);
+      assert.match(String(parsed(result)["reason"]), /occurrence/);
     });
 
     it("Asset Manager の入力エラー（400）は isError で理由を返す", async () => {

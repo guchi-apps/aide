@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Tool, ToolResult } from "../types.ts";
 import { callAssetManager, writeAssetManager } from "./asset-manager.ts";
 
@@ -17,6 +18,7 @@ const CERTIFICATE_STATUSES = ["notReceived", "received", "notNeeded"] as const;
 const TEXT_LIMITS = { returnItem: 100, category: 50, portalSite: 50, memo: 2000 } as const;
 const MAX_MUNICIPALITY_LENGTH = 100;
 const MAX_AMOUNT = 100_000_000;
+const MAX_OCCURRENCE = 99;
 
 function result(payload: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }], isError: false };
@@ -134,6 +136,18 @@ export function buildDonationPayload(args: Record<string, unknown>): Record<stri
   return payload;
 }
 
+/**
+ * 寄付1件の冪等キー（#1006。Asset Manager 側は asset-manager#1897）。
+ *
+ * **呼び出しの引数だけから決める。** 登録済みの件数などその時点の状態を混ぜると、保存後の再送が別のキーになって
+ * 二重に登録される。同じ受領日・自治体・金額の別の寄付は、呼び出し側が `occurrence`（何件目か）で区別する。
+ * 返礼品名やメモは会話の再送で言い回しが変わりうるので含めない（重複の確認と同じ3項目）。
+ */
+export function donationSourceKey(payload: Record<string, unknown>, occurrence: number): string {
+  const identity = [payload["donatedAt"], normalizeName(String(payload["municipality"])), payload["amount"], occurrence];
+  return `aide:furusato:${createHash("sha256").update(JSON.stringify(identity)).digest("hex")}`;
+}
+
 /** 同じ受領日・自治体・金額の寄付。会話の再送で二重に登録しないための確認に使う。 */
 function findSameDonations(donations: unknown, payload: Record<string, unknown>): unknown[] {
   if (!Array.isArray(donations)) return [];
@@ -155,12 +169,14 @@ export const createFurusatoDonationTool: Tool = {
     "Asset Managerへふるさと納税の寄付を1件登録する書き込みツール。既存の寄付の編集・削除はできない（誤登録は Asset Manager の画面 /furusato で直す）。" +
     "実行すると寄付が記録され残り枠が減るため、自治体・金額・受領日などの内容を利用者に確認してから呼ぶ。" +
     "donatedAt は寄附金受領証明書に載る受領日（決済が完了した日）で、その年が控除の対象年になる。" +
-    "登録前に同じ年の寄付を読み、受領日・自治体・金額が同じ寄付があれば登録せず status: duplicateCandidates と候補を返す（別の寄付なら allowDuplicate: true で再実行）。" +
+    "登録前に同じ年の寄付を読み、受領日・自治体・金額が同じ寄付があれば登録せず status: duplicateCandidates と候補を返す（別の寄付なら allowDuplicate: true と occurrence を指定して再実行）。" +
+    "受領日・自治体・金額と occurrence が同じ呼び出しは同じ寄付として扱われ、何度送っても1件しか登録されない。" +
+    "保存済みだった場合は status: unchanged・applied: false と保存されている donation を返すので、「新しく登録した」と答えない。" +
     "dryRun: true なら検証だけ行い、送る内容（payload）を返して登録しない。" +
     "成功すると status: ok・applied: true・登録した donation と、登録後の残り枠 quota（get_furusato_status と同じ形）を返す。" +
     "入力の誤りは status: error と reason を返し、何も登録しない。" +
     "status: unknown・applied: null は、送ったが結果を確かめられなかった（タイムアウト・切断・5xxなど）という意味で、登録できている可能性がある。" +
-    "「登録できなかった」と答えず、再実行する前に get_furusato_status で寄付一覧を確かめる（確かめずに allowDuplicate: true で再送しない）。",
+    "「登録できなかった」と答えず、get_furusato_status で寄付一覧を確かめる。再実行するなら occurrence などの引数を変えない。",
   inputSchema: {
     type: "object",
     properties: {
@@ -183,7 +199,15 @@ export const createFurusatoDonationTool: Tool = {
         description: "寄附金受領証明書の状況。notReceived=未取得 / received=取得済み / notNeeded=不要（ワンストップ）。省略時は Asset Manager の既定（未取得）。",
       },
       memo: { type: ["string", "null"], maxLength: TEXT_LIMITS.memo, description: "メモ。任意。" },
-      allowDuplicate: { type: "boolean", description: "受領日・自治体・金額が同じ寄付があっても登録するときだけ true。" },
+      allowDuplicate: { type: "boolean", description: "受領日・自治体・金額が同じ別の寄付があっても登録するときだけ true。occurrence（2以上）も必ず指定する。" },
+      occurrence: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_OCCURRENCE,
+        description:
+          "受領日・自治体・金額が同じ寄付のうち何件目か。省略時は1。2件目以降を登録するときだけ指定する（duplicateCandidates の nextOccurrence が目安）。" +
+          "同じ寄付を送り直すときは値を変えない（変えると二重に登録される）。",
+      },
       dryRun: { type: "boolean", description: "true なら検証だけ行い、登録しない。" },
     },
     required: ["donatedAt", "municipality", "amount"],
@@ -195,22 +219,33 @@ export const createFurusatoDonationTool: Tool = {
     for (const flag of ["allowDuplicate", "dryRun"] as const) {
       if (args[flag] !== undefined && typeof args[flag] !== "boolean") return invalid(`${flag} は true / false で指定してください`);
     }
-    if (args["dryRun"] === true) return result({ status: "dryRun", applied: false, payload });
+    const occurrence = args["occurrence"] ?? 1;
+    if (typeof occurrence !== "number" || !Number.isInteger(occurrence) || occurrence < 1 || occurrence > MAX_OCCURRENCE) {
+      return invalid(`occurrence は1〜${MAX_OCCURRENCE}の整数で指定してください`);
+    }
+    if (args["allowDuplicate"] === true && occurrence < 2) {
+      return invalid("allowDuplicate: true のときは occurrence（同じ受領日・自治体・金額の何件目か。2以上）も指定してください");
+    }
+    const body = { ...payload, sourceKey: donationSourceKey(payload, occurrence) };
+    if (args["dryRun"] === true) return result({ status: "dryRun", applied: false, payload: body });
 
     // 受領日はUTCの0時として保存され、年は受領日の年になる（Asset Manager の `year` の導出と同じ）。
     const year = Number(String(payload["donatedAt"]).slice(0, 4));
 
     if (args["allowDuplicate"] !== true) {
       const listed = await callAssetManager(yearPath(year), { method: "GET" });
-      const body = parseBody(listed);
-      if (listed.isError || body?.["status"] !== "ok") return listed;
-      const candidates = findSameDonations(body["donations"], payload);
+      const listedBody = parseBody(listed);
+      if (listed.isError || listedBody?.["status"] !== "ok") return listed;
+      const candidates = findSameDonations(listedBody["donations"], payload);
       if (candidates.length > 0) {
         return result({
           status: "duplicateCandidates",
           applied: false,
-          reason: "受領日・自治体・金額が同じ寄付が登録済みのため登録していません。別の寄付なら allowDuplicate: true で再実行してください",
+          reason:
+            "受領日・自治体・金額が同じ寄付が登録済みのため登録していません。別の寄付だと利用者に確認できたら allowDuplicate: true と occurrence で再実行してください。" +
+            "直前の登録が status: unknown だった場合、候補はその送信で登録できたものの可能性があります",
           candidates,
+          nextOccurrence: candidates.length + 1,
         });
       }
     }
@@ -218,22 +253,39 @@ export const createFurusatoDonationTool: Tool = {
     // 応答なし・5xx・読めない2xxは、登録が済んでいる可能性があるので「未登録」と言い切らない（#997）。
     const { unknown, response: created } = await writeAssetManager(
       "/api/furusato/donations",
-      { method: "POST", body: payload },
-      "寄付は登録できている可能性があります。再実行する前に get_furusato_status で寄付一覧を確かめてください",
+      { method: "POST", body },
+      "寄付は登録できている可能性があります。get_furusato_status で寄付一覧を確かめてください。再実行するなら occurrence などの引数を変えないでください",
     );
     if (unknown) return created;
     const createdBody = parseBody(created);
+    // 409は、同じキーの寄付が画面で削除済み。Asset Manager の理由はキーの差し替えを促すので、このツールの引数で言い直す。
+    if (createdBody?.["httpStatus"] === 409) {
+      const reason =
+        "この内容（受領日・自治体・金額・occurrence）で登録した寄付は Asset Manager の画面で削除されているため、登録していません。" +
+        "登録し直すと利用者に確認できたら、occurrence を大きくして再実行してください";
+      return { ...result({ ...createdBody, applied: false, reason }), isError: true };
+    }
     // 入力エラー（400）などの2xx以外はそのまま返す。未設定には登録されていないことを明示する。
     if (created.isError || !createdBody) return created;
     if (createdBody["status"] !== "ok") return result({ ...createdBody, applied: false });
+
+    // 同じキーの寄付が保存済みで、今回は何も書いていない（送った内容で上書きもしない）。
+    const unchanged = createdBody["result"] === "unchanged";
 
     // 登録後の残り枠。読めなくても登録は済んでいるので、成功として返し理由だけ添える。
     const after = await callAssetManager(yearPath(year), { method: "GET" });
     const afterBody = parseBody(after);
     const quota = !after.isError && afterBody?.["status"] === "ok" ? afterBody["quota"] : undefined;
     return result({
-      status: "ok",
-      applied: true,
+      ...(unchanged
+        ? {
+            status: "unchanged",
+            applied: false,
+            reason:
+              "同じ寄付がすでに保存されているため、新しくは登録していません（保存されている内容は donation）。" +
+              "別の寄付だと利用者に確認できたら、occurrence を大きくして allowDuplicate: true で再実行してください",
+          }
+        : { status: "ok", applied: true }),
       donation: createdBody["donation"],
       year,
       ...(quota !== undefined ? { quota } : { quotaUnavailable: "登録後の残り枠を読み直せませんでした。get_furusato_status で確かめてください" }),

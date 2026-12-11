@@ -3618,8 +3618,13 @@ Asset Managerへの書き込み（`import_payment`・`create_subscription`・`ad
   結果を返し、AIDEはそのまま渡す。`quota.status` が `estimate` なら給与・賞与の見込みを含む推定、`available: false` は
   年収の記録が無く計算できない年
 - **登録は `POST /api/furusato/donations`。** 送る前に同じ年の寄付を読み、受領日・自治体・金額が同じものがあれば登録せず
-  `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` で押し切る）。登録後は残り枠を読み直して添える。
+  `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` と `occurrence` で押し切る）。登録後は残り枠を読み直して添える。
   `dryRun: true` は検証だけで送らない
+- **冪等キー `sourceKey` を必ず送る**（#1006。asset-manager#1897）。受領日・自治体名（表記ゆれを正規化）・金額と
+  `occurrence`（同じ3項目の何件目か。省略時1、`allowDuplicate: true` では2以上が必須）のハッシュで、並行した再送も1件になる。
+  **登録済みの件数からキーを自動で採番しない**（保存後の再送が別のキーになる）。保存済みなら `status: unchanged`・
+  `applied: false`、画面で削除済みなら `isError`（409）で、どちらも登録し直すには `occurrence` を大きくする。
+  自治体名の書き方そのものが違う再送（「都城市」と「宮崎県都城市」）は別の寄付になる
 - **POSTの結果が分からないときは `status: unknown`・`applied: null`**（前節）。再送の前に `get_furusato_status` で確かめる
 - 認証・宛先は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` で、新しい環境変数・secret は要らない
 
