@@ -86,6 +86,7 @@ export const CALLERS: Caller[] = [
       "replace_event_note",
       "append_travel_note",
       "replace_travel_note",
+      "list_pending_work_records",
       "get_activity_status",
       "list_activity_records",
       "start_activity",

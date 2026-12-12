@@ -56,6 +56,8 @@ export const SHOPPING_WRITE_SCOPE = "shopping:write";
 /** YoteiFlowの活動記録（#939）。確認と、開始・停止・修正は別の承認単位にする。 */
 export const ACTIVITY_READ_SCOPE = "activity:read";
 export const ACTIVITY_WRITE_SCOPE = "activity:write";
+/** YoteiFlowの勤務記録（#1011）。未申請の出張・年休の読み取り専用。書き込みscopeは持たない。 */
+export const WORK_READ_SCOPE = "work:read";
 const SUPPORTED_SCOPES = new Set([
   TASK_READ_SCOPE,
   TASK_WRITE_SCOPE,
@@ -78,6 +80,7 @@ const SUPPORTED_SCOPES = new Set([
   SHOPPING_WRITE_SCOPE,
   ACTIVITY_READ_SCOPE,
   ACTIVITY_WRITE_SCOPE,
+  WORK_READ_SCOPE,
 ]);
 
 /**

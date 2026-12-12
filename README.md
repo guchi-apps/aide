@@ -2231,6 +2231,71 @@ DaySpan側に足す。Notionのタスク・日付リマインドの `memo` も�
 
 一度に返す日数は**14日まで**に切る（DaySpan側の上限は31日）。
 
+### 未申請の勤務記録の読み取り（`list_pending_work_records`、#1011）
+
+Morrow（AI秘書）が仕事開始の合図で「出張・年休の申請漏れ」を確かめるための**読み取り専用**の道具。
+YoteiFlowの `GET /api/internal/work/pending`（yoteiflow#1973。契約の正本は同リポジトリの
+`docs/internal-api.md`）を読み取り鍵（`AIDE_DAYSPAN_TOKEN`）で呼んで、応答をそのまま返す。
+**何が未申請かの判定（事前申請が未・終了日を過ぎて事後登録が未）はYoteiFlow側が正で、AIDEでは
+行わない。** AI推論も持たず、取得・橋渡しだけをする。書き込みの口は無い（新しい秘密値も無い）。
+
+- **scope**: OAuth `work:read`（この道具だけが要求する。書き込みscopeは無い）。**既存の接続は再承認
+  （再接続）するまで `work:read` を持たない**ので、Morrow側の接続設定の `readTools` に
+  `list_pending_work_records` を足し、scopeに `work:read` を足したうえで、利用者がAIDEを繋ぎ直す。
+  付与状況は `get_connection_permissions` の `work:read` で確かめられる
+- **入力**: なし（`{}`）。対象ユーザーは `AIDE_DAYSPAN_TARGET_EMAIL` 固定
+- **返すもの**: 記録の `id`・`kind`・`startDate`・`endDate`・`todos`・`path` だけ。メモ・場所・
+  件名・金額は返さない（YoteiFlowが返さない）
+
+成功の応答例（`isError: false`）。`records` は開始日順。
+
+```json
+{
+  "ok": true,
+  "timeZone": "Asia/Tokyo",
+  "today": "2026-12-12",
+  "records": [
+    {
+      "id": "1f2e3d4c-....",
+      "kind": "business_trip",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-02",
+      "todos": ["pre_apply", "post_register"],
+      "path": "/work?month=2026-12"
+    }
+  ]
+}
+```
+
+- `kind`: `business_trip`（出張）／`annual_leave`（年休）
+- `todos`: 未了の種類。`pre_apply`（事前申請）／`post_register`（事後登録。出張のみ、終了日を過ぎたもの）
+- `path`: YoteiFlowで開く画面のパス（開始日の月の勤務画面）。ホストは付けない
+- **`records` が空配列なら、YoteiFlowが確かめたうえでの「未申請なし」。**
+
+**取得失敗は `isError: true` と `{ "ok": false, ... }` の両方で返し、`records` を含めない**
+（「申請漏れなし」と混ぜない。他の書き込み系の道具は状態を `isError: false` で返すが、この道具は
+空の結果と取り違えられないことを優先して `isError` にする）。失敗の応答例:
+
+```json
+{
+  "ok": false,
+  "kind": "upstream_unavailable",
+  "reason": "HTTP 502",
+  "next": "YoteiFlowが勤務記録（Notion）を取得できませんでした。時間を置いて再試行できます。**申請漏れの有無は確かめられていません。「未申請なし」とは伝えないでください。**"
+}
+```
+
+| `kind` | 起きる場面 | 再試行 |
+|---|---|---|
+| `upstream_unavailable` | YoteiFlowが勤務記録（Notion）を取得できない（502） | 時間を置いて可 |
+| `unavailable` | YoteiFlowがAPIを受け付けない（503・未デプロイの404） | 時間を置いて可 |
+| `unauthorized` | 鍵が拒否された（401・403） | 不可（鍵の設定を直す） |
+| `not_configured` | AIDE側の鍵・対象メールが無い、またはYoteiFlowの勤務記録DBが未設定（409） | 不可（設定を直す） |
+| `failed` | 接続できない・タイムアウト（8秒）・想定外の応答（`records` が配列でない等） | 時間を置いて可 |
+
+**リリース順**: YoteiFlowの `GET /api/internal/work/pending`（yoteiflow#1977）が本番（`main`）へ出る前は、
+本番のAIDEでこの道具を呼ぶと `unavailable`（404）になる。YoteiFlow → AIDE → Morrow の順に出す。
+
 ## コネクタ: GitHub
 
 各リポジトリの開発状況。ClaudeアプリにはGitHubのコネクタが無い（接続済みは Notion・Gmail・

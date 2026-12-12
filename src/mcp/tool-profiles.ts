@@ -73,6 +73,7 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   append_travel_note: { area: "予定・タスク", access: "reversible" },
   replace_travel_note: { area: "予定・タスク", access: "irreversible" },
   // 停止・切り替えで出来た記録は delete_event で消せ、時刻・項目名は直し直せる。
+  list_pending_work_records: { area: "予定・タスク", access: "read" },
   get_activity_status: { area: "予定・タスク", access: "read" },
   list_activity_records: { area: "予定・タスク", access: "read" },
   start_activity: { area: "予定・タスク", access: "reversible" },
