@@ -136,6 +136,12 @@ describe("MCPツールの登録簿", () => {
     }
   });
 
+  it("未申請の勤務記録は読み取り専用のscope work:read で、書き込みの口を持たない（#1011）", () => {
+    const registry = buildToolRegistry();
+    assert.deepEqual(registry.get("list_pending_work_records")?.requiredScopes, ["work:read"]);
+    assert.equal(registry.list().filter((t) => /work/.test(t.name) && /^(create|update|delete|commit)/.test(t.name)).length, 0);
+  });
+
   it("kurashioの請求の照会と登録はOAuth scopeでも分離する", () => {
     const registry = buildToolRegistry();
     for (const name of ["list_utility_bill_contracts", "get_utility_bill"]) {

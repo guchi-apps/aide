@@ -38,6 +38,7 @@ import {
   unskipTaskTool,
   updateTaskTool,
 } from "./tools/tasks.ts";
+import { listPendingWorkRecordsTool } from "./tools/work-pending.ts";
 import { createTravelTool, getTravelTool } from "./tools/travels.ts";
 import { utilityBillsTool } from "./tools/utility-bills.ts";
 import { kurashioGetKepcoHourlyTool, kurashioImportKepcoHourlyTool } from "./tools/kurashio-kepco-hourly.ts";
@@ -141,6 +142,8 @@ export function buildToolRegistry(): ToolRegistry {
   registry.register(getTravelTool);
   // 予定・移動のメモ（#974）。追記と置き換えは、利用側が確認の要否を道具名で分けられるよう別ツール。
   for (const tool of noteTools) registry.register(tool);
+  // YoteiFlowの未申請の勤務記録（#1011）。読み取り専用。
+  registry.register(listPendingWorkRecordsTool);
   // YoteiFlowの活動記録（#939）。読み取りと書き込みは別ツール・別scope。
   for (const tool of activityTools) registry.register(tool);
   // 開発状況は俯瞰・1リポジトリの詳細・起票用ラベルで分ける（#373）。
