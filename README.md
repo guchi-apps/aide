@@ -2240,9 +2240,12 @@ YoteiFlowの `GET /api/internal/work/pending`（yoteiflow#1973。契約の正本
 行わない。** AI推論も持たず、取得・橋渡しだけをする。書き込みの口は無い（新しい秘密値も無い）。
 
 - **scope**: OAuth `work:read`（この道具だけが要求する。書き込みscopeは無い）。**既存の接続は再承認
-  （再接続）するまで `work:read` を持たない**ので、Morrow側の接続設定の `readTools` に
-  `list_pending_work_records` を足し、scopeに `work:read` を足したうえで、利用者がAIDEを繋ぎ直す。
-  付与状況は `get_connection_permissions` の `work:read` で確かめられる
+  （再接続）するまで `work:read` を持たない**ので、Morrow側は接続設定（`src/lib/mcp/presets.ts`）の
+  `readTools` に `list_pending_work_records`、`scopes` に `work:read` を持たせ、利用者がAIDEを
+  繋ぎ直す。付与状況は `get_connection_permissions` の `work:read` で確かめられる
+- **Morrow側の読み取り**: 応答は下の形で読む。未了の種類は `todos`（**配列**。値は `pre_apply`／
+  `post_register`）で、出張と年休は `kind` で区別する。未実装の時期に想定した `todo`（単数。
+  `advance`／`after`）で読むと、全件が捨てられて「未申請なし」に化ける（対応は guchi-apps/morrow#1577）
 - **入力**: なし（`{}`）。対象ユーザーは `AIDE_DAYSPAN_TARGET_EMAIL` 固定
 - **返すもの**: 記録の `id`・`kind`・`startDate`・`endDate`・`todos`・`path` だけ。メモ・場所・
   件名・金額は返さない（YoteiFlowが返さない）
