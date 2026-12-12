@@ -117,6 +117,7 @@ describe("assistant scope（#1022）", () => {
     assert.deepEqual([...ASSISTANT_INCLUDED_SCOPES].sort(), [
       "activity:read",
       "activity:write",
+      "data:read",
       "kurashio-bills:read",
       "kurashio-energy:read",
       "shopping:read",

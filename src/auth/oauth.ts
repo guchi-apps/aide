@@ -58,6 +58,8 @@ export const ACTIVITY_READ_SCOPE = "activity:read";
 export const ACTIVITY_WRITE_SCOPE = "activity:write";
 /** YoteiFlowの勤務記録（#1011）。未申請の出張・年休の読み取り専用。書き込みscopeは持たない。 */
 export const WORK_READ_SCOPE = "work:read";
+/** 各アプリの目録と取得の中継（#1023）。読み取り専用で、書き込みscopeは持たない。 */
+export const DATA_READ_SCOPE = "data:read";
 /**
  * まとめた権限（#1022）。権限を足すたびに呼び出し側の接続を認可し直さずに済むようにする。
  * **トークンには `assistant` のまま載せ、展開した結果は保存しない**（判定のたびに `expandScopes` を通すので、
@@ -79,6 +81,7 @@ export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
   ACTIVITY_READ_SCOPE,
   ACTIVITY_WRITE_SCOPE,
   WORK_READ_SCOPE,
+  DATA_READ_SCOPE,
   WORK_REPORTS_READ_SCOPE,
   KURASHIO_BILLS_READ_SCOPE,
   KURASHIO_ENERGY_READ_SCOPE,
@@ -114,6 +117,7 @@ const SUPPORTED_SCOPES = new Set([
   ACTIVITY_READ_SCOPE,
   ACTIVITY_WRITE_SCOPE,
   WORK_READ_SCOPE,
+  DATA_READ_SCOPE,
 ]);
 
 /**
