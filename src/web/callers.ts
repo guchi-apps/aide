@@ -79,6 +79,8 @@ export const CALLERS: Caller[] = [
       "list_shopping_items",
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      "update_shopping_item",
+      "delete_shopping_item",
       "get_garbage_collection",
       "create_event",
       "update_event",

@@ -27,7 +27,7 @@ import { printerStatusTool } from "./tools/printer.ts";
 import { roomButtonsTool, roomPressTool } from "./tools/room-control.ts";
 import { airconStatusTool, roomSensorsTool } from "./tools/room.ts";
 import { scheduleTool } from "./tools/schedule.ts";
-import { shoppingAddTool, shoppingListTool, shoppingPurchasedTool } from "./tools/shopping.ts";
+import { shoppingAddTool, shoppingDeleteTool, shoppingListTool, shoppingPurchasedTool, shoppingUpdateTool } from "./tools/shopping.ts";
 import {
   completeTaskTool,
   createTaskTool,
@@ -74,7 +74,7 @@ import { reportWorkTool, workReportsTool } from "./tools/work-reports.ts";
 import { RENAMED_TOOLS, TOOL_PROFILES } from "./tool-profiles.ts";
 
 /** 既存のものを上書き・削除しうるツール。`destructiveHint: true` を宣言する（区分の「取り消せない」とは別の軸）。 */
-export const DESTRUCTIVE_TOOLS = ["delete_event"] as const;
+export const DESTRUCTIVE_TOOLS = ["delete_event", "delete_shopping_item"] as const;
 
 /**
  * MCPに出すツールの登録簿を組み立てる。**ツールを足すときはここへ足す。**
@@ -138,6 +138,8 @@ export function buildToolRegistry(): ToolRegistry {
   registry.register(shoppingListTool);
   registry.register(shoppingAddTool);
   registry.register(shoppingPurchasedTool);
+  registry.register(shoppingUpdateTool);
+  registry.register(shoppingDeleteTool);
   registry.register(garbageCollectionTool);
   // 予定の新規作成（#243）。読み取り（list_events）と書き込みを分けている（Zaimと同じ理由）。
   registry.register(createEventTool);
@@ -206,6 +208,8 @@ export function buildToolRegistry(): ToolRegistry {
   }
   for (const name of DESTRUCTIVE_TOOLS) registry.annotate(name, { readOnlyHint: false, destructiveHint: true });
   registry.annotate("update_event", { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+  // 買い物リストの項目の上書き（#1027）。同じ内容の再送は何も書かない。
+  registry.annotate("update_shopping_item", { readOnlyHint: false, destructiveHint: true, idempotentHint: true });
   // メモの置き換え・消去は上書き（#974）。
   for (const name of ["replace_travel_note", "replace_event_note"]) {
     registry.annotate(name, { readOnlyHint: false, destructiveHint: true, idempotentHint: true });

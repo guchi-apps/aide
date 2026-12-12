@@ -59,7 +59,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `append_event_note` / `replace_event_note` / `append_travel_note` / `replace_travel_note`（#974） | YoteiFlow経由での予定・移動のメモの追記と置き換え | **満たす**（移動のメモを書ける公開のMCPは無い） | `AIDE_DAYSPAN_WRITE_TOKEN`（予定の作成・更新と共用）。移動はOAuth `travel:write` | **例外**（下記。対象は名指し。直前の内容を返す） |
 | `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（メモの追記・置き換えは別の道具。削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
 | `start_activity` / `stop_activity` / `update_running_activity` / `update_activity_record`（#939） | YoteiFlow経由での活動記録の開始・停止と、記録中の開始時刻・過去の記録の修正 | **満たす**（下記） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求。読み取り用とは別）とOAuth `activity:write`（確認の `activity:read` と分離） | **例外**（下記。停止・修正を持つ。削除の口なし） |
-| `add_shopping_item` / `mark_shopping_item_purchased`（#926） | 固定の「🛒 買い物リスト」への項目の追加と、購入済みの付け外し | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外しは**例外**（下記。状態の変更。削除の口なし） |
+| `add_shopping_item` / `mark_shopping_item_purchased`（#926） / `update_shopping_item` / `delete_shopping_item`（#1027） | 固定の「🛒 買い物リスト」の項目の追加・購入済みの付け外し・編集・削除 | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外し・編集・削除は**例外**（下記。削除はゴミ箱への移動） |
 | `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
 | `press_room_button`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
 | `control_aircon`（aide#316） | myroom経由でのエアコンの電源・運転モード・設定温度・風量の変更（白くまくんへ運転指示を送る） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（照明の操作と共用。読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
@@ -312,25 +312,29 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 
 #### 固定の買い物リストは狭い例外（#926）
 
-`list_shopping_items` / `add_shopping_item` / `mark_shopping_item_purchased` は、Notionの「🛒 買い物リスト」データベースだけを扱う。**AIDEがNotionのAPIを直接叩くのはここだけ**で、「公式のリモートMCPがあるものは出さない」（[Core と MCP層の境界](#core-と-mcp層の境界)）の例外にする。
+`list_shopping_items` / `add_shopping_item` / `mark_shopping_item_purchased` / `update_shopping_item` / `delete_shopping_item` は、Notionの「🛒 買い物リスト」データベースだけを扱う。**AIDEがNotionのAPIを直接叩くのはここだけ**で、「公式のリモートMCPがあるものは出さない」（[Core と MCP層の境界](#core-と-mcp層の境界)）の例外にする。
 
 **例外にする理由**: 利用側（Morrowのチャット）は受信メールも読む。Notionの公式MCPを直接繋ぐと買い物リスト以外のページまで読み書きでき、対象の限定が指示文だけになる。固定タスクDBを `list_tasks` 系の業務操作に限っているのと同じ考え方で、範囲を次の2つで絞る。
 
-- **コード**: データソースIDを `src/core/connectors/notion/shopping.ts` に固定し、引数で受け取らない。`itemId` は、そのページが固定のデータソースの行だと確かめてから書き換える
+- **コード**: データソースIDを `src/core/connectors/notion/shopping.ts` に固定し、引数で受け取らない。`itemId` は、そのページが固定のデータソースの行だと確かめてから書き換える・削除する
 - **資格情報**: 運用終了した（リポジトリはアーカイブ済み）shopping-listアプリの内部インテグレーションのトークン（`op://apps/shopping-list/notion-token`）を引き続き使い、`AIDE_NOTION_SHOPPING_TOKEN` に置く（#931。値は複製しない）。**shopping-listの運用終了の手順（同リポジトリREADME「運用終了の記録」）には `apps/shopping-list` の削除があるが、`notion-token` とそのIntegrationは削除・失効しない**（消すと買い物リストのツールが使えなくなる）。**このトークンは「🛒 買い物リスト」のほかに「Task」データベースにも届く**（2026-11-28に読み取りで確認し、承知のうえで共用）。Notion側では絞れていないので、AIDEが触る範囲を限るのは上のコードの固定だけ。このトークンをローテーションするときは、AIDEへ同期して再デプロイする
 
 書き込み3条件の判断:
 
 1. **塞がっている経路か**: 満たさない（公式MCPでも書ける）。範囲を絞るために置く
 2. **別の資格情報か**: 満たさない。読み取りと書き込みは同じトークンで、分離はOAuth scope（`shopping:read` / `shopping:write`）で行う。MCPから届くのは買い物リストだけ（トークン自体の範囲は上記のとおり広い）
-3. **作成だけか**: 追加は作成のみ。購入済みの付け外しは状態の変更なので例外（いつでも戻せる。買った記録は残す）。項目の削除・名前やメモの編集は持たない
+3. **作成だけか**: 追加は作成のみ。購入済みの付け外し・編集・削除は例外（#1027。チャットから直せるようにする）。購入済みの付け外しはいつでも戻せる。編集は渡した項目だけを書き換える。削除はNotionのゴミ箱へ移すだけで、Notionの画面から戻せる（完全な削除は持たない）
+
+**scopeは `shopping:write` を流用する**（#1027）。削除は区分上は取り消せない（`irreversible`。この経路に戻す道具が無い）が、Notionの画面で戻せるうえ、届くのは固定の買い物リストの行だけ。専用scopeを分けると接続の認可し直しが要る。まとめた権限 `assistant` にも `shopping:write` が入っているので、認可済みの接続にはそのまま削除と編集が効く。削除の前の確認は、利用側が区分と道具名で挟む
 
 応答と振る舞い:
 
 - `list_shopping_items` は未購入の項目（`id`・`name`・`category`・`priority`・`memo`・`purchased`・`wanted`）と、今あるカテゴリの選択肢（`categories`）を返す。取り切れなかったときは `hasMore: true`
 - `add_shopping_item` は `name`（必須）・`wanted`（**必須**の真偽値）・`category`・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo` を受ける。同名（全角半角・大文字小文字・空白の違いは同じ）の未購入があれば作らず、`created: false` とその項目を返す。無いカテゴリ名を渡すとNotion側に選択肢が増える
-- 区分 `wanted`（#938）はNotionの `ほしい物`（checkbox）で、`true`＝「欲しいもの」、`false`＝「買うもの」。`list_shopping_items` の `items[]`、追加と購入済みの応答の `item`（`dryRun`・同名ありを含む）が返す。`add_shopping_item` は省略や真偽値以外を書かずに `invalid` にする。同名の判定は区分をまたぎ、返した項目の `wanted` でどちらにあるかが分かる。既存の項目の区分は変えない
+- 区分 `wanted`（#938）はNotionの `ほしい物`（checkbox）で、`true`＝「欲しいもの」、`false`＝「買うもの」。`list_shopping_items` の `items[]`、追加・購入済み・編集・削除の応答の `item`（`dryRun`・同名ありを含む）が返す。`add_shopping_item` は省略や真偽値以外を書かずに `invalid` にする。同名の判定は区分をまたぎ、返した項目の `wanted` でどちらにあるかが分かる。追加では既存の項目の区分は変えない（変えるのは `update_shopping_item`）
 - `mark_shopping_item_purchased` は `itemId` と `purchased`（省略時 `true`。`false` で取り消し）を受ける。購入済みの一覧は返さないので、取り消しは直前の応答の `id` を使う
+- `update_shopping_item`（#1027。区分 `reversible`）は `itemId` と、`name`・`category`・`priority`・`memo`・`wanted` のうち変えるものを受ける。**省いた項目は書き換えない。** `category`・`memo` は `null` で消す（空文字は `invalid`）。`memo` は全体の置き換え。今と同じ値なら書かずに `changed: false`。改名では同名の有無を確かめない。`dryRun` の `item` は変更前の値で、変化の有無は `wouldChange`
+- `delete_shopping_item`（#1027。区分 `irreversible`）は `itemId` を受け、ページをゴミ箱へ移す（`in_trash: true`）。応答の `item` は削除前の値。ゴミ箱の項目をもう一度指定すると `not_found`
 - 失敗は `{ok:false, kind, reason}`。トークン未設定は `unavailable`。Notionのエラー本文は中継しない
 - DBの `期限`・`購入予定日`・`購入方法`・`タスク` は読み書きしない
 - プロパティ名（`項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み`・`ほしい物`）をNotion側で改名すると、書き込みは `invalid` になる（`ほしい物` の改名は読み取りでは失敗にならず、全項目が `wanted: false` に見える）

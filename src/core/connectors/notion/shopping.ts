@@ -3,7 +3,8 @@
  *
  * AIDEがNotionを直接叩く唯一の経路。**対象のデータソースはここで固定し、呼び出し元からIDを受け取らない。**
  * トークンは運用終了したshopping-listアプリのもので、このデータベース以外（「Task」）にも届く（#931）。
- * 範囲を限るのはこのコードの固定だけ（README「固定の買い物リストは狭い例外（#926）」）。削除は持たない。
+ * 範囲を限るのはこのコードの固定だけ（README「固定の買い物リストは狭い例外（#926）」）。
+ * 削除はゴミ箱への移動だけ（#1027）。完全な削除は持たない。
  */
 const API = "https://api.notion.com/v1";
 const NOTION_VERSION = "2025-09-03";
@@ -174,25 +175,65 @@ export function isItemId(value: string): boolean {
 }
 
 /**
- * 購入済みの付け外し。**書く前に、そのページが固定の買い物リストの行かを必ず確かめる。**
- * 書き換えるのは「購入済み」だけ。
+ * 既存の項目を読む。**書き換え・削除の前に必ずここを通し、固定の買い物リストの行かを確かめる。**
+ * ゴミ箱の項目も「無い」として扱う。
  */
-export async function setPurchased(
-  config: ShoppingConfig,
-  itemId: string,
-  purchased: boolean,
-  dryRun: boolean,
-): Promise<Outcome<{ changed: boolean; item: ShoppingItem }>> {
+async function findItem(config: ShoppingConfig, itemId: string): Promise<Outcome<{ item: ShoppingItem }>> {
   const outside: ShoppingFailure = { ok: false, kind: "not_found", reason: "買い物リストにその項目はありません" };
   if (!isItemId(itemId)) return outside;
   const found = await call(config, "GET", `/pages/${itemId}`);
   if (!found.ok) return found.kind === "not_found" ? outside : found;
   const page = found.body;
   if (bare(page.parent?.data_source_id) !== bare(SHOPPING_DATA_SOURCE_ID) || page.in_trash || page.archived) return outside;
-  const item = toItem(page);
-  if (item.purchased === purchased) return { ok: true, changed: false, item };
-  if (dryRun) return { ok: true, changed: false, item };
+  return { ok: true, item: toItem(page) };
+}
+
+export type ChangeOutcome = Outcome<{ changed: boolean; item: ShoppingItem }>;
+
+/** 購入済みの付け外し。書き換えるのは「購入済み」だけ。 */
+export async function setPurchased(config: ShoppingConfig, itemId: string, purchased: boolean, dryRun: boolean): Promise<ChangeOutcome> {
+  const found = await findItem(config, itemId);
+  if (!found.ok) return found;
+  const { item } = found;
+  if (item.purchased === purchased || dryRun) return { ok: true, changed: false, item };
   const res = await call(config, "PATCH", `/pages/${itemId}`, { properties: { [PROP.purchased]: { checkbox: purchased } } });
   if (!res.ok) return res;
   return { ok: true, changed: true, item: toItem(res.body) };
+}
+
+/** 書き換える値。**キーが無いものは触らない。** category・memo の null は消す指定。 */
+export type ShoppingChanges = Partial<NewShoppingItem>;
+
+function toProperties(changes: ShoppingChanges): Record<string, unknown> {
+  const { name, category, priority, memo, wanted } = changes;
+  return {
+    ...(name === undefined ? {} : { [PROP.name]: { title: [{ text: { content: name } }] } }),
+    ...(category === undefined ? {} : { [PROP.category]: { select: category === null ? null : { name: category } } }),
+    ...(priority === undefined ? {} : { [PROP.priority]: { select: { name: priority } } }),
+    ...(memo === undefined ? {} : { [PROP.memo]: { rich_text: memo === null ? [] : [{ text: { content: memo } }] } }),
+    ...(wanted === undefined ? {} : { [PROP.wanted]: { checkbox: wanted } }),
+  };
+}
+
+/** 項目の編集（#1027）。渡された項目だけを書き換える。dryRun の `item` は変更前の値。 */
+export async function updateItem(config: ShoppingConfig, itemId: string, changes: ShoppingChanges, dryRun: boolean): Promise<ChangeOutcome & { wouldChange?: boolean }> {
+  const found = await findItem(config, itemId);
+  if (!found.ok) return found;
+  const { item } = found;
+  const differs = (Object.keys(changes) as (keyof ShoppingChanges)[]).some((key) => changes[key] !== item[key]);
+  if (dryRun) return { ok: true, changed: false, item, wouldChange: differs };
+  if (!differs) return { ok: true, changed: false, item };
+  const res = await call(config, "PATCH", `/pages/${itemId}`, { properties: toProperties(changes) });
+  if (!res.ok) return res;
+  return { ok: true, changed: true, item: toItem(res.body) };
+}
+
+/** 項目の削除（#1027）。Notionのゴミ箱へ移すだけで、Notionの画面から戻せる。`item` は削除前の値。 */
+export async function trashItem(config: ShoppingConfig, itemId: string, dryRun: boolean): Promise<Outcome<{ deleted: boolean; item: ShoppingItem }>> {
+  const found = await findItem(config, itemId);
+  if (!found.ok) return found;
+  if (dryRun) return { ok: true, deleted: false, item: found.item };
+  const res = await call(config, "PATCH", `/pages/${itemId}`, { in_trash: true });
+  if (!res.ok) return res;
+  return { ok: true, deleted: true, item: found.item };
 }
