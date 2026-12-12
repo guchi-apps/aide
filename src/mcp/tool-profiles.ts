@@ -88,6 +88,9 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   get_weather: { area: "暮らし", access: "read" },
   get_garbage_collection: { area: "暮らし", access: "read" },
   get_current_location: { area: "暮らし", access: "read" },
+  // 各アプリの目録と取得の中継（#1023）。
+  list_data_sources: { area: "暮らし", access: "read" },
+  query_data: { area: "暮らし", access: "read" },
   get_room_sensors: { area: "暮らし", access: "read" },
   get_aircon_status: { area: "暮らし", access: "read" },
   control_aircon: { area: "暮らし", access: "reversible" },

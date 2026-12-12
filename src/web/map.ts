@@ -177,6 +177,13 @@ export const GROUPS: DestinationGroup[] = [
         uses: ["list_shopping_items", "add_shopping_item", "mark_shopping_item_purchased", "update_shopping_item", "delete_shopping_item"],
       },
       { id: "open-meteo", name: "Open-Meteo", dir: "read", what: "今日・明日の天気", uses: ["get_weather"] },
+      {
+        id: "car-care",
+        name: "car-care",
+        dir: "read",
+        what: "目録にある情報（車両・整備・給油の記録など）を汎用の中継で読む（#1023）",
+        uses: ["list_data_sources", "query_data"],
+      },
     ],
   },
   {

@@ -18,6 +18,7 @@ const CHECKED_SCOPES = [
   "activity:read",
   "activity:write",
   "work:read",
+  "data:read",
   "kurashio-bills:read",
   "kurashio-energy:read",
 ] as const;
@@ -31,7 +32,7 @@ export const connectionPermissionsTool: Tool = {
   name: "get_connection_permissions",
   description:
     "読み取り専用の接続診断。いまこのMCP接続に付与されているOAuth scope（tasks:read・tasks:write・" +
-    "work-reports:read・work-reports:write・travel:read・travel:write・location:read・mail:read・shopping:read・shopping:write・activity:read・activity:write・work:read・kurashio-bills:read・kurashio-energy:read・assistant）の有無を、このリクエストの認証結果から返す。" +
+    "work-reports:read・work-reports:write・travel:read・travel:write・location:read・mail:read・shopping:read・shopping:write・activity:read・activity:write・work:read・data:read・kurashio-bills:read・kurashio-energy:read・assistant）の有無を、このリクエストの認証結果から返す。" +
     "checks はまとめた権限 assistant を含まれる個別の権限へ展開して判定し、scopes は付与されたそのままを返す。" +
     "「work-reports:writeが許可されているか」の確認に使う。書き込みの試し打ちは不要。" +
     "authMode=auth-disabled は開発用の認証無効起動で、OAuthの付与ではない。" +
