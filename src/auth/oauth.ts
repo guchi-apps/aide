@@ -58,7 +58,11 @@ export const ACTIVITY_READ_SCOPE = "activity:read";
 export const ACTIVITY_WRITE_SCOPE = "activity:write";
 /** YoteiFlowの勤務記録（#1011）。未申請の出張・年休の読み取り専用。書き込みscopeは持たない。 */
 export const WORK_READ_SCOPE = "work:read";
-/** 各アプリの目録と取得の中継（#1023）。読み取り専用で、書き込みscopeは持たない。 */
+/**
+ * 各アプリの目録と取得の中継（#1023）。読み取り専用で、書き込みscopeは持たない。
+ * `assistant` に含めるため、**敏感な情報（メール・位置・給与など）を出すアプリは `AIDE_DATA_APPS` に載せない**
+ * （載せると認可済みの接続から確認なしで読めるようになる）。そうしたアプリは専用の道具と個別のscopeにする。
+ */
 export const DATA_READ_SCOPE = "data:read";
 /**
  * まとめた権限（#1022）。権限を足すたびに呼び出し側の接続を認可し直さずに済むようにする。

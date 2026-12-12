@@ -3667,7 +3667,9 @@ AIDEは設定（宛先と認証）を見て中継するだけにする。**契�
 | `query_data` | `GET /api/aide-data/catalog`（60秒だけ覚える）→ `POST /api/aide-data/query` | `app`・`source`・`params`（任意）・`limit`（任意。1〜50、既定20） |
 
 - **scope**: OAuth `data:read`（2本だけが要求する。書き込みscopeは無い）。まとめた権限 `assistant` に含めたので、
-  `assistant` で繋いでいる接続は繋ぎ直さずに使える
+  `assistant` で繋いでいる接続は繋ぎ直さずに使える。**その代わり、接続先に足したアプリは認可済みの接続から
+  確認なしで読めるようになるので、敏感な情報（メール・位置・給与など）を出すアプリは `AIDE_DATA_APPS` に載せない**
+  （計画レビューで「含めない」案も検討し、利用者の判断で含める側にした）
 - **目録に無い情報・条件はアプリへ送る前に断り、目録の `fields` に無い項目は応答から落とす**（アプリ側の取り違えに頼らない）
 - 0件は `ok: true` の `items: []`、失敗は `isError: true` と `{ ok: false, kind }`（`not_configured`・`unknown_app`・
   `unknown_source`・`invalid_params`・`unauthorized`・`upstream_error`・`timeout`・`bad_response`）で区別する
