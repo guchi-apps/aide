@@ -41,6 +41,10 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   record_subscription_cancellation: { area: "お金", access: "irreversible" },
   list_card_withdrawals: { area: "お金", access: "read" },
   confirm_card_withdrawal: { area: "お金", access: "irreversible" },
+  get_ledger_balances: { area: "お金", access: "read" },
+  get_investment_performance: { area: "お金", access: "read" },
+  get_subscription_breakdown: { area: "お金", access: "read" },
+  list_credit_cards: { area: "お金", access: "read" },
   import_payment: { area: "お金", access: "irreversible" },
   // 保存はしないが、30分で切れる下書き（previewId）を Asset Manager に作る。
   preview_salary: { area: "お金", access: "reversible" },

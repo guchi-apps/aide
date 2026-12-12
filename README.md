@@ -3630,6 +3630,26 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 合計と31日以内の支払予定は Asset Manager の応答に無くAIDE側で積み上げており、`GET /api/money/summary` の
 `fixedCosts` も同じ器で読まれているため、外すと読み手が壊れる。
 
+## Asset Managerの金融情報を読む（MCP）
+
+口座の残高・投資の増減・定期払いの割合・クレジットカードと還元率に答える読み取り専用の4本（#1020）。
+受け口は asset-manager#1960 の `/api/finance/*` で、**聞かれた内容に必要なものだけを渡せるよう種類ごとに分ける**。
+実装は `src/mcp/tools/finance.ts`。応答の形・値の意味の正本は asset-manager の `docs/finance-api.md` で、AIDEは加工せず返す。
+
+| ツール | 呼ぶAPI | 引数 |
+|---|---|---|
+| `get_ledger_balances` | `GET /api/finance/accounts` | `purpose`（任意） |
+| `get_investment_performance` | `GET /api/finance/investments` | なし |
+| `get_subscription_breakdown` | `GET /api/finance/subscriptions/breakdown` | `limit`（任意。1〜50） |
+| `list_credit_cards` | `GET /api/finance/credit-cards` | `days`（任意。1〜366） |
+
+認証・宛先は `list_subscriptions` と同じで、**新しい環境変数・secret は要らない**。
+
+- `get_ledger_balances`（家計簿の値）と `get_balances`（Zaimの残高）は別物。ツールの説明で混ぜないよう指示している
+- `/api/finance/*` が無い版の Asset Manager は未知のパスをログイン画面へ転送し、HTMLが200で返る。
+  JSONのオブジェクトでない応答は `isError` にして、HTMLをチャットへ流さない
+- **リリース順**: asset-manager の `main` 反映 → AIDE の本番反映の順にする
+
 ## Asset Managerのサブスクを登録・料金追加する（MCP）
 
 `create_subscription` と `add_subscription_price`（#346）は、サブスクの初回登録と価格改定の記録を行う書き込みツールである。読み取りの `list_subscriptions` とは別ツールにし、MCPクライアント側で書き込みの承認を分ける。
@@ -3768,6 +3788,21 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 クライアントは動的登録のため `client_secret` を持たない。その代わりに PKCE を必須にしている。
 
 利用者の認証はパスワード1つ。凝った作りにすると壊れるうえ、利用者が1人なら得るものが無い。
+
+### まとめた権限 `assistant`（#1022）
+
+権限（scope）を足すたびに、呼び出し側の接続を認可し直さずに済むようにする権限。**トークンには `assistant` のまま載せ、道具を呼ぶたびに `expandScopes`（`src/auth/oauth.ts`）で展開する**。展開した結果を保存しないので、一覧（`ASSISTANT_INCLUDED_SCOPES`）へ後から足した権限は、認可済みの接続にもそのまま効く。認可画面にも含まれる権限と、この一覧が増えうることを出す。個別のscopeだけの接続は何も変わらない。
+
+| 扱い | scope |
+|---|---|
+| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
+| 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
+| 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
+| 含めない（開発運用系） | `review-agent:read` `review-agent:write` `worker-assignment:write` |
+
+- **新しい権限を足すときは、`assistant` に含めるかを1つずつ決める**（迷うものは含めない）。一覧を変えると `assistant-scope.test.ts` が落ちるので、そこも直す
+- `travel:write` には移動メモの置き換え・消去（`replace_travel_note`。取り消せない）も含まれる
+- このAIDEが本番へ出る前は、`assistant` は知らないscopeとして黙って捨てられる。呼び出し側が要求を切り替えるのは反映の後
 
 ### トークン
 

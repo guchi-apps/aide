@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { expandScopes } from "../auth/oauth.ts";
 import { mcpIcons } from "../web/assets.ts";
 import { MAX_CLIENT_LENGTH, recordMcpAccess, shortUserAgent } from "./access-log.ts";
 import type { ToolRegistry } from "./registry.ts";
@@ -302,7 +303,8 @@ export class McpTransport {
         }
         const tool = this.#registry.get(name);
         if (!tool) return fail(RpcError.InvalidParams, `未知のツール: ${name}`);
-        const missing = tool.requiredScopes?.filter((scope) => !scopes.includes(scope)) ?? [];
+        const granted = expandScopes(scopes);
+        const missing = tool.requiredScopes?.filter((scope) => !granted.includes(scope)) ?? [];
         if (missing.length > 0) {
           return ok({
             content: [{ type: "text", text: `ツール ${name} には ${missing.join(" ")} の認可が必要です。再接続して明示的に許可してください。` }],
