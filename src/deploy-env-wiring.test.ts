@@ -212,4 +212,11 @@ describe("本番の.envへの配線（deploy.yml）", () => {
     // 不正値はアプリ側で黙って993へ戻るため、送る前に整数かどうかを検査する。
     assert.match(sendStep, /\*\[!0-9\]\*\) echo "::error::AIDE_IMAP_PORT/);
   });
+
+  it("汎用の読み取り中継の接続先として、AIDE_DATA_APPS が本番へ届く（#1023）", () => {
+    assert.ok(deployYml.includes("AIDE_DATA_APPS: ${{ vars.AIDE_DATA_APPS }}"));
+    assert.ok(sentLines.includes("AIDE_DATA_APPS=${AIDE_DATA_APPS:-}"), "未設定でも set -u で落ちない形で送ります");
+    // `"`・`\` ・改行を止める検査の対象に入っている（値は `|` とカンマ区切りで、これらを含まない）。
+    assert.match(sendStep, /for name in [^\n]*\bAIDE_DATA_APPS\b/);
+  });
 });

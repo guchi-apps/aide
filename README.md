@@ -3907,6 +3907,8 @@ Claudeは `Anthropic/Toolbox` と `Anthropic/ClaudeAI` の2クライアントで
 （実行時に1Passwordは呼ばない。#1）。トークン類は未発行でもデプロイを止めないよう `${VAR:-}` で書き、
 空ならAIDE側が「未設定」として振る舞う。
 
+例: `AIDE_DATA_APPS`（汎用の読み取り中継の接続先。#1023）も、この5か所に通して `.env.example` にも載せている。
+
 この5か所の抜けは `src/deploy-env-wiring.test.ts` が検査する。`src/` が読む `AIDE_*` は、すべて
 配線されているか、テスト内の `NOT_REQUIRED_IN_PRODUCTION` に理由付きで登録されているかのどちらかになる。
 
