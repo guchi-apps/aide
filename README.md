@@ -3660,6 +3660,8 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 アプリは決まった形の目録API（出せる情報の名前・説明・指定できる条件・返る項目）と取得APIを持ち、
 AIDEは設定（宛先と認証）を見て中継するだけにする。**契約の正本は [docs/app-data-contract.md](docs/app-data-contract.md)**。
 最初の接続先は car-care（guchi-apps/car-care#368）。実装は `src/core/connectors/app-data/`・`src/mcp/tools/app-data.ts`。
+ほかのアプリへの展開（対象・対象外の理由）と、アプリ側に必須の「テーブルごとの公開可否の宣言」は
+契約の文書の「展開の状況」「テーブルごとの公開可否の宣言」（#1024）にある。
 
 | ツール | 呼ぶAPI | 引数 |
 |---|---|---|
