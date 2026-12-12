@@ -3654,6 +3654,32 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
   JSONのオブジェクトでない応答は `isError` にして、HTMLをチャットへ流さない
 - **リリース順**: asset-manager の `main` 反映 → AIDE の本番反映の順にする
 
+## 各アプリの目録と取得を中継する（MCP。#1023）
+
+アプリに情報を足すたびにAIDEへ専用の道具を作らずに済むようにする、**読み取り専用**の汎用の道具2本。
+アプリは決まった形の目録API（出せる情報の名前・説明・指定できる条件・返る項目）と取得APIを持ち、
+AIDEは設定（宛先と認証）を見て中継するだけにする。**契約の正本は [docs/app-data-contract.md](docs/app-data-contract.md)**。
+最初の接続先は car-care（guchi-apps/car-care#368）。実装は `src/core/connectors/app-data/`・`src/mcp/tools/app-data.ts`。
+
+| ツール | 呼ぶAPI | 引数 |
+|---|---|---|
+| `list_data_sources` | 接続先ごとに `GET /api/aide-data/catalog` | なし |
+| `query_data` | `GET /api/aide-data/catalog`（60秒だけ覚える）→ `POST /api/aide-data/query` | `app`・`source`・`params`（任意）・`limit`（任意。1〜50、既定20） |
+
+- **scope**: OAuth `data:read`（2本だけが要求する。書き込みscopeは無い）。まとめた権限 `assistant` に含めたので、
+  `assistant` で繋いでいる接続は繋ぎ直さずに使える。**その代わり、接続先に足したアプリは認可済みの接続から
+  確認なしで読めるようになるので、敏感な情報（メール・位置・給与など）を出すアプリは `AIDE_DATA_APPS` に載せない**
+  （計画レビューで「含めない」案も検討し、利用者の判断で含める側にした）
+- **目録に無い情報・条件はアプリへ送る前に断り、目録の `fields` に無い項目は応答から落とす**（アプリ側の取り違えに頼らない）
+- 0件は `ok: true` の `items: []`、失敗は `isError: true` と `{ ok: false, kind }`（`not_configured`・`unknown_app`・
+  `unknown_source`・`invalid_params`・`unauthorized`・`upstream_error`・`timeout`・`bad_response`）で区別する
+- 応答の `items` はJSONで約2万文字までに切る
+- **接続先は `AIDE_DATA_APPS`（repo variable）**に `名前|起点URL|共有トークン名` をカンマで並べる。トークンの値は
+  issue-deck の共有トークンAPIから引き、リポジトリには置かない。**アプリを足してもAIDEのコードは変えない**
+- 予定・タスク・買い物リストなど、よく使う既存の専用の道具は置き換えない（説明文でもそちらを優先させている）
+- 目録の要約を `query_data` の説明へ動的に含める案は採らなかった。`tools/list` は静的で、呼び出し側も一覧を
+  保持するため、アプリの目録が変わっても説明が古いまま残る。代わりに説明で「先に `list_data_sources`」と案内する
+
 ## Asset Managerのサブスクを登録・料金追加する（MCP）
 
 `create_subscription` と `add_subscription_price`（#346）は、サブスクの初回登録と価格改定の記録を行う書き込みツールである。読み取りの `list_subscriptions` とは別ツールにし、MCPクライアント側で書き込みの承認を分ける。
@@ -3799,7 +3825,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 
 | 扱い | scope |
 |---|---|
-| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
+| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
 | 含めない（開発運用系） | `review-agent:read` `review-agent:write` `worker-assignment:write` |
@@ -3880,6 +3906,8 @@ Claudeは `Anthropic/Toolbox` と `Anthropic/ClaudeAI` の2クライアントで
 1Password 側へ値を入れたら `scripts/sync-github-secrets.sh --only <KEY>` で GitHub Secret へ同期する
 （実行時に1Passwordは呼ばない。#1）。トークン類は未発行でもデプロイを止めないよう `${VAR:-}` で書き、
 空ならAIDE側が「未設定」として振る舞う。
+
+例: `AIDE_DATA_APPS`（汎用の読み取り中継の接続先。#1023）も、この5か所に通して `.env.example` にも載せている。
 
 この5か所の抜けは `src/deploy-env-wiring.test.ts` が検査する。`src/` が読む `AIDE_*` は、すべて
 配線されているか、テスト内の `NOT_REQUIRED_IN_PRODUCTION` に理由付きで登録されているかのどちらかになる。
