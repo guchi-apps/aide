@@ -3630,6 +3630,26 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 合計と31日以内の支払予定は Asset Manager の応答に無くAIDE側で積み上げており、`GET /api/money/summary` の
 `fixedCosts` も同じ器で読まれているため、外すと読み手が壊れる。
 
+## Asset Managerの金融情報を読む（MCP）
+
+口座の残高・投資の増減・定期払いの割合・クレジットカードと還元率に答える読み取り専用の4本（#1020）。
+受け口は asset-manager#1960 の `/api/finance/*` で、**聞かれた内容に必要なものだけを渡せるよう種類ごとに分ける**。
+実装は `src/mcp/tools/finance.ts`。応答の形・値の意味の正本は asset-manager の `docs/finance-api.md` で、AIDEは加工せず返す。
+
+| ツール | 呼ぶAPI | 引数 |
+|---|---|---|
+| `get_ledger_balances` | `GET /api/finance/accounts` | `purpose`（任意） |
+| `get_investment_performance` | `GET /api/finance/investments` | なし |
+| `get_subscription_breakdown` | `GET /api/finance/subscriptions/breakdown` | `limit`（任意。1〜50） |
+| `list_credit_cards` | `GET /api/finance/credit-cards` | `days`（任意。1〜366） |
+
+認証・宛先は `list_subscriptions` と同じで、**新しい環境変数・secret は要らない**。
+
+- `get_ledger_balances`（家計簿の値）と `get_balances`（Zaimの残高）は別物。ツールの説明で混ぜないよう指示している
+- `/api/finance/*` が無い版の Asset Manager は未知のパスをログイン画面へ転送し、HTMLが200で返る。
+  JSONのオブジェクトでない応答は `isError` にして、HTMLをチャットへ流さない
+- **リリース順**: asset-manager の `main` 反映 → AIDE の本番反映の順にする
+
 ## Asset Managerのサブスクを登録・料金追加する（MCP）
 
 `create_subscription` と `add_subscription_price`（#346）は、サブスクの初回登録と価格改定の記録を行う書き込みツールである。読み取りの `list_subscriptions` とは別ツールにし、MCPクライアント側で書き込みの承認を分ける。

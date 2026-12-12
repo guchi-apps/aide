@@ -57,6 +57,12 @@ import {
   assetManagerConfirmCardWithdrawalTool,
 } from "./tools/asset-manager.ts";
 import {
+  assetManagerAccountBalancesTool,
+  assetManagerCreditCardsTool,
+  assetManagerInvestmentsTool,
+  assetManagerSubscriptionBreakdownTool,
+} from "./tools/finance.ts";
+import {
   assetManagerSalaryApprovalStatusTool,
   assetManagerSalaryCommitTool,
   assetManagerSalaryLookupTool,
@@ -173,6 +179,11 @@ export function buildToolRegistry(): ToolRegistry {
   // カード引き落とし見込み（Morrow#910）。読み取りと、メールの確定額での上書きは別ツール。
   registry.register(assetManagerCardWithdrawalsTool);
   registry.register(assetManagerConfirmCardWithdrawalTool);
+  // 金融情報の読み取り（#1020。Asset Manager 側は asset-manager#1960）。必要なものだけ渡すため種類ごとに分ける。
+  registry.register(assetManagerAccountBalancesTool);
+  registry.register(assetManagerInvestmentsTool);
+  registry.register(assetManagerSubscriptionBreakdownTool);
+  registry.register(assetManagerCreditCardsTool);
   // 給与明細メールの代理登録（#725）。給与専用で、支出ツールとは別。プレビュー・読み戻しと保存はscopeも別。
   registry.register(assetManagerSalaryPreviewTool);
   registry.register(assetManagerSalaryApprovalStatusTool);
