@@ -61,7 +61,8 @@
 | `aide_tasks` / `aide_get_task` | 正式タスクの一覧・指定取得 | C | 読 | YoteiFlow API | YoteiFlow | 未測定 | 未測定 | `tasks:read`が必要。予定・移動を取得しない。ページングは`hasMore`と`nextCursor`で明示 |
 | `aide_create_task` / `aide_update_task` / 状態変更4本 | 正式タスクの作成・更新・状態変更 | C | **書** | YoteiFlow API | YoteiFlow | 未測定 | 未測定 | `tasks:write`が必要。冪等性キー・version・競合結果をYoteiFlow契約のまま中継。`due`・`planned` は日付のみかタイムゾーン付きの日時（#857）。作成は任意の `sourceMail`（元メール）を中継（#942） |
 | `aide_shopping_list` | 買い物リストの未購入 | H | 読 | Notion公式MCP | Notion（固定DB） | 未実測 | 小 | 新設（#926）。scope `shopping:read`。範囲を固定DBに絞るために置く |
-| `aide_shopping_add` / `aide_shopping_purchased` | 買い物リストへの追加・購入済み | H | **書** | Notion公式MCP | Notion（固定DB） | 未実測 | 小 | 新設（#926）。scope `shopping:write`。dryRunあり。同名の未購入は作らない。削除なし |
+| `aide_shopping_add` / `aide_shopping_purchased` | 買い物リストへの追加・購入済み | H | **書** | Notion公式MCP | Notion（固定DB） | 未実測 | 小 | 新設（#926）。scope `shopping:write`。dryRunあり。同名の未購入は作らない |
+| `update_shopping_item` / `delete_shopping_item` | 買い物リストの項目の編集・削除 | H | **書** | Notion公式MCP | Notion（固定DB） | 未実測 | 小 | 新設（#1027）。scope `shopping:write`。dryRunあり。削除はゴミ箱への移動 |
 | `aide_garbage_collection` | ゴミ収集日 | C B | 読 | myroom/DaySpan | DaySpan | 1.6KB | 未実測 | 維持 |
 | `aide_create_event` | 予定を作る | C B | **書** | DaySpan | DaySpan | 2.0KB | 小 | 維持 |
 | `aide_update_event` | 予定を変える | C B | **書** | DaySpan | DaySpan | 未実測 | 小 | 新設（#493）。dryRun・復唱確認を保つ |

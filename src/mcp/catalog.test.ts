@@ -41,6 +41,8 @@ describe("MCPツールの登録簿", () => {
       "list_shopping_items",
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      "update_shopping_item",
+      "delete_shopping_item",
     ]) {
       assert.ok(NAMES.includes(name), `登録されていない: ${name}`);
     }
@@ -90,6 +92,8 @@ describe("MCPツールの登録簿", () => {
       "import_hourly_power_usage",
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      "update_shopping_item",
+      "delete_shopping_item",
       "start_activity",
       "stop_activity",
       "update_running_activity",
@@ -113,7 +117,7 @@ describe("MCPツールの登録簿", () => {
   it("買い物リストの読み取りと書き込みはOAuth scopeでも分離する", () => {
     const registry = buildToolRegistry();
     assert.deepEqual(registry.get("list_shopping_items")?.requiredScopes, ["shopping:read"]);
-    for (const name of ["add_shopping_item", "mark_shopping_item_purchased"]) {
+    for (const name of ["add_shopping_item", "mark_shopping_item_purchased", "update_shopping_item", "delete_shopping_item"]) {
       assert.deepEqual(registry.get(name)?.requiredScopes, ["shopping:write"], name);
     }
   });
