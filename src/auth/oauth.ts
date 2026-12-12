@@ -50,7 +50,7 @@ export const WORKER_ASSIGNMENT_WRITE_SCOPE = "worker-assignment:write";
  * 付与する（認可時にGoogleログインの本人をトークンへ記録する。`AuthorizedSubject`）。
  */
 export const MAIL_READ_SCOPE = "mail:read";
-/** 固定の買い物リスト（#926）。照会と追加・購入済みの切り替えは別の承認単位にする。 */
+/** 固定の買い物リスト（#926）。照会と書き込み（追加・購入済み・編集・削除）は別の承認単位にする。 */
 export const SHOPPING_READ_SCOPE = "shopping:read";
 export const SHOPPING_WRITE_SCOPE = "shopping:write";
 /** YoteiFlowの活動記録（#939）。確認と、開始・停止・修正は別の承認単位にする。 */

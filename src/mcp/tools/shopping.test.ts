@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 import { SHOPPING_DATA_SOURCE_ID } from "../../core/connectors/notion/shopping.ts";
 import type { Tool } from "../types.ts";
-import { shoppingAddTool, shoppingListTool, shoppingPurchasedTool } from "./shopping.ts";
+import { shoppingAddTool, shoppingDeleteTool, shoppingListTool, shoppingPurchasedTool, shoppingUpdateTool } from "./shopping.ts";
 
 const ITEM_ID = "11111111-2222-3333-4444-555555555555";
 
@@ -71,12 +71,16 @@ describe("買い物リストのMCPツール", () => {
     );
     assert.deepEqual(names, [[], ["name", "wanted", "category", "priority", "memo", "dryRun"], ["itemId", "purchased", "dryRun"]]);
     assert.deepEqual(shoppingAddTool.inputSchema["required"], ["name", "wanted"]);
+    assert.deepEqual(shoppingUpdateTool.requiredScopes, ["shopping:write"]);
+    assert.deepEqual(shoppingDeleteTool.requiredScopes, ["shopping:write"]);
+    assert.deepEqual(Object.keys(shoppingUpdateTool.inputSchema["properties"] as object), ["itemId", "name", "wanted", "category", "priority", "memo", "dryRun"]);
+    assert.deepEqual(Object.keys(shoppingDeleteTool.inputSchema["properties"] as object), ["itemId", "dryRun"]);
   });
 
   it("未設定ならNotionへ出ずに unavailable を返す", async () => {
     delete process.env["AIDE_NOTION_SHOPPING_TOKEN"];
     notion(() => ({ body: {} }));
-    for (const [tool, args] of [[shoppingListTool, {}], [shoppingAddTool, { name: "牛乳", wanted: false }], [shoppingPurchasedTool, { itemId: ITEM_ID }]] as const) {
+    for (const [tool, args] of [[shoppingListTool, {}], [shoppingAddTool, { name: "牛乳", wanted: false }], [shoppingPurchasedTool, { itemId: ITEM_ID }], [shoppingUpdateTool, { itemId: ITEM_ID, name: "卵" }], [shoppingDeleteTool, { itemId: ITEM_ID }]] as const) {
       assert.equal((await run(tool, args)).kind, "unavailable");
     }
     assert.equal(sent.length, 0);
@@ -174,6 +178,17 @@ describe("買い物リストのMCPツール", () => {
       [shoppingAddTool, { name: "牛乳", wanted: false, dryRun: "true" }],
       [shoppingPurchasedTool, {}],
       [shoppingPurchasedTool, { itemId: ITEM_ID, purchased: "false" }],
+      [shoppingUpdateTool, { name: "卵" }],
+      [shoppingUpdateTool, { itemId: ITEM_ID }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, name: " " }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, name: null }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, memo: "" }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, category: "a,b" }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, priority: null }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, wanted: "true" }],
+      [shoppingUpdateTool, { itemId: ITEM_ID, name: "卵", dryRun: "true" }],
+      [shoppingDeleteTool, {}],
+      [shoppingDeleteTool, { itemId: ITEM_ID, dryRun: 1 }],
     ];
     for (const [tool, args] of cases) assert.equal((await run(tool, args)).kind, "invalid", JSON.stringify(args).slice(0, 80));
     assert.equal(sent.length, 0);
@@ -198,15 +213,58 @@ describe("買い物リストのMCPツール", () => {
   });
 
   it("買い物リスト以外のページ・ゴミ箱の項目・IDでない値は書き換えない", async () => {
-    for (const target of [page({ dataSource: "00000000-0000-0000-0000-000000000000" }), page({ inTrash: true })]) {
-      notion(() => ({ body: target }));
-      assert.equal((await run(shoppingPurchasedTool, { itemId: ITEM_ID })).kind, "not_found");
+    const tools: [Tool, Record<string, unknown>][] = [[shoppingPurchasedTool, {}], [shoppingUpdateTool, { name: "卵" }], [shoppingDeleteTool, {}]];
+    for (const [tool, args] of tools) {
+      for (const target of [page({ dataSource: "00000000-0000-0000-0000-000000000000" }), page({ inTrash: true })]) {
+        notion(() => ({ body: target }));
+        assert.equal((await run(tool, { ...args, itemId: ITEM_ID })).kind, "not_found", tool.name);
+        mock.restoreAll();
+      }
+      notion(() => ({ body: page() }));
+      assert.equal((await run(tool, { ...args, itemId: "../data_sources/x" })).kind, "not_found", tool.name);
       mock.restoreAll();
     }
-    notion(() => ({ body: page() }));
-    assert.equal((await run(shoppingPurchasedTool, { itemId: "../data_sources/x" })).kind, "not_found");
     assert.equal(writes().length, 0);
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 6);
+  });
+
+  it("編集は渡した項目だけを書き換え、未指定は送らない", async () => {
+    notion(() => ({ body: page() }));
+    const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+      [{ name: " 低脂肪乳 " }, { 項目: { title: [{ text: { content: "低脂肪乳" } }] } }],
+      [{ category: "日用品" }, { カテゴリ: { select: { name: "日用品" } } }],
+      [{ priority: "高" }, { 優先度: { select: { name: "高" } } }],
+      [{ memo: "1本" }, { メモ: { rich_text: [{ text: { content: "1本" } }] } }],
+      [{ wanted: true }, { ほしい物: { checkbox: true } }],
+      [{ category: null, memo: null }, { カテゴリ: { select: null }, メモ: { rich_text: [] } }],
+    ];
+    for (const [args, properties] of cases) {
+      sent = [];
+      const output = await run(shoppingUpdateTool, { itemId: ITEM_ID, ...args });
+      assert.equal(output.changed, true);
+      assert.deepEqual(writes().map((request) => request.body), [{ properties }], JSON.stringify(args));
+    }
+  });
+
+  it("今と同じ値の編集と dryRun は書かない", async () => {
+    notion(() => ({ body: page() }));
+    const same = await run(shoppingUpdateTool, { itemId: ITEM_ID, name: "牛乳", memo: "2本" });
+    assert.equal(same.changed, false);
+    const preview = await run(shoppingUpdateTool, { itemId: ITEM_ID, name: "卵", dryRun: true });
+    assert.equal(preview.wouldChange, true);
+    assert.equal(preview.item.name, "牛乳");
+    const deleting = await run(shoppingDeleteTool, { itemId: ITEM_ID, dryRun: true });
+    assert.equal(deleting.deleted, false);
+    assert.equal(deleting.item.name, "牛乳");
+    assert.equal(writes().length, 0);
+  });
+
+  it("削除はゴミ箱へ移し、削除前の項目を返す", async () => {
+    notion((request) => ({ body: page({ inTrash: request.method === "PATCH" }) }));
+    const output = await run(shoppingDeleteTool, { itemId: ITEM_ID });
+    assert.equal(output.deleted, true);
+    assert.equal(output.item.name, "牛乳");
+    assert.deepEqual(writes(), [{ method: "PATCH", path: `/pages/${ITEM_ID}`, body: { in_trash: true } }]);
   });
 
   it("Notionの失敗は種類を分けて返し、messageは中継しない", async () => {
