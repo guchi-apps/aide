@@ -3789,6 +3789,21 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 
 利用者の認証はパスワード1つ。凝った作りにすると壊れるうえ、利用者が1人なら得るものが無い。
 
+### まとめた権限 `assistant`（#1022）
+
+権限（scope）を足すたびに、呼び出し側の接続を認可し直さずに済むようにする権限。**トークンには `assistant` のまま載せ、道具を呼ぶたびに `expandScopes`（`src/auth/oauth.ts`）で展開する**。展開した結果を保存しないので、一覧（`ASSISTANT_INCLUDED_SCOPES`）へ後から足した権限は、認可済みの接続にもそのまま効く。認可画面にも含まれる権限と、この一覧が増えうることを出す。個別のscopeだけの接続は何も変わらない。
+
+| 扱い | scope |
+|---|---|
+| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
+| 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
+| 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
+| 含めない（開発運用系） | `review-agent:read` `review-agent:write` `worker-assignment:write` |
+
+- **新しい権限を足すときは、`assistant` に含めるかを1つずつ決める**（迷うものは含めない）。一覧を変えると `assistant-scope.test.ts` が落ちるので、そこも直す
+- `travel:write` には移動メモの置き換え・消去（`replace_travel_note`。取り消せない）も含まれる
+- このAIDEが本番へ出る前は、`assistant` は知らないscopeとして黙って捨てられる。呼び出し側が要求を切り替えるのは反映の後
+
 ### トークン
 
 不透明なランダム文字列で、サーバー側で照合する。JWTと違い**即座に失効させられる**ことを優先した。

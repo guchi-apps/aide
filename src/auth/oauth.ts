@@ -58,7 +58,40 @@ export const ACTIVITY_READ_SCOPE = "activity:read";
 export const ACTIVITY_WRITE_SCOPE = "activity:write";
 /** YoteiFlowの勤務記録（#1011）。未申請の出張・年休の読み取り専用。書き込みscopeは持たない。 */
 export const WORK_READ_SCOPE = "work:read";
+/**
+ * まとめた権限（#1022）。権限を足すたびに呼び出し側の接続を認可し直さずに済むようにする。
+ * **トークンには `assistant` のまま載せ、展開した結果は保存しない**（判定のたびに `expandScopes` を通すので、
+ * 下の一覧へ後から足した権限は認可済みの接続にも効く）。
+ */
+export const ASSISTANT_SCOPE = "assistant";
+/**
+ * `assistant` に含める権限。足すのは、読み取りと取り消せる書き込みが原則。
+ * 本人確認を伴う・敏感な読み取り（`mail:read`・`location:read`・給与）、取り消せない操作（台帳への登録など）、
+ * 開発運用系は入れない。**ここへ足すと認可済みの接続にもそのまま効く**。
+ */
+export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
+  TASK_READ_SCOPE,
+  TASK_WRITE_SCOPE,
+  TRAVEL_READ_SCOPE,
+  TRAVEL_WRITE_SCOPE,
+  SHOPPING_READ_SCOPE,
+  SHOPPING_WRITE_SCOPE,
+  ACTIVITY_READ_SCOPE,
+  ACTIVITY_WRITE_SCOPE,
+  WORK_READ_SCOPE,
+  WORK_REPORTS_READ_SCOPE,
+  KURASHIO_BILLS_READ_SCOPE,
+  KURASHIO_ENERGY_READ_SCOPE,
+]);
+
+/** 付与されたscopeを、道具の可否を判定する形へ展開する。scopeを判定するところは必ずここを通す。 */
+export function expandScopes(scopes: readonly string[]): string[] {
+  if (!scopes.includes(ASSISTANT_SCOPE)) return [...scopes];
+  return [...new Set([...scopes, ...ASSISTANT_INCLUDED_SCOPES])];
+}
+
 const SUPPORTED_SCOPES = new Set([
+  ASSISTANT_SCOPE,
   TASK_READ_SCOPE,
   TASK_WRITE_SCOPE,
   WORK_REPORTS_READ_SCOPE,
@@ -329,6 +362,7 @@ const LOGIN_PAGE = (params: string, clientName: string, redirectUri: string, err
 <p>${escapeHtml(clientName)} が AIDE のデータへのアクセスを求めています。許可する場合はパスワードを入力してください。</p>
 <p>許可後の戻り先: <strong>${escapeHtml(redirect.label)}</strong></p>
 ${scopes.length ? `<p>要求された権限: <strong>${escapeHtml(scopes.join(" "))}</strong></p>` : ""}
+${scopes.includes(ASSISTANT_SCOPE) ? `<p><strong>${ASSISTANT_SCOPE}</strong> に含まれる権限: ${escapeHtml([...ASSISTANT_INCLUDED_SCOPES].join(" "))}<br>この一覧は今後増えることがあります。増えた権限は、許可し直さなくてもこの接続に適用されます。</p>` : ""}
 ${warning}
 <label>パスワード<input type="password" name="password" autofocus required autocomplete="current-password"></label>
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
