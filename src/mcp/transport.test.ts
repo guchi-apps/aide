@@ -14,6 +14,7 @@ import { kurashioBillContractsTool, kurashioGetBillTool, kurashioImportBillTool 
 import { parseSupportedScopes } from "../auth/oauth.ts";
 import { setWorkerAssignmentTool } from "./tools/worker-assignment.ts";
 import { buildToolRegistry } from "./catalog.ts";
+import { RpcError } from "./types.ts";
 
 // 記録の置き場を差し替えてから読み込む（access-log.test.ts と同じ理由）。
 const dir = await mkdtemp(join(tmpdir(), "aide-mcp-transport-test-"));
@@ -467,6 +468,63 @@ describe("ボディとセッションの上限（#539）", () => {
     const clients = entries.map((e) => e.client).sort();
     assert.ok(clients.includes(`c${MAX_SESSIONS}`), JSON.stringify(clients));
     assert.ok(!clients.includes("c0"), JSON.stringify(clients));
+  });
+});
+
+describe("形の違う本文（#1040）", () => {
+  it("本文が null なら、500ではなく本文つきの InvalidRequest を返して記録に残す", async () => {
+    const res = response();
+    await transport().handle(request(null), res, BASE_URL);
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { jsonrpc: string; id: number; error: { code: number } };
+    assert.equal(body.error.code, RpcError.InvalidRequest);
+
+    const [entry] = await waitForEntries(1);
+    assert.equal(entry?.ok, false);
+  });
+
+  it("バッチ内の null はその1件だけエラーにし、同じバッチの他の応答も返す", async () => {
+    const res = response();
+    await transport().handle(
+      request([null, { jsonrpc: "2.0", id: 7, method: "ping" }]),
+      res,
+      BASE_URL,
+    );
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { id: number; result?: unknown; error?: { code: number } }[];
+    // 不正な1件のエラーと、正しい1件の結果が両方返る。
+    assert.equal(body.length, 2);
+    assert.equal(body[0]?.error?.code, RpcError.InvalidRequest);
+    assert.deepEqual(body[1], { jsonrpc: "2.0", id: 7, result: {} });
+
+    const entries = await waitForEntries(2);
+    assert.deepEqual(
+      entries.map((entry) => entry.ok),
+      [false, true],
+    );
+  });
+
+  it("数値・文字列などの本文も InvalidRequest として返す", async () => {
+    for (const payload of [42, "ping", true]) {
+      const res = response();
+      await transport().handle(request(payload), res, BASE_URL);
+      assert.equal(res.status, 200, JSON.stringify(payload));
+      const parsed = JSON.parse(res.body) as { error?: { code: number } };
+      assert.equal(parsed.error?.code, RpcError.InvalidRequest, JSON.stringify(payload));
+    }
+  });
+
+  it("バッチ内の配列・数値も、それぞれ1件分のエラーになる", async () => {
+    const res = response();
+    await transport().handle(
+      request([1, [{ jsonrpc: "2.0", id: 1, method: "ping" }]]),
+      res,
+      BASE_URL,
+    );
+    const body = JSON.parse(res.body) as { error?: { code: number } }[];
+    assert.equal(body.length, 2);
+    assert.equal(body[0]?.error?.code, RpcError.InvalidRequest);
+    assert.equal(body[1]?.error?.code, RpcError.InvalidRequest);
   });
 });
 

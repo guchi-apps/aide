@@ -195,18 +195,24 @@ export class McpTransport {
 
     // 2025-03-26 以前はバッチを許容していた。単体で来ても配列で来ても扱えるようにする。
     const isBatch = Array.isArray(payload);
-    const messages = (isBatch ? payload : [payload]) as JsonRpcRequest[];
+    const messages = (isBatch ? payload : [payload]) as unknown[];
     const responses: JsonRpcResponse[] = [];
     for (const message of messages) {
       const startedAt = Date.now();
-      const response = await this.#dispatch(message, ctx, scopes, clientId, subject);
+      // JSONとして読めた値はそのまま来るため、`null` や数値・文字列・配列も混ざりうる。
+      // それらを `#dispatch` へ渡すと分割代入で例外になり、同じバッチの他の応答も返らなくなる
+      // （本文が `null` なら500が本文なしで返る）。形が違うものは1件分のエラーとして返す（#1040）。
+      const request = isRequestObject(message) ? message : null;
+      const response = request
+        ? await this.#dispatch(request, ctx, scopes, clientId, subject)
+        : invalidRequestResponse();
       // 記録は待たない。ディスクへの書き込みでMCPの応答を遅らせる理由が無く、
       // 失敗しても応答は変わらない（src/mcp/access-log.ts）。
       void recordMcpAccess({
         at: new Date().toISOString(),
-        method: typeof message?.method === "string" ? message.method : "(不明)",
-        tool: message?.method === "tools/call" && typeof message.params?.["name"] === "string"
-          ? (message.params["name"] as string)
+        method: typeof request?.method === "string" ? request.method : "(不明)",
+        tool: request?.method === "tools/call" && typeof request.params?.["name"] === "string"
+          ? (request.params["name"] as string)
           : null,
         client: ctx.client,
         clientVersion: ctx.clientVersion,
@@ -347,6 +353,22 @@ export class McpTransport {
       .writeHead(status, { "Content-Type": "application/json", ...CORS_HEADERS, ...headers })
       .end(JSON.stringify(body));
   }
+}
+
+/**
+ * `#dispatch` が分割代入できる形かを確かめる。本文は JSON として読めた値をそのまま渡しているため、
+ * `null` や数値・文字列・配列が来うる（#1040）。
+ */
+function isRequestObject(message: unknown): message is JsonRpcRequest {
+  return typeof message === "object" && message !== null && !Array.isArray(message);
+}
+
+/**
+ * 形の違う本文に対する応答。id を特定できないので、Parse error と同じく 0 を使う。
+ * 通知として捨てず、必ずエラーを返す（クライアントは何が悪いか知る必要がある）。
+ */
+function invalidRequestResponse(): JsonRpcResponse {
+  return { jsonrpc: "2.0", id: 0, error: { code: RpcError.InvalidRequest, message: "Invalid Request" } };
 }
 
 /**
