@@ -15,7 +15,7 @@ import {
   normalizeText,
 } from "./input.ts";
 import { acquireZaimWebScreen } from "./web-screen-lock.ts";
-import { abandonWebPayment, beginWebPayment, completeWebPayment } from "./web-idempotency.ts";
+import { abandonWebPayment, beginWebPayment, completeWebPayment, findWebPayment } from "./web-idempotency.ts";
 
 /**
  * Zaim Web版の入力画面からの品目明細の登録（#214）。
@@ -373,21 +373,43 @@ export async function createZaimWebPayment(
   // ファイルロックで取り合う（#1038）。
   //
   // 待たせずに断るのは、待たせると呼び出し元のタイムアウトに掛かって
-  // 「登録されたか分からない」（`failed`）になるため。**画面を開く前に断れば
-  // `rejected` と言い切れる**ので、呼び出し元はそのまま送り直せる。
+  // 「登録されたか分からない」（`failed`）になるため。
   const screen = await acquireZaimWebScreen();
-  if (!screen.ok) {
-    return {
-      ok: false,
-      kind: "rejected",
-      reason: `${screen.busy}Zaimには何も登録されていません。時間を置いて1件ずつ送り直してください。`,
-    };
-  }
+  if (!screen.ok) return refuseWhileBusy(input, screen.busy);
   try {
     return await runZaimWebPayment(input, deps);
   } finally {
     await screen.release();
   }
+}
+
+/**
+ * 画面を使えないときの応答（#1058）。
+ *
+ * **同じ `requestId` の記録があれば「何も登録されていません」と言わない。** 再送は画面を開かずに
+ * 答えられる（登録済みなら `duplicated`）。記録が `sending` なら、いま実行中か前回の結果が不明。
+ * 記録が無いときだけ `rejected` と言い切れる（記録は画面を触る前に置き、未送信が確実な場合にしか
+ * 消さないため）。
+ */
+async function refuseWhileBusy(input: ZaimWebPaymentInput, busy: string): Promise<CreateWebPaymentOutcome> {
+  const known = input.dryRun === true ? null : await findWebPayment(input.requestId);
+  if (known?.state === "done") {
+    return { ok: true, moneyId: null, duplicated: true, registered: null };
+  }
+  if (known) {
+    return {
+      ok: false,
+      kind: "conflict",
+      reason:
+        `同じ requestId の登録を ${known.at} に始めており、処理中か結果が確定していません。` +
+        `${busy}時間を置いて同じ requestId で送り直してください。`,
+    };
+  }
+  return {
+    ok: false,
+    kind: "rejected",
+    reason: `${busy}Zaimには何も登録されていません。時間を置いて1件ずつ送り直してください。`,
+  };
 }
 
 async function runZaimWebPayment(

@@ -1429,9 +1429,17 @@ AIDEがどのマシンで何を動かしているかは AIDE 側の都合だか�
 #### 同時に流すのは1件だけ
 
 ログイン状態はファイル1つで、2つのChromiumが同時に開くと更新が競合し、巡回まで巻き込んで
-セッションを失う。そのため `createZaimWebPayment()` は**実行中なら待たせずに `rejected` で断る**。
+セッションを失う。そのため登録・編集は**実行中（定期ジョブを含む）なら待たせずに断る**。
 待たせないのは、待つと呼び出し元のタイムアウトに掛かって「登録されたか分からない」になるため。
-**画面を開く前に断れば言い切れる。**
+
+断り方は、同じ `requestId` の記録で分ける（#1058）。「何も登録されていません」と言い切れるのは、
+記録が無いときだけ。
+
+| 画面を使えないときの記録 | 応答 |
+|---|---|
+| 無い | `rejected`。時間を置いて送り直せる |
+| 確定済み | 画面を開かず `duplicated: true` |
+| 結果未確定（実行中を含む） | `conflict`。時間を置いて**同じ `requestId`** で送り直す |
 
 #### 画面の当て方
 
@@ -1488,7 +1496,8 @@ node --env-file-if-exists=.env src/core/connectors/zaim/scripts/web-payment.mjs
 
 | 状況 | 扱い |
 |---|---|
-| 再送が前回のホストへ届かない（接続できない・画面を開く前に断られた・設定から消えた） | `conflict`。前回の結果を確かめられないため |
+| 再送が前回のホストへ届かない（接続できない・`kind` 無しの401・429・503 等で断られた・設定から消えた） | `conflict`。前回の結果を確かめられないため |
+| 再送が前回のホストへ届き、受け口が `kind` を返した | **その値のまま**（受け口は自分の記録を見て答える） |
 | 初回の送信が `rejected` / `invalid`（何も実行されていない） | 送り先を記録から消す。切り替わった先へ送り直せる |
 | `dryRun` | 記録しない（いまの担当へ送る） |
 
@@ -2839,8 +2848,9 @@ VPS の `AIDE_ZAIM_WEB_UPSTREAM_URL` を `subpc=http://<サブPCのTailscaleア�
   systemd との差は `Persistent=true` が無い（停止中の分は
   取り戻さない）・`RandomizedDelaySec` が無い・`Asia/Tokyo` は Mac mini のタイムゾーン設定で代替、の3点。
   `printer-watch` は myroom の公開URLへHTTP GETするだけでプリンターへLAN接続しないため、既定に含める（#886）。
-  `self-update` は Linux 以外では `git pull` と `npm ci` だけ行い、サブPC専用の `setup.sh --only systemd` と
-  `systemctl` は呼ばない（#883）。
+  `self-update` は Linux 以外では、サブPC専用の `setup.sh --only systemd` と `systemctl` を呼ばない（#883）。
+  macOS ではコード更新後に、登録されている受け口の LaunchAgent（`com.guchi-apps.aide.zaim-web`）を
+  `launchctl kickstart -k` で再起動する（#1058）。
 - Mac mini の `~/apps/aide` には `.env`・`data/`・Playwright（`npm i -g playwright && playwright install
   chromium`）が別途要る。導入は実施する時点でユーザーに確認する。
 

@@ -163,8 +163,28 @@ test("Linux 以外ではworker のホスト（DeskMini／Mac mini）専用の se
   const { options, calls } = optionsFor([
     "", "develop\n", "", "before\n", "after\n", "", "after\n", "package-lock.json\n", "",
   ]);
-  const result = await runSelfUpdate({ ...options, platform: "darwin" });
+  const result = await runSelfUpdate({ ...options, platform: "darwin", uid: 501 });
   assert.deepEqual(result, { updated: true, before: "before", after: "after", dependenciesInstalled: true, returnedFrom: null });
   assert.ok(!calls.some(({ file }) => file === "systemctl" || file.endsWith("setup.sh")));
-  assert.deepEqual(calls.at(-1), { file: "npm", args: ["ci"] });
+  assert.deepEqual(calls.slice(-3), [
+    { file: "npm", args: ["ci"] },
+    { file: "launchctl", args: ["print", "gui/501/com.guchi-apps.aide.zaim-web"] },
+    { file: "launchctl", args: ["kickstart", "-k", "gui/501/com.guchi-apps.aide.zaim-web"] },
+  ]);
+});
+
+test("macOSで受け口の LaunchAgent が未登録なら再起動しない", async () => {
+  const { options, calls } = optionsFor(["", "develop\n", "", "before\n", "after\n", "", "after\n", ""]);
+  const execute = options.execute!;
+  const result = await runSelfUpdate({
+    ...options,
+    platform: "darwin",
+    uid: 501,
+    execute: async (file, args) => {
+      if (file === "launchctl" && args[0] === "print") throw Object.assign(new Error("not found"), { code: 113 });
+      return execute(file, args);
+    },
+  });
+  assert.equal(result.updated, true);
+  assert.ok(!calls.some(({ args }) => args[0] === "kickstart"));
 });
