@@ -9,6 +9,7 @@ import type { CreateWebGenreEditOutcome, ZaimWebGenreEditInput } from "./web-gen
 import { WEB_GENRE_EDIT_TIMEOUT_MS } from "./web-genre-edit.ts";
 import type { CreateWebMemoEditOutcome, ZaimWebMemoEditInput } from "./web-memo-edit.ts";
 import { WEB_MEMO_EDIT_TIMEOUT_MS } from "./web-memo-edit.ts";
+import { pinZaimWebRoute, unpinZaimWebRoute, type ZaimWebRouteScope } from "./web-route-record.ts";
 
 /**
  * Web版の入力画面からの登録を、**それが成立するマシンへ中継する**（#215）。
@@ -23,11 +24,15 @@ import { WEB_MEMO_EDIT_TIMEOUT_MS } from "./web-memo-edit.ts";
  * VPSの同じパスがそこへ同期で中継する。**呼び出し元から見えるURLは変えない**——
  * asset-manager が知っているのは `AIDE_BASE_URL` だけで、AIDEの置き場所は AIDE 側の都合だから。
  *
- * ## 記録はここに残さない
+ * ## 結果の記録はここに残さない
  *
  * 二重登録を止める記録（`web-idempotency.ts`）は**実際に画面を操作した側にだけ**残す。
  * 中継する側にも書くと、サブPCが登録できていないのにVPSでは「登録済み」になり、
- * 再送が永久に `duplicated` で返る。中継はHTTPの往復と失敗の分類だけを持つ。
+ * 再送が永久に `duplicated` で返る。
+ *
+ * 中継する側が持つのは**どのホストへ送ったか**だけ（`web-route-record.ts`。#1037）。受け口の記録は
+ * ホストごとのローカルファイルなので、担当が切り替わっても再送は前回のホストへ送る
+ * （`forwardZaimWebPinned`）。
  */
 
 /**
@@ -41,12 +46,34 @@ import { WEB_MEMO_EDIT_TIMEOUT_MS } from "./web-memo-edit.ts";
  *   ため、受け口も担当と一緒に切り替える。担当ホストのURLが書かれていなければ、書かれている方へ送る
  */
 export function zaimWebUpstreamUrl(): string | null {
+  return zaimWebUpstreamTarget()?.url ?? null;
+}
+
+/** URL1つの書き方のときに、送り先の記録へ残すホスト名。 */
+const SINGLE_UPSTREAM_HOST = "*";
+
+/** いま新しい操作を送るホストと、その受け口のURL。 */
+function zaimWebUpstreamTarget(): { host: string; url: string } | null {
   const raw = process.env["AIDE_ZAIM_WEB_UPSTREAM_URL"]?.trim();
   if (!raw) return null;
   const byHost = parseUpstreamUrls(raw);
-  if (!byHost) return raw.replace(/\/$/, "");
-  const chosen = byHost.get(currentOwner()) ?? [...byHost.values()][0];
-  return chosen ? chosen.replace(/\/$/, "") : null;
+  if (!byHost) return { host: SINGLE_UPSTREAM_HOST, url: raw.replace(/\/$/, "") };
+  const owner = currentOwner();
+  const chosen = byHost.has(owner) ? ([owner, byHost.get(owner)!] as const) : [...byHost][0];
+  return chosen ? { host: chosen[0], url: chosen[1].replace(/\/$/, "") } : null;
+}
+
+/**
+ * 記録してあるホストの受け口のURL。設定から消えていれば null。
+ *
+ * URL1つの書き方と `host=URL` の書き方をまたいだ場合も null にする（同じマシンだと確かめられない）。
+ */
+function zaimWebUpstreamUrlFor(host: string): string | null {
+  const raw = process.env["AIDE_ZAIM_WEB_UPSTREAM_URL"]?.trim();
+  if (!raw) return null;
+  const byHost = parseUpstreamUrls(raw);
+  const url = byHost ? byHost.get(host) : host === SINGLE_UPSTREAM_HOST ? raw : undefined;
+  return url ? url.replace(/\/$/, "") : null;
 }
 
 /** `host=URL` をカンマで並べた形なら対応表を返す。URL1つ（`=` を含まない先頭）なら null。 */
@@ -204,6 +231,23 @@ export interface ZaimWebForwardOptions {
   timeoutMs?: number;
   /** テスト用の差し替え。 */
   fetchImpl?: typeof fetch;
+  /**
+   * 同じ `requestId` を過去にも送っている（#1037）。今回届かなくても前回の結果は分からないので、
+   * 「届かなかった」を `rejected` ではなく `conflict` にする。
+   */
+  resend?: boolean;
+}
+
+/** 再送が前回の送り先へ届かなかったときの応答。呼び出し元には人の確認を求める。 */
+function unconfirmedResend(detail: string): { ok: false; kind: "conflict"; reason: string } {
+  return {
+    ok: false,
+    kind: "conflict",
+    reason:
+      `同じ requestId を過去に送ったマシンへ届きませんでした（${detail}）。前回の結果を確かめられません。` +
+      "そのマシンの復旧後に同じ requestId で送り直すか、Zaimの画面で確認し、" +
+      "反映されていなければ別の requestId で送り直してください。",
+  };
 }
 
 /**
@@ -234,6 +278,7 @@ export async function forwardZaimWebPayment(
   } catch (cause) {
     const code = errorCode(cause);
     if (code !== null && NOT_DELIVERED_CODES.has(code)) {
+      if (options.resend) return unconfirmedResend(code);
       return {
         ok: false,
         kind: "rejected",
@@ -281,6 +326,7 @@ export async function forwardZaimWebPayment(
   }
 
   if (NOT_STARTED_STATUSES.has(response.status)) {
+    if (options.resend) return unconfirmedResend(`HTTP ${response.status}`);
     return {
       ok: false,
       kind: "rejected",
@@ -331,6 +377,7 @@ async function forwardZaimWebEdit(
   } catch (cause) {
     const code = errorCode(cause);
     if (code !== null && NOT_DELIVERED_CODES.has(code)) {
+      if (options.resend) return unconfirmedResend(code);
       return {
         ok: false,
         kind: "rejected",
@@ -373,6 +420,7 @@ async function forwardZaimWebEdit(
   }
 
   if (NOT_STARTED_STATUSES.has(response.status)) {
+    if (options.resend) return unconfirmedResend(`HTTP ${response.status}`);
     return {
       ok: false,
       kind: "rejected",
@@ -415,4 +463,32 @@ export function forwardZaimWebMemoEdit(
     input,
     options,
   );
+}
+
+/**
+ * 中継先を決めて送る（#1037）。**同じ `requestId` は、担当ホストが切り替わっても前回のホストへ送る。**
+ *
+ * `dryRun` は受け口も記録を残さないので、固定せずにいまの担当へ送る。
+ * 呼ぶのは `zaimWebUpstreamUrl()` が値を返すときだけ。
+ */
+export async function forwardZaimWebPinned<
+  Outcome extends { ok: true } | { ok: false; kind: string },
+>(
+  request: { scope: ZaimWebRouteScope; requestId: string; dryRun?: boolean; secret: string },
+  forward: (options: ZaimWebForwardOptions) => Promise<Outcome>,
+): Promise<Outcome | { ok: false; kind: "rejected" | "conflict"; reason: string }> {
+  const { scope, requestId, secret } = request;
+  const target = zaimWebUpstreamTarget();
+  if (!target) return { ok: false, kind: "rejected", reason: "中継先が設定されていません" };
+  if (request.dryRun === true) return forward({ baseUrl: target.url, secret });
+
+  const pinned = await pinZaimWebRoute(scope, requestId, target.host);
+  const baseUrl = zaimWebUpstreamUrlFor(pinned.host);
+  if (!baseUrl) return unconfirmedResend("前回の送り先が中継先の設定にありません");
+
+  const outcome = await forward({ baseUrl, secret, resend: !pinned.first });
+  if (pinned.first && !outcome.ok && (outcome.kind === "rejected" || outcome.kind === "invalid")) {
+    await unpinZaimWebRoute(scope, requestId);
+  }
+  return outcome;
 }

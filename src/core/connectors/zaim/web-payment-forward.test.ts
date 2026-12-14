@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { changeMode, resetAssignmentForTest, updateAssignment } from "../../worker-assignment.ts";
 import {
   ZAIM_WEB_FORWARDED_HEADER,
@@ -12,6 +12,7 @@ import {
   forwardZaimWebGenreEdit,
   forwardZaimWebMemoEdit,
   forwardZaimWebPayment,
+  forwardZaimWebPinned,
   probeZaimWebUpstream,
   zaimWebUpstreamUrl,
 } from "./web-payment-forward.ts";
@@ -412,5 +413,89 @@ describe("forwardZaimWebMemoEdit", () => {
     const broken = (async () => new Response("<html>502</html>", { status: 502 })) as unknown as typeof fetch;
     const outcome = await forwardZaimWebMemoEdit(MEMO_EDIT_INPUT, { ...OPTIONS, fetchImpl: broken });
     assert.equal(outcome.ok === false && outcome.kind, "failed");
+  });
+});
+
+describe("forwardZaimWebPinned（担当ホストをまたぐ再送。#1037）", () => {
+  let sent: string[] = [];
+
+  beforeEach(async () => {
+    const dir = await mkdtemp(join(tmpdir(), "aide-route-"));
+    process.env["AIDE_WORKER_ASSIGNMENT_PATH"] = join(dir, "state.json");
+    process.env["AIDE_ZAIM_WEB_ROUTE_LOG_PATH"] = join(dir, "routes.json");
+    process.env["AIDE_ZAIM_WEB_UPSTREAM_URL"] = "subpc=http://subpc:4748,macmini=http://macmini:4748";
+    resetAssignmentForTest();
+    sent = [];
+  });
+
+  afterEach(() => {
+    resetAssignmentForTest();
+    delete process.env["AIDE_WORKER_ASSIGNMENT_PATH"];
+    delete process.env["AIDE_ZAIM_WEB_ROUTE_LOG_PATH"];
+    delete process.env["AIDE_ZAIM_WEB_UPSTREAM_URL"];
+  });
+
+  const switchToMacmini = () =>
+    updateAssignment((state) => ({ state: changeMode(state, "macmini", new Date()), result: null }));
+
+  /** 送り先のURLを控えながら、指定の応答で中継する。 */
+  function send(respond: typeof fetch, dryRun?: boolean) {
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      sent.push(new URL(url).hostname);
+      return respond(url, init);
+    }) as unknown as typeof fetch;
+    return forwardZaimWebPinned(
+      { scope: "payment", requestId: INPUT.requestId, dryRun, secret: "s3cret" },
+      (options) => forwardZaimWebPayment(INPUT, { ...options, fetchImpl }),
+    );
+  }
+
+  const ok = jsonFetch(200, { ok: true, duplicated: true, registered: null });
+
+  it("結果不明のあとに担当が切り替わっても、前回のホストへ送る", async () => {
+    await send(throwingFetch("ECONNRESET"));
+    await switchToMacmini();
+    await send(ok);
+    assert.deepEqual(sent, ["subpc", "subpc"]);
+  });
+
+  it("登録済みの再送も、前回のホストへ送る", async () => {
+    await send(ok);
+    await switchToMacmini();
+    await send(ok);
+    assert.deepEqual(sent, ["subpc", "subpc"]);
+  });
+
+  it("前回のホストに届かなければ rejected ではなく conflict（以後も固定したまま）", async () => {
+    await send(throwingFetch("ECONNRESET"));
+    await switchToMacmini();
+    for (const respond of [throwingFetch("ECONNREFUSED"), jsonFetch(503, { error: "unavailable" })]) {
+      const outcome = await send(respond);
+      assert.equal(outcome.ok === false && outcome.kind, "conflict");
+    }
+    assert.deepEqual(sent, ["subpc", "subpc", "subpc"]);
+  });
+
+  it("前回のホストが設定から消えていたら、どこへも送らず conflict", async () => {
+    await send(ok);
+    process.env["AIDE_ZAIM_WEB_UPSTREAM_URL"] = "macmini=http://macmini:4748";
+    const outcome = await send(ok);
+    assert.equal(outcome.ok === false && outcome.kind, "conflict");
+    assert.deepEqual(sent, ["subpc"]);
+  });
+
+  it("初回が何も登録していないと言い切れる失敗なら固定せず、切り替わった先へ送れる", async () => {
+    const outcome = await send(throwingFetch("ECONNREFUSED"));
+    assert.equal(outcome.ok === false && outcome.kind, "rejected");
+    await switchToMacmini();
+    await send(ok);
+    assert.deepEqual(sent, ["subpc", "macmini"]);
+  });
+
+  it("dryRun は固定しない", async () => {
+    await send(ok, true);
+    await switchToMacmini();
+    await send(ok);
+    assert.deepEqual(sent, ["subpc", "macmini"]);
   });
 });
