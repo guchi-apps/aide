@@ -10,7 +10,7 @@ import { afterEach, describe, it } from "node:test";
 // STORE_PATH はモジュール読み込み時に確定するため、import より前に設定する必要がある。
 const STATE_PATH = join(await mkdtemp(join(tmpdir(), "aide-auth-test-")), "oauth-state.json");
 process.env["AIDE_AUTH_STATE_PATH"] = STATE_PATH;
-const { addToken, consumeRefreshToken, findToken, readAuthSummary, resetCache } = await import("./store.ts");
+const { addClient, addToken, consumeRefreshToken, findClient, findToken, readAuthSummary, resetCache } = await import("./store.ts");
 const { handleToken } = await import("./oauth.ts");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -151,6 +151,39 @@ describe("トークンエンドポイントのリフレッシュ", () => {
     );
     assert.equal(await consumeRefreshToken("valid-refresh"), null, "使ったリフレッシュトークンはローテーションで無効");
   });
+
+  async function registerOldClient(): Promise<void> {
+    await addClient({
+      clientId: "client-1",
+      clientName: "テスト用クライアント",
+      redirectUris: ["https://example.com/callback"],
+      // 追加の時点では落ちないよう、下でトークンを足すまでは期限内にしておく。
+      createdAt: new Date(Date.now() - 7 * DAY_MS + 60_000).toISOString(),
+    });
+    await addToken(tokenRecord({ token: "access", refreshToken: "bound-refresh" }));
+    const client = await findClient("client-1");
+    client!.createdAt = new Date(Date.now() - 30 * DAY_MS).toISOString();
+  }
+
+  for (const [label, extra, expected] of [
+    ["成功", { client_id: "client-1" }, /トークン更新成功: at=\S+ client="テスト用クライアント"/],
+    ["client_id なし", {}, /トークン更新失敗: at=\S+ reason=client_id_missing client="テスト用クライアント"/],
+    ["別の client_id", { client_id: "client-2" }, /トークン更新失敗: at=\S+ reason=client_id_mismatch /],
+  ] as const) {
+    it(`更新（${label}）の後も登録が残り、結果がトークンの値を含まずログに出る`, async (t) => {
+      const log = t.mock.method(console, "log", () => {});
+      await registerOldClient();
+
+      const { body } = await post({ grant_type: "refresh_token", refresh_token: "bound-refresh", ...extra });
+
+      assert.ok(await findClient("client-1"), "再認可に使う登録が残る");
+      const lines = log.mock.calls.map((call) => String(call.arguments[0])).join("\n");
+      assert.match(lines, expected);
+      for (const secret of ["bound-refresh", body["access_token"], body["refresh_token"]]) {
+        if (secret) assert.ok(!lines.includes(String(secret)));
+      }
+    });
+  }
 
   it("リフレッシュトークンの期限切れは invalid_grant で拒否する", async () => {
     await addToken(
