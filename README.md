@@ -3132,6 +3132,33 @@ curl -s -H "Authorization: Bearer $AIDE_READ_SECRET" http://127.0.0.1:3114/api/m
   `X-AIDE-Age-Minutes`（同）・`X-AIDE-Stale`
 - 「前回以降に変わった明細だけ」を返す `?since=` は、明細ごとの変更時刻と削除の記録が要るため入れていない
 
+#### ETCの利用明細だけを返す口（`GET /api/money/etc-transactions`・#1068）
+
+car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡さないための口。元データは上と同じ
+`zaim-money-snapshot` キャッシュで、新しい巡回はしない。
+
+| | |
+|---|---|
+| 認証 | `Authorization: Bearer $AIDE_CARCARE_ETC_TOKEN`（issue-deckの共有トークン。取れなければ同名の環境変数）。`AIDE_READ_SECRET` では通らず、このトークンでは他の読み取り口を読めない |
+| 対象 | 口座名に `ETC利用照会` を含む口座からの支払いだけ（`AIDE_ETC_ACCOUNT_NAME` で差し替え可。全角・空白の違いは無視）。カードからの振替と入金は利用ではないので返さない |
+| 期間指定 | `?from=&to=` は上の明細一覧と同じ（`months` は期間に月まるごと入る月だけ）。ETag・gzip は無い |
+| 呼び出し先 | 同じVPS上の `http://127.0.0.1:3114`（`/api/money` は公開URLから遮断している） |
+
+```jsonc
+{
+  "empty": false,
+  "fetchedAt": "2026-09-02T14:35:00.000Z",
+  "ageMinutes": 30,
+  "stale": false,
+  "months": ["202608", "202609"],
+  "entries": [{ "id": 1001, "date": "2026-09-02", "amount": 500, "section": "架空入口IC－架空出口IC" }],
+  "note": "..."
+}
+```
+
+**区間はZaimの「メモ」欄（明細一覧の `comment`）に入っている**ので、それを `section` としてそのまま返す。
+お店・品目の欄は返さない。
+
 #### 種別・口座id・子明細id・集計の設定（#759）と、読めなかった月（#760）
 
 asset-managerの家計簿（guchi-apps/asset-manager#814）が支出・収入・振替を分け、Zaimの「集計の設定」を
