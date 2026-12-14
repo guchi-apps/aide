@@ -121,6 +121,8 @@ export interface ZaimRawRefreshResult {
   accounts: ZaimRawRefreshAccount[];
   waitedMs: number;
   timedOut: boolean;
+  /** ログイン状態を書き戻せたか（`refresh-screen-lock.ts` の `StorageStateWriteBack`）。#1053 より前の出力には無い。 */
+  stateWriteBack?: "saved" | "changed_by_others" | "busy";
 }
 
 /** 更新ボタンを押した結果。口座ごとに最終更新が進んだかを持つ。 */

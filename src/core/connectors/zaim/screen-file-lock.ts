@@ -10,6 +10,8 @@ import { DATA_DIR } from "../../paths.ts";
  * 2つのChromiumが同時に更新し、セッションを壊しうる。そこで、受け口の画面操作（登録・編集・
  * 手動の取り直し）と定期のジョブ（`zaim-keep-alive`・`zaim-sync`・`zaim-money-sync`）は
  * このファイルロックを取り合う（#1038）。受け口は待たずに断り、定期のジョブは空くまで待つ。
+ * 連携口座の一括更新（`zaim-refresh`・受け口の「連携口座の更新」）は、押すまでと書き戻しの短い区間
+ * だけをスクリプトの中で取る（#1053。`refresh-screen-lock.ts`）。
  *
  * 中身はプロセスIDと取得時刻だけ（シークレットも取得したデータも書かない）。
  * 取得したプロセスが落ちて残ったロックは、**持ち主のプロセスが居ない**か**上限時間を超えた**ときに
@@ -36,7 +38,8 @@ export const ZAIM_SCREEN_FILE_LOCK_PATH = process.env["AIDE_ZAIM_SCREEN_LOCK_PAT
  * 手動の依頼（`worker/account-refresh-jobs.ts`）が取り合い、二重に押さない。
  *
  * **画面ロック（`screen.lock`）とは別に持つ。** 更新は最大45分待つため、画面ロックを握り続けると
- * 巡回や明細一覧の取り直しがその間ずっと始められなくなる。
+ * 巡回や明細一覧の取り直しがその間ずっと始められなくなる。画面ロックは、スクリプト
+ * （`scripts/refresh.mjs`）が押すまでと書き戻しの区間だけ取る（#1053）。
  */
 export const ZAIM_REFRESH_FILE_LOCK_PATH = resolve(DATA_DIR, "zaim/refresh.lock");
 /** 更新1回の上限（`refresh.ts` の50分）より長く取る。 */
