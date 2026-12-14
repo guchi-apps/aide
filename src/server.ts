@@ -5,7 +5,7 @@ import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handle
 import { handleIngest } from "./api/ingest.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
 import { handleTextMailSend } from "./api/text-mail.ts";
-import { handleMoneySummary, handleMoneyTransactions } from "./api/read.ts";
+import { handleEtcTransactions, handleMoneySummary, handleMoneyTransactions } from "./api/read.ts";
 import { DEV_AUTH_DISABLED_CLIENT_ID } from "./mcp/types.ts";
 import { handleLocation } from "./api/location.ts";
 import { handleWorkReports } from "./api/work-reports.ts";
@@ -232,6 +232,11 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   // Zaim Web版の家計簿明細一覧（公式APIが返さない自動連携明細を含む）を読む口（#244）。
   if (path === "/api/money/transactions") {
     await handleMoneyTransactions(req, res);
+    return;
+  }
+  // car-care向け。ETC利用照会の口座の明細だけを、専用トークンで返す（#1068）。
+  if (path === "/api/money/etc-transactions") {
+    await handleEtcTransactions(req, res);
     return;
   }
 

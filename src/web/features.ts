@@ -229,6 +229,25 @@ export const ENDPOINTS: FeatureItem[] = [
     },
   },
   {
+    name: "/api/money/etc-transactions",
+    meta: "GET",
+    description:
+      "car-care向けの読み取りAPI。家計簿明細のうち、ETC利用照会の口座からの支払いだけ（明細id・日付・金額・区間）をJSONで返す。ほかの口座の明細は返さない。car-care専用の共有トークンで認証する。",
+    detail: {
+      request:
+        "GET /api/money/etc-transactions[?from=YYYY-MM-DD&to=YYYY-MM-DD]\nAuthorization: Bearer <AIDE_CARCARE_ETC_TOKEN>",
+      success:
+        "200: { empty, fetchedAt, ageMinutes, stale, months, range, entries, note } を返す。entries は { id, date, amount, section } の配列で、section はZaimのメモ欄。",
+      empty: "まだ一度も巡回していなければ empty: true・entries: [] を返す。取得失敗ではない。",
+      errors: [
+        "400: from・to が YYYY-MM-DD の実在する日付でない、または from が to より後。",
+        "401: 認証情報が無い、または一致しない（AIDE_READ_SECRET では通らない）。",
+        "503: 専用の共有トークンが未設定。",
+        "405: GET・HEAD以外。",
+      ],
+    },
+  },
+  {
     name: "/api/status",
     meta: "GET",
     description:

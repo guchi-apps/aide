@@ -176,6 +176,13 @@ export const CALLERS: Caller[] = [
     ],
   },
   {
+    id: "car-care",
+    name: "car-care",
+    via: "API",
+    what: "ETCの利用明細を読む",
+    uses: ["/api/money/etc-transactions"],
+  },
+  {
     id: "research-desk",
     name: "ワークリレー",
     via: "API",

@@ -10,7 +10,7 @@ import { secretMatches } from "./secret.ts";
 // CACHE_DIR はモジュール読み込み時に確定するため、import より前に設定する必要がある。
 const cacheDir = await mkdtemp(join(tmpdir(), "aide-read-test-"));
 process.env["AIDE_CACHE_DIR"] = cacheDir;
-const { handleMoneySummary, handleMoneyTransactions, readSecret } = await import("./read.ts");
+const { handleEtcTransactions, handleMoneySummary, handleMoneyTransactions, readSecret } = await import("./read.ts");
 const { writeCache } = await import("../core/cache/store.ts");
 const { ZAIM_CACHE_KEY } = await import("../worker/jobs/zaim-sync.ts");
 const { ZAIM_MONEY_CACHE_KEY } = await import("../worker/jobs/zaim-money-sync.ts");
@@ -463,5 +463,98 @@ describe("GET /api/money/transactions: 期間指定・ETag・gzip（#785）", ()
     const refused = await get("/api/money/transactions", { "accept-encoding": "gzip;q=0" });
     assert.equal(refused.headers["Content-Encoding"], undefined);
     assert.equal(JSON.parse(refused.raw as string).entries.length, 4);
+  });
+});
+
+describe("GET /api/money/etc-transactions", () => {
+  const ETC_TOKEN = "test-only-etc-token";
+
+  const entry = (over: Record<string, unknown>) => ({
+    id: 1,
+    date: "2026-09-02",
+    amount: 500,
+    category: "交通",
+    genre: "高速料金",
+    account: "ETC利用照会サービス",
+    toAccount: "",
+    place: "架空のお店",
+    name: "架空の品目",
+    comment: "架空入口IC－架空出口IC",
+    ...over,
+  });
+
+  async function seed(): Promise<void> {
+    await writeCache(ZAIM_MONEY_CACHE_KEY, "test", {
+      months: ["202608", "202609"],
+      entries: [
+        entry({ id: 1, mode: "payment" }),
+        entry({ id: 2, date: "2026-08-10", account: "ＥＴＣ 利用照会サービス" }),
+        entry({ id: 3, account: "架空のカード" }),
+        entry({ id: 4, account: "" }),
+        entry({ id: 5, account: "架空のカード", toAccount: "ETC利用照会サービス", mode: "transfer" }),
+        entry({ id: 6, account: "ETC利用照会サービス", toAccount: "架空の銀行", mode: "transfer" }),
+        entry({ id: 7, account: "", toAccount: "ETC利用照会サービス", mode: "income" }),
+      ],
+    });
+  }
+
+  const get = async (url: string, token: string) => {
+    const { res, captured } = fakeRes();
+    const req = { method: "GET", url, headers: { authorization: `Bearer ${token}` } };
+    await handleEtcTransactions(req as unknown as IncomingMessage, res);
+    return captured;
+  };
+
+  afterEach(() => {
+    delete process.env["AIDE_CARCARE_ETC_TOKEN"];
+    delete process.env["AIDE_ETC_ACCOUNT_NAME"];
+  });
+
+  it("ETC口座からの支払いだけを、4項目で返す", async () => {
+    process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
+    await seed();
+    const got = await get("/api/money/etc-transactions", ETC_TOKEN);
+    assert.equal(got.status, 200);
+    assert.deepEqual(JSON.parse(got.body).entries, [
+      { id: 1, date: "2026-09-02", amount: 500, section: "架空入口IC－架空出口IC" },
+      { id: 2, date: "2026-08-10", amount: 500, section: "架空入口IC－架空出口IC" },
+    ]);
+    assert.ok(!got.body.includes("架空のカード"));
+    assert.ok(!got.body.includes("架空のお店"));
+  });
+
+  it("from/to で絞れる。不正な値は400", async () => {
+    process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
+    await seed();
+    const got = await get("/api/money/etc-transactions?from=2026-09-01&to=2026-09-30", ETC_TOKEN);
+    const body = JSON.parse(got.body);
+    assert.deepEqual(body.entries.map((e: { id: number }) => e.id), [1]);
+    assert.deepEqual(body.months, ["202609"]);
+    assert.equal((await get("/api/money/etc-transactions?from=2026-13-01", ETC_TOKEN)).status, 400);
+  });
+
+  it("口座名の設定を差し替えられる。空文字は全口座にならない", async () => {
+    process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
+    await seed();
+    process.env["AIDE_ETC_ACCOUNT_NAME"] = "架空のカード";
+    const changed = await get("/api/money/etc-transactions", ETC_TOKEN);
+    assert.deepEqual(JSON.parse(changed.body).entries.map((e: { id: number }) => e.id), [3]);
+    process.env["AIDE_ETC_ACCOUNT_NAME"] = "  ";
+    const blank = await get("/api/money/etc-transactions", ETC_TOKEN);
+    assert.deepEqual(JSON.parse(blank.body).entries.map((e: { id: number }) => e.id), [1, 2]);
+  });
+
+  it("専用トークンが未設定なら503（AIDE_READ_SECRET があっても開かない）", async () => {
+    process.env["AIDE_READ_SECRET"] = SECRET;
+    assert.equal((await get("/api/money/etc-transactions", SECRET)).status, 503);
+  });
+
+  it("AIDE_READ_SECRET ではこの口を、専用トークンでは明細一覧を読めない", async () => {
+    process.env["AIDE_READ_SECRET"] = SECRET;
+    process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
+    assert.equal((await get("/api/money/etc-transactions", SECRET)).status, 401);
+    for (const handler of [handleMoneyTransactions, handleMoneySummary]) {
+      assert.equal((await call({ authorization: `Bearer ${ETC_TOKEN}` }, handler)).status, 401);
+    }
   });
 });
