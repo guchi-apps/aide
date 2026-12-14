@@ -14,7 +14,7 @@ import {
   normalizeId,
   normalizeText,
 } from "./input.ts";
-import { acquireZaimWebScreenLock, releaseZaimWebScreenLock } from "./web-screen-lock.ts";
+import { acquireZaimWebScreen } from "./web-screen-lock.ts";
 import { abandonWebPayment, beginWebPayment, completeWebPayment } from "./web-idempotency.ts";
 
 /**
@@ -369,24 +369,24 @@ export async function createZaimWebPayment(
   // VPSから中継が届くようになると、呼び出し元の作り次第で並行して来る。ログイン状態
   // （storage state）はファイル1つで、2つのChromiumが同時に開くと更新が競合し、
   // 巡回まで巻き込んでセッションを失う。**既存明細のカテゴリ変更（`web-genre-edit.ts`）
-  // とも同じロックを取り合う**（`web-screen-lock.ts`）。
+  // とも同じロックを取り合う**（`web-screen-lock.ts`）。別プロセスの定期ジョブとは
+  // ファイルロックで取り合う（#1038）。
   //
   // 待たせずに断るのは、待たせると呼び出し元のタイムアウトに掛かって
   // 「登録されたか分からない」（`failed`）になるため。**画面を開く前に断れば
   // `rejected` と言い切れる**ので、呼び出し元はそのまま送り直せる。
-  if (!acquireZaimWebScreenLock()) {
+  const screen = await acquireZaimWebScreen();
+  if (!screen.ok) {
     return {
       ok: false,
       kind: "rejected",
-      reason:
-        "別のZaim Web版の操作を処理中です。Zaimには何も登録されていません。" +
-        "1件ずつ順に送り直してください。",
+      reason: `${screen.busy}Zaimには何も登録されていません。時間を置いて1件ずつ送り直してください。`,
     };
   }
   try {
     return await runZaimWebPayment(input, deps);
   } finally {
-    releaseZaimWebScreenLock();
+    await screen.release();
   }
 }
 

@@ -7,6 +7,7 @@ import {
   ZAIM_SCREEN_FILE_LOCK_MAX_AGE_MS,
   acquireZaimScreenFileLockWaiting,
   tryAcquireZaimScreenFileLock,
+  withZaimScreenFileLock,
 } from "./screen-file-lock.ts";
 
 let dir: string;
@@ -92,5 +93,29 @@ describe("Zaim画面のファイルロック", () => {
     });
     assert.ok(waited);
     await waited.release();
+  });
+});
+
+describe("withZaimScreenFileLock", () => {
+  it("ロックを持って実行し、失敗しても解放する", async () => {
+    await assert.rejects(
+      withZaimScreenFileLock(async () => {
+        assert.equal(await tryAcquireZaimScreenFileLock(Date.now, path), null);
+        throw new Error("巡回の失敗");
+      }, { path }),
+      /巡回の失敗/,
+    );
+    const again = await tryAcquireZaimScreenFileLock(Date.now, path);
+    assert.ok(again);
+    await again.release();
+  });
+
+  it("待っても空かなければ、実行せずに失敗する", async () => {
+    const held = await tryAcquireZaimScreenFileLock(Date.now, path);
+    await assert.rejects(
+      withZaimScreenFileLock(async () => assert.fail("実行しないはず"), { path, timeoutMs: 0 }),
+      /始められませんでした/,
+    );
+    await held?.release();
   });
 });

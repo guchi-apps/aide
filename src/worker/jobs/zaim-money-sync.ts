@@ -1,4 +1,4 @@
-import { acquireZaimScreenFileLockWaiting } from "../../core/connectors/zaim/screen-file-lock.ts";
+import { withZaimScreenFileLock } from "../../core/connectors/zaim/screen-file-lock.ts";
 import { fetchZaimMoneyList } from "../../core/connectors/zaim/index.ts";
 import type { ZaimFailedMonth, ZaimMoneyEntry, ZaimMoneyList } from "../../core/connectors/zaim/types.ts";
 import {
@@ -60,16 +60,8 @@ export function mergeZaimMoneyLists(lists: readonly ZaimMoneyList[]): ZaimMoneyL
  * 失敗した場合は今日を含む月のみで保存する**（`months` もその範囲で覆える暦月だけになる）。
  */
 export async function runZaimMoneySync(): Promise<string> {
-  // 商品内訳の手動再取得（#600）とログイン状態のファイルを取り合わないよう、実行中は待つ。
-  const lock = await acquireZaimScreenFileLockWaiting();
-  if (!lock) {
-    throw new Error("Zaimの画面を使う別の処理（商品内訳の手動再取得）が終わらないため、巡回を始められませんでした");
-  }
-  try {
-    return (await syncZaimMoney()).message;
-  } finally {
-    await lock.release().catch(() => undefined);
-  }
+  // 受け口の操作や他の定期ジョブとログイン状態のファイルを取り合わないよう、空くまで待つ（#600・#1038）。
+  return withZaimScreenFileLock(async () => (await syncZaimMoney()).message);
 }
 
 /** 巡回1回の結果。ジョブ履歴へ残す要約（`message`）と、手動の取り直し（#863）が返す件数・月。 */
