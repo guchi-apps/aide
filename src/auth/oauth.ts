@@ -507,6 +507,11 @@ export async function handleToken(req: IncomingMessage, res: ServerResponse): Pr
       json(res, 400, { error: "invalid_grant", error_description: "リフレッシュトークンが無効です" });
       return;
     }
+    // 公開クライアントは認証をしないので、`client_id` の照合が発行先を確かめる唯一の手段になる。
+    if (previous.clientId !== form.get("client_id")) {
+      json(res, 400, { error: "invalid_grant", error_description: "client_id が一致しません" });
+      return;
+    }
     await issueTokens(res, previous.clientId, previous.scopes ?? [], previous.subject);
     return;
   }
@@ -519,6 +524,11 @@ export async function handleToken(req: IncomingMessage, res: ServerResponse): Pr
   const authCode = await consumeCode(form.get("code") ?? "");
   if (!authCode) {
     json(res, 400, { error: "invalid_grant", error_description: "認可コードが無効または期限切れです" });
+    return;
+  }
+  // PKCEだけに頼らず、コードの発行先かどうかも確かめる（RFC 6749 §4.1.3）。
+  if (authCode.clientId !== form.get("client_id")) {
+    json(res, 400, { error: "invalid_grant", error_description: "client_id が一致しません" });
     return;
   }
   if (authCode.redirectUri !== form.get("redirect_uri")) {

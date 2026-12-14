@@ -73,16 +73,51 @@ async function authorize(clientId: string, scope: string): Promise<Response> {
   });
 }
 
-async function exchange(code: string): Promise<{ access_token: string; refresh_token: string; scope: string }> {
+async function exchange(clientId: string, code: string): Promise<{ access_token: string; refresh_token: string; scope: string }> {
   const res = await fetch(`${base}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: VERIFIER }),
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code,
+      redirect_uri: REDIRECT,
+      code_verifier: VERIFIER,
+    }),
   });
   return (await res.json()) as { access_token: string; refresh_token: string; scope: string };
 }
 
 const codeOf = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("code")!;
+
+describe("認可コードの発行先の照合", () => {
+  for (const [label, extra] of [
+    ["別の client_id", { client_id: "other-client" }],
+    ["client_id なし", {}],
+  ] as const) {
+    it(`${label}の交換は invalid_grant で拒否し、コードは使えなくなる`, async () => {
+      const clientId = await register();
+      const code = codeOf(await authorize(clientId, "tasks:read"));
+      const post = (fields: Record<string, string>) =>
+        fetch(`${base}/oauth/token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code,
+            redirect_uri: REDIRECT,
+            code_verifier: VERIFIER,
+            ...fields,
+          }),
+        });
+
+      const rejected = await post(extra);
+      assert.equal(rejected.status, 400);
+      assert.equal(((await rejected.json()) as { error: string }).error, "invalid_grant");
+      assert.equal((await post({ client_id: clientId })).status, 400, "正しい client_id でも再利用できない");
+    });
+  }
+});
 
 describe("mail:read の認可と本人の記録（#905）", () => {
   it("mail:read は対応scopeとして付与できる", () => {
@@ -94,14 +129,14 @@ describe("mail:read の認可と本人の記録（#905）", () => {
     const clientId = await register();
     const res = await authorize(clientId, "mail:read tasks:read");
     assert.equal(res.status, 302);
-    const tokens = await exchange(codeOf(res));
+    const tokens = await exchange(clientId, codeOf(res));
     assert.equal(tokens.scope, "mail:read tasks:read");
     assert.deepEqual((await findToken(tokens.access_token))?.subject, { sub: "sub-1", email: "Owner@Example.com" });
 
     const refreshed = await fetch(`${base}/oauth/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+      body: new URLSearchParams({ grant_type: "refresh_token", client_id: clientId, refresh_token: tokens.refresh_token }),
     });
     const next = (await refreshed.json()) as { access_token: string };
     assert.deepEqual((await findToken(next.access_token))?.subject, { sub: "sub-1", email: "Owner@Example.com" });
@@ -123,14 +158,14 @@ describe("mail:read の認可と本人の記録（#905）", () => {
   it("mail:read を求めない認可は、本人が無くても従来どおり通り、本人は記録しない", async () => {
     identity = { current: async () => ({ sub: "s", email: "a@example.com" }), loginPath: "/status/auth/start" };
     const clientId = await register();
-    const tokens = await exchange(codeOf(await authorize(clientId, "tasks:read")));
+    const tokens = await exchange(clientId, codeOf(await authorize(clientId, "tasks:read")));
     assert.equal((await findToken(tokens.access_token))?.subject, undefined);
   });
 
   it("Googleログインが無い環境では mail:read だけを付けずに接続は続ける", async () => {
     identity = { current: async () => null, loginPath: null };
     const clientId = await register();
-    const tokens = await exchange(codeOf(await authorize(clientId, "mail:read tasks:read")));
+    const tokens = await exchange(clientId, codeOf(await authorize(clientId, "mail:read tasks:read")));
     assert.equal(tokens.scope, "tasks:read");
   });
 });

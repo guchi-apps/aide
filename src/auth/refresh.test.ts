@@ -139,7 +139,7 @@ describe("トークンエンドポイントのリフレッシュ", () => {
     );
 
     const before = Date.now();
-    const { status, body } = await post({ grant_type: "refresh_token", refresh_token: "valid-refresh" });
+    const { status, body } = await post({ grant_type: "refresh_token", client_id: "client-1", refresh_token: "valid-refresh" });
     assert.equal(status, 200);
     assert.equal(body["refresh_expires_in"], 180 * 24 * 60 * 60);
 
@@ -162,8 +162,23 @@ describe("トークンエンドポイントのリフレッシュ", () => {
       }),
     );
 
-    const { status, body } = await post({ grant_type: "refresh_token", refresh_token: "expired-refresh" });
+    const { status, body } = await post({ grant_type: "refresh_token", client_id: "client-1", refresh_token: "expired-refresh" });
     assert.equal(status, 400);
     assert.equal(body["error"], "invalid_grant");
   });
+
+  for (const [label, extra] of [
+    ["別の client_id", { client_id: "client-2" }],
+    ["client_id なし", {}],
+  ] as const) {
+    it(`${label}のリフレッシュは invalid_grant で拒否し、トークンは消費する`, async () => {
+      await addToken(tokenRecord({ token: "access", refreshToken: "bound-refresh" }));
+
+      const { status, body } = await post({ grant_type: "refresh_token", refresh_token: "bound-refresh", ...extra });
+      assert.equal(status, 400);
+      assert.equal(body["error"], "invalid_grant");
+      assert.equal(body["access_token"], undefined);
+      assert.equal(await consumeRefreshToken("bound-refresh"), null);
+    });
+  }
 });
