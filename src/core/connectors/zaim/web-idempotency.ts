@@ -75,6 +75,14 @@ export function beginWebPayment(requestId: string, now: Date = new Date()): Prom
   });
 }
 
+/** 記録を読むだけ（何も置かない）。画面を開けないときに、再送かどうかを確かめる。 */
+export function findWebPayment(requestId: string): Promise<WebPaymentRecord | null> {
+  return file.update((records) => ({
+    result: records.find((record) => record.requestId === requestId) ?? null,
+    write: false,
+  }));
+}
+
 /** 登録できたことが確かめられたので、確定として記録する。 */
 export function completeWebPayment(requestId: string, now: Date = new Date()): Promise<void> {
   return file.update((records) => {

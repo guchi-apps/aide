@@ -12,6 +12,7 @@ import {
   abandonWebGenreEdit,
   beginWebGenreEdit,
   completeWebGenreEdit,
+  findWebGenreEdit,
 } from "./web-genre-edit-idempotency.ts";
 
 /**
@@ -72,8 +73,8 @@ export type CreateWebGenreEditOutcome =
       ok: false;
       /**
        * - `invalid` … 入力が不正。直して送り直せばよい
-       * - `conflict` … 現状のこの実装では返さない（`web-genre-edit-idempotency.ts` 冒頭の
-       *   コメント参照）。`statusFor()` を新規登録と共用するために型としてだけ残している
+       * - `conflict` … 同じ `requestId` の前回の結果が確定しておらず、いまは画面を使えない
+       *   （`refuseWebEditWhileBusy()`）。画面が空けば同じ `requestId` で送り直せる
        * - `rejected` … 送信の前に止まった（取り違えの検知も含む）。**Zaimには何も変更されていない**
        * - `failed` … 送信後に確認できない・打ち切り。変更されたかは不明
        */
@@ -221,18 +222,39 @@ export async function createZaimWebGenreEdit(
   // 新規登録（`web-payment.ts`）と同じロックを取り合う。ログイン状態のファイルは1つで、
   // 2つのChromiumが同時に開くと更新が競合するため（#215）。
   const screen = await acquireZaimWebScreen();
-  if (!screen.ok) {
-    return {
-      ok: false,
-      kind: "rejected",
-      reason: `${screen.busy}Zaimには何も変更されていません。時間を置いて1件ずつ送り直してください。`,
-    };
-  }
+  if (!screen.ok) return refuseWebEditWhileBusy(input, screen.busy);
   try {
     return await runZaimWebGenreEdit(input, deps);
   } finally {
     await screen.release();
   }
+}
+
+/**
+ * 画面を使えないときの応答（#1058）。カテゴリの変更とメモの書き換えで共用する。
+ * 考え方は `web-payment.ts` の `refuseWhileBusy()` と同じで、**同じ `requestId` の記録があれば
+ * 「何も変更されていません」と言わない。**
+ */
+export async function refuseWebEditWhileBusy(
+  input: { requestId: string; dryRun?: boolean | undefined },
+  busy: string,
+): Promise<CreateWebGenreEditOutcome> {
+  const known = input.dryRun === true ? null : await findWebGenreEdit(input.requestId);
+  if (known?.state === "done") return { ok: true, moneyId: known.moneyId, duplicated: true };
+  if (known) {
+    return {
+      ok: false,
+      kind: "conflict",
+      reason:
+        `同じ requestId の変更を ${known.at} に始めており、処理中か結果が確定していません。` +
+        `${busy}時間を置いて同じ requestId で送り直してください。`,
+    };
+  }
+  return {
+    ok: false,
+    kind: "rejected",
+    reason: `${busy}Zaimには何も変更されていません。時間を置いて1件ずつ送り直してください。`,
+  };
 }
 
 async function runZaimWebGenreEdit(

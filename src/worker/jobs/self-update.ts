@@ -30,6 +30,8 @@ export interface SelfUpdateOptions {
   setupScript?: string;
   /** テスト用。通常は process.platform。 */
   platform?: NodeJS.Platform;
+  /** テスト用。通常は process.getuid()（launchd のドメイン指定に使う）。 */
+  uid?: number;
   execute?: Execute;
 }
 
@@ -101,13 +103,33 @@ export async function runSelfUpdate(options: SelfUpdateOptions = {}): Promise<Se
   if (dependenciesInstalled) await execute("npm", ["ci"]);
 
   // unit の配置と daemon-reload は配布元である subpc が一元管理する。
-  // systemd を持たない OS（Mac mini は launchd）ではサブPC専用のため、チェックアウトの追従だけで終える（#883）。
+  // systemd を持たない OS（Mac mini は launchd）では setup.sh がサブPC専用のため呼ばない（#883）。
+  // 常駐の受け口は再起動しないと旧コードで動き続けるので、launchd 側でも再起動する（#1058）。
   if (platform === "linux") {
     await execute(setupScript, ["--only", "systemd"]);
     await execute("systemctl", ["--user", "restart", "aide-zaim-web.service"]);
+  } else if (platform === "darwin") {
+    await restartLaunchAgent(execute, `gui/${options.uid ?? process.getuid!()}/${ZAIM_WEB_LAUNCH_AGENT}`);
   }
 
   return { updated: true, before, after, dependenciesInstalled, returnedFrom };
+}
+
+/** `deploy/macmini/install.sh` が登録する受け口の LaunchAgent。 */
+const ZAIM_WEB_LAUNCH_AGENT = "com.guchi-apps.aide.zaim-web";
+
+/**
+ * 登録されている LaunchAgent を再起動する。ジョブ名を指定して install.sh を流した機では
+ * 受け口が登録されていないため、その場合（`launchctl print` の終了コード113）は何もしない。
+ */
+async function restartLaunchAgent(execute: Execute, target: string): Promise<void> {
+  try {
+    await execute("launchctl", ["print", target]);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 113) return;
+    throw error;
+  }
+  await execute("launchctl", ["kickstart", "-k", target]);
 }
 
 /**

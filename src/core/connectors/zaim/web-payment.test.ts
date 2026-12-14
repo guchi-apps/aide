@@ -189,6 +189,23 @@ describe("classifyWebFailure", () => {
 });
 
 describe("createZaimWebPayment", () => {
+  it("画面ロック中でも、登録済みの requestId は duplicated、結果未確定は conflict を返す（#1058）", async () => {
+    await createZaimWebPayment({ ...VALID, requestId: "busy-done" }, stubDeps([SCRIPT_OK]));
+    await createZaimWebPayment({ ...VALID, requestId: "busy-unresolved" }, stubDeps([new Error("timeout")]));
+    const lockPath = process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"]!;
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }));
+    try {
+      const deps = stubDeps([]);
+      const done = await createZaimWebPayment({ ...VALID, requestId: "busy-done" }, deps);
+      assert.ok(done.ok && done.duplicated);
+      const unresolved = await createZaimWebPayment({ ...VALID, requestId: "busy-unresolved" }, deps);
+      assert.ok(!unresolved.ok && unresolved.kind === "conflict");
+      assert.deepEqual(deps.calls, []);
+    } finally {
+      await rm(lockPath, { force: true });
+    }
+  });
+
   it("定期ジョブが画面ロックを持っていれば、画面を開かず記録も残さず rejected で断る（#1038）", async () => {
     const lockPath = process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"]!;
     await writeFile(lockPath, JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }));
