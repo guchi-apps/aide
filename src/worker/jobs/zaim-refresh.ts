@@ -20,7 +20,8 @@ import {
  * 口座（SBI証券など・約35分）をまだ含んでいない。判定は反映後に走る `zaim-sync` に置く
  * （#178。理由は `jobs/zaim-sync.ts` の `isFinalSyncOfDay`）。
  *
- * 手動の更新依頼（#918）が実行中なら、二重に押さないよう押下を見送る。
+ * 手動の更新依頼（#918）が実行中なら、二重に押さないよう押下を見送る。画面ロック（`screen.lock`）は
+ * ここでは取らず、スクリプトが押すまでと書き戻しの区間だけ取る（#1053。`refresh-screen-lock.ts`）。
  */
 export async function runZaimRefresh(): Promise<string> {
   const lock = await tryAcquireZaimScreenFileLock(
