@@ -317,7 +317,7 @@ export const ENDPOINTS: FeatureItem[] = [
     name: "/api/image-mail/send",
     meta: "POST",
     description:
-      "Research Deskのサーバーからmultipart/form-dataで届く画像ZIPを、AIDEが保持するGmail資格情報で社用メールへ送信する。件名は「[画像] {title}」固定、宛先・BCCも環境変数で固定する。専用の共有シークレットで認証し、idempotencyKeyで二重送信を防ぐ。",
+      "Research Deskのサーバーからmultipart/form-dataで届く画像ZIPを、AIDEが保持するGmail資格情報で固定の宛先へ送信する。件名は「[画像] {title}」固定、宛先・BCCも環境変数で固定する。専用の共有シークレットで認証し、idempotencyKeyで二重送信を防ぐ。",
   },
   {
     name: "/api/mail/messages",
@@ -346,13 +346,13 @@ export const ENDPOINTS: FeatureItem[] = [
     name: "/api/news-mail/send",
     meta: "POST",
     description:
-      "Research Deskのサーバーから届く業界ニュース週報（HTMLとテキストの本文）を、画像メールと同じGmail資格情報で社用メールへ送信する。宛先・送信元は環境変数で固定し、画像メールとは別の共有シークレットで認証する。",
+      "Research Deskのサーバーから届く業界ニュース週報（HTMLとテキストの本文）を、画像メールと同じGmail資格情報で固定の宛先へ送信する。宛先・送信元は環境変数で固定し、画像メールとは別の共有シークレットで認証する。",
   },
   {
     name: "/api/text-mail/send",
     meta: "POST",
     description:
-      "work-relayのサーバーから届く共有メモ（HTMLとテキストの本文）を、画像メールと同じGmail資格情報で社用メールへ送信する。宛先・送信元は環境変数で固定し、他のメール送信口とは別の共有シークレットで認証する。",
+      "work-relayのサーバーから届く共有メモ（HTMLとテキストの本文）を、画像メールと同じGmail資格情報で固定の宛先へ送信する。宛先・送信元は環境変数で固定し、他のメール送信口とは別の共有シークレットで認証する。",
   },
 ];
 

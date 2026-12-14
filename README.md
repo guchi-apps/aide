@@ -3140,6 +3140,7 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 | | |
 |---|---|
 | 認証 | `Authorization: Bearer $AIDE_CARCARE_ETC_TOKEN`（issue-deckの共有トークン。取れなければ同名の環境変数）。`AIDE_READ_SECRET` では通らず、このトークンでは他の読み取り口を読めない |
+| 値の登録 | **本番へ出す前に**、issue-deckの設定画面「アプリ間共有トークン」へ `AIDE_CARCARE_ETC_TOKEN` を登録する（値は空欄なら自動生成。利用元は `aide` と `car-care`）。環境変数は本番へ配らないため、未登録のあいだは503 |
 | 対象 | 口座名に `ETC利用照会` を含む口座からの支払いだけ（`AIDE_ETC_ACCOUNT_NAME` で差し替え可。全角・空白の違いは無視）。カードからの振替と入金は利用ではないので返さない |
 | 期間指定 | `?from=&to=` は上の明細一覧と同じ（`months` は期間に月まるごと入る月だけ）。ETag・gzip は無い |
 | 呼び出し先 | 同じVPS上の `http://127.0.0.1:3114`（`/api/money` は公開URLから遮断している） |
@@ -3270,7 +3271,8 @@ Zaimから読み直させる。**読むだけで、Zaimの取引の登録・更�
   `zaim-keep-alive`・`zaim-sync`・`zaim-money-sync` は `data/zaim/screen.lock`（pidと時刻だけを書く）を
   取り合う（#1038）。受け口は待たずに断り（登録・編集は `rejected`、取り直しは `busy`）、定期ジョブは
   最大10分待ってから始め、取れなければ失敗にする。持ち主が居ない・30分を超えたロックは奪う。
-  **`zaim-refresh` はこのロックを取らない**（最大45分かかるため、別の `refresh.lock` を持つ）
+  `zaim-refresh` は反映待ちが最大45分あるため、二重押下は別の `refresh.lock` で防ぎ、`screen.lock` は
+  押下の区間と書き戻しの区間だけ持つ（#1053）
 - **成功結果の後続利用**: 成功（`complete`・`partial`）した内訳はVPSのキャッシュ `zaim-money-detail-<moneyId>` へ送る。
   `GET /api/money/transactions` は**同じ取引（id・日付・金額が一致）で定期巡回より新しい**ものだけを重ね、
   その行に `itemsFetchedAt`（手動再取得の時刻）を付ける。次の巡回が走れば巡回のほうが新しくなり、重ならない。
@@ -3416,9 +3418,8 @@ asset-manager（レシート由来の支出・家計簿連携）がZaimへ登録
 
 ## 個人アプリ向けの画像メール送信API
 
-Research Desk（guchi-apps/research-desk#64）が、ブラウザ内で圧縮・ZIP化した画像を社用メールへ
-即時送信するための口。実装は `src/api/image-mail.ts`。iCloudショートカット「画像を社用メールに
-送る」と同等の操作を、Research Deskの画面から行えるようにする。
+Research Desk（guchi-apps/research-desk#64）が、ブラウザ内で圧縮・ZIP化した画像を決まった宛先へ
+メールで即時送信するための口。実装は `src/api/image-mail.ts`。iCloudショートカットで画像をメール送信していた操作と同等のことを、Research Deskの画面から行えるようにする。
 
 **呼び出し元はResearch Desk**のサーバー**（`src/app/api/image-mail/send/route.ts`。Supabase認証は
 あちらで完結する）で、ブラウザではない。** サーバー間通信のためCORS対応は不要——`/api/zaim/payment`
@@ -3495,8 +3496,8 @@ Research Desk側のサーバーから直接届く必要があるため、`/api/m
 
 ## 個人アプリ向けの業界ニュース週報メール送信API
 
-Research Desk（guchi-apps/research-desk#110）が、画面で組み立てた業界ニュースの週報を社用メールへ
-送信するための口。実装は `src/api/news-mail.ts`。[画像メール送信API](#個人アプリ向けの画像メール送信api)
+Research Desk（guchi-apps/research-desk#110）が、画面で組み立てた業界ニュースの週報を決まった宛先へ
+メール送信するための口。実装は `src/api/news-mail.ts`。[画像メール送信API](#個人アプリ向けの画像メール送信api)
 （aide#230）と同じ作りで、**添付ファイルではなくHTML/テキストの本文を受け取る**点だけが違う。
 
 **呼び出し元はResearch Desk**のサーバー**（guchi-apps/research-desk#111）で、ブラウザではない。**
@@ -3541,7 +3542,7 @@ HTMLパートより先に置く**（RFC 2046の「後のパートほど優先し
 
 ## 個人アプリ向けの共有メモメール送信API
 
-work-relay（guchi-apps/work-relay#149）が、共有された文章（メモ等）を社用メールへ送信するための口
+work-relay（guchi-apps/work-relay#149）が、共有された文章（メモ等）を決まった宛先へメール送信するための口
 （aide#841）。実装は `src/api/text-mail.ts`。[業界ニュース週報メール送信API](#個人アプリ向けの業界ニュース週報メール送信api)
 （aide#257）と同じ作りで、Gmail資格情報（`AIDE_GMAIL_*`）だけを共用し、トークン・宛先は別にする。
 呼び出し元はwork-relayの**サーバー**で、ブラウザではない（CORS対応は不要）。
