@@ -96,7 +96,7 @@ function refreshExpiryOf(token: AccessToken): number {
 }
 
 /**
- * 登録だけして一度も使われなかったクライアントを残す期間。登録は未認証で1時間20件まで
+ * トークンも認可コードも無いクライアントを残す期間（登録か、最後の更新から）。登録は未認証で1時間20件まで
  * 受け付けるため、落とさないと状態ファイルが（保存のたびに全体を書き直すのに）膨らみ続ける。
  * 認可の途中（数分）で消えない長さがあればよい。
  */
@@ -112,13 +112,13 @@ function prune(state: AuthState): AuthState {
   const codes = state.codes.filter((c) => c.expiresAt > now);
   const tokens = state.tokens.filter((t) => refreshExpiryOf(t) > now);
   // クライアントは、有効なトークンか認可コードを持つ間は残す。それが無くなり、
-  // 登録から一定期間が過ぎたものは落とす（リフレッシュトークンが切れた後に再接続するなら再登録になる）。
+  // 登録と最後の更新のどちらからも一定期間が過ぎたものは落とす（リフレッシュトークンが切れた後に再接続するなら再登録になる）。
   const inUse = new Set([...codes.map((c) => c.clientId), ...tokens.map((t) => t.clientId)]);
   const clients = state.clients.filter((c) => {
     if (inUse.has(c.clientId)) return true;
-    const created = Date.parse(c.createdAt);
+    const since = Date.parse(c.lastRefreshAt ?? c.createdAt);
     // 読めない日付は判断できないので残す。
-    return Number.isNaN(created) || now - created < UNUSED_CLIENT_TTL_MS;
+    return Number.isNaN(since) || now - since < UNUSED_CLIENT_TTL_MS;
   });
   return { clients, codes, tokens };
 }
@@ -164,8 +164,12 @@ export function consumeRefreshToken(refreshToken: string): Promise<AccessToken |
     if (!found) return { next: null, result: null };
     // 使ったリフレッシュトークンは無効化し、新しい組を発行させる（ローテーション）。
     // 期限切れでも消す（同じ値でもう一度試されても通らないようにするため）。
+    // 消した直後は、新しいトークンを足すまでこのクライアントのトークンが1件も無いことがある。
+    // 更新の時刻を残さないと、この保存の `prune` が登録ごと落とし、再認可できなくなる（#1059）。
+    const now = new Date().toISOString();
+    const clients = state.clients.map((c) => (c.clientId === found.clientId ? { ...c, lastRefreshAt: now } : c));
     return {
-      next: { ...state, tokens: state.tokens.filter((t) => t !== found) },
+      next: { ...state, clients, tokens: state.tokens.filter((t) => t !== found) },
       result: refreshExpiryOf(found) > Date.now() ? found : null,
     };
   });

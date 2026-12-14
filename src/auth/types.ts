@@ -4,6 +4,8 @@ export interface OAuthClient {
   clientName: string;
   redirectUris: string[];
   createdAt: string;
+  /** 最後にリフレッシュトークンを使った時刻。未使用の登録を落とすまでの起点になる（#1059）。 */
+  lastRefreshAt?: string;
 }
 
 /**

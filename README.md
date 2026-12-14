@@ -3864,6 +3864,10 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 - `shopping:write` には買い物リストの項目の削除（`delete_shopping_item`。区分 `irreversible`）も含まれる。Notionの画面で戻せて、届くのは固定の買い物リストの行だけなので、専用のscopeに分けていない（[固定の買い物リストは狭い例外](#固定の買い物リストは狭い例外926)）
 - このAIDEが本番へ出る前は、`assistant` は知らないscopeとして黙って捨てられる。呼び出し側が要求を切り替えるのは反映の後
 
+### トークンの更新の記録（#1059）
+
+更新（`grant_type=refresh_token`）の結果は `[auth] トークン更新成功` / `トークン更新失敗` として本番のPM2ログに出る。再認可を求められたクライアントがあれば、失敗の `reason` を見る（`client_id_missing`＝`client_id` を送っていない、`client_id_mismatch`＝別の値を送った、`invalid_refresh_token`＝使用済み・期限切れ・未知のトークン）。
+
 ### トークン
 
 不透明なランダム文字列で、サーバー側で照合する。JWTと違い**即座に失効させられる**ことを優先した。
