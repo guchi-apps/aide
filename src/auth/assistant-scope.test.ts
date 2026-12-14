@@ -54,7 +54,7 @@ after(() => server.close());
 const VERIFIER = "v".repeat(43);
 const REDIRECT = "https://claude.ai/cb";
 
-async function authorizeUrl(scope: string): Promise<string> {
+async function authorizeUrl(scope: string): Promise<{ url: string; clientId: string }> {
   const registered = await fetch(`${base}/oauth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -68,13 +68,14 @@ async function authorizeUrl(scope: string): Promise<string> {
     code_challenge_method: "S256",
     scope,
   });
-  return `${base}/oauth/authorize?${query}`;
+  return { url: `${base}/oauth/authorize?${query}`, clientId: client_id };
 }
 
 /** 認可してトークンを受け取り、保存されたscopeを返す。 */
 async function grantedScopes(scope: string): Promise<string[]> {
   resetRateLimits();
-  const authorized = await fetch(await authorizeUrl(scope), {
+  const { url, clientId } = await authorizeUrl(scope);
+  const authorized = await fetch(url, {
     method: "POST",
     redirect: "manual",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -84,7 +85,13 @@ async function grantedScopes(scope: string): Promise<string[]> {
   const exchanged = await fetch(`${base}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: VERIFIER }),
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code,
+      redirect_uri: REDIRECT,
+      code_verifier: VERIFIER,
+    }),
   });
   const { access_token } = (await exchanged.json()) as { access_token: string };
   return (await findToken(access_token))!.scopes!;
@@ -188,11 +195,11 @@ describe("assistant scope（#1022）", () => {
   });
 
   it("認可画面は、含まれる権限と一覧が増えうることを出す", async () => {
-    const page = await (await fetch(await authorizeUrl("assistant"))).text();
+    const page = await (await fetch((await authorizeUrl("assistant")).url)).text();
     assert.match(page, /に含まれる権限/);
     for (const scope of ASSISTANT_INCLUDED_SCOPES) assert.ok(page.includes(scope), scope);
     assert.match(page, /今後増えることがあります/);
-    const individual = await (await fetch(await authorizeUrl("tasks:read"))).text();
+    const individual = await (await fetch((await authorizeUrl("tasks:read")).url)).text();
     assert.doesNotMatch(individual, /に含まれる権限/);
   });
 });
