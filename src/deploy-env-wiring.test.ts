@@ -69,6 +69,9 @@ const NOT_REQUIRED_IN_PRODUCTION: Record<string, string> = {
   AIDE_ZAIM_WEB_GENRE_EDIT_LOG_PATH:
     "既存明細のカテゴリ変更の冪等記録の置き場（#273）。既定（data/zaim-web-genre-edits.json）で足りる。" +
     "AIDE_ZAIM_WEB_PAYMENT_LOG_PATH と同じく、この経路が動くのはサブPCだけで、VPSでは使わない",
+  AIDE_ZAIM_WEB_ROUTE_LOG_PATH:
+    "中継の送り先ホストの記録の置き場（#1037）。テストが本物を汚さないための差し替えで、" +
+    "既定（data/zaim-web-routes.json）で足りる",
   AIDE_ZAIM_SCREEN_LOCK_PATH:
     "Zaimの画面ロックの置き場（#1038）。テストが本物を取り合わないための差し替えで、既定（data/zaim/screen.lock）で足りる。" +
     "画面を開くのはサブPCだけで、VPSでは使わない",

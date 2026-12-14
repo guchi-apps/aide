@@ -5,7 +5,9 @@ import {
   forwardZaimWebGenreEdit,
   forwardZaimWebMemoEdit,
   forwardZaimWebPayment,
+  forwardZaimWebPinned,
   zaimWebUpstreamUrl,
+  type ZaimWebForwardOptions,
 } from "../core/connectors/zaim/web-payment-forward.ts";
 import {
   createZaimWebPayment,
@@ -217,7 +219,10 @@ async function runOrForwardWebPayment(
   if (!secret) return { ok: false, kind: "rejected", reason: "AIDE_ZAIM_WRITE_SECRET が未設定です" };
 
   console.log(`[zaim-api] Web版の登録を中継: requestId=${input.requestId}`);
-  return forwardZaimWebPayment(input, { baseUrl: upstream, secret });
+  return forwardZaimWebPinned(
+    { scope: "payment", requestId: input.requestId, dryRun: input.dryRun, secret },
+    (options) => forwardZaimWebPayment(input, options),
+  );
 }
 
 /**
@@ -291,14 +296,14 @@ export async function handleZaimWebPayment(req: IncomingMessage, res: ServerResp
  * どれも同じマシン・同じサーバーで受ける）。
  */
 async function runOrForwardWebEdit<
-  Input extends { requestId: string },
+  Input extends { requestId: string; dryRun?: boolean },
   Outcome extends CreateWebGenreEditOutcome,
 >(
   req: IncomingMessage,
   input: Input,
   run: (input: Input) => Promise<Outcome>,
-  forward: (input: Input, options: { baseUrl: string; secret: string }) => Promise<Outcome>,
-): Promise<Outcome | { ok: false; kind: "rejected"; reason: string }> {
+  forward: (input: Input, options: ZaimWebForwardOptions) => Promise<Outcome>,
+): Promise<Outcome | { ok: false; kind: "rejected" | "conflict"; reason: string }> {
   const upstream = zaimWebUpstreamUrl();
   if (!upstream) return run(input);
 
@@ -314,7 +319,10 @@ async function runOrForwardWebEdit<
   if (!secret) return { ok: false, kind: "rejected", reason: "AIDE_ZAIM_WRITE_SECRET が未設定です" };
 
   console.log(`[zaim-api] Web版の変更を中継: requestId=${input.requestId}`);
-  return forward(input, { baseUrl: upstream, secret });
+  return forwardZaimWebPinned(
+    { scope: "edit", requestId: input.requestId, dryRun: input.dryRun, secret },
+    (options) => forward(input, options),
+  );
 }
 
 /**
@@ -322,7 +330,7 @@ async function runOrForwardWebEdit<
  * 順と、失敗の割り当て（`statusFor`）を、カテゴリ・内訳とメモで同じにするために1か所へ置く。
  */
 async function handleWebEdit<
-  Input extends { requestId: string },
+  Input extends { requestId: string; dryRun?: boolean },
   Outcome extends CreateWebGenreEditOutcome,
 >(
   req: IncomingMessage,
@@ -330,7 +338,7 @@ async function handleWebEdit<
   label: string,
   normalize: (raw: unknown) => { input: Input } | { error: string },
   run: (input: Input) => Promise<Outcome>,
-  forward: (input: Input, options: { baseUrl: string; secret: string }) => Promise<Outcome>,
+  forward: (input: Input, options: ZaimWebForwardOptions) => Promise<Outcome>,
 ): Promise<void> {
   if (req.method !== "POST") {
     res
