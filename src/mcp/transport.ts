@@ -66,6 +66,12 @@ export const MAX_BODY_BYTES = 1024 * 1024;
  */
 export const MAX_SESSIONS = 100;
 
+/**
+ * バッチ1本で受け付けるメッセージ数の上限。形の違う要素は1つにつき1件のエラー応答と記録になるため、
+ * 上限が無いと1MiB以内の本文でも数十万件に膨らむ（#1050）。
+ */
+export const MAX_BATCH_MESSAGES = 50;
+
 export interface McpServerInfo {
   name: string;
   version: string;
@@ -196,6 +202,16 @@ export class McpTransport {
     // 2025-03-26 以前はバッチを許容していた。単体で来ても配列で来ても扱えるようにする。
     const isBatch = Array.isArray(payload);
     const messages = (isBatch ? payload : [payload]) as unknown[];
+    // 超えたバッチは1件も実行せず、まとめて1つのエラーで断る。一部だけ実行すると、
+    // どこまで書き込まれたかを呼び出し側が知れない。
+    if (messages.length > MAX_BATCH_MESSAGES) {
+      this.#send(res, 400, {}, {
+        jsonrpc: "2.0",
+        id: 0,
+        error: { code: RpcError.InvalidRequest, message: `バッチの件数が多すぎます（上限 ${MAX_BATCH_MESSAGES} 件）` },
+      });
+      return;
+    }
     const responses: JsonRpcResponse[] = [];
     for (const message of messages) {
       const startedAt = Date.now();
