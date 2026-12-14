@@ -11,6 +11,7 @@ import {
   type CreateWebGenreEditOutcome,
   WEB_GENRE_EDIT_TIMEOUT_MS,
   type ZaimWebEditTarget,
+  answerRecordedWebEdit,
   classifyWebGenreEditFailure,
   normalizeWebEditTarget,
   refuseWebEditWhileBusy,
@@ -108,7 +109,7 @@ export interface ZaimWebMemoEditScriptResult {
  * Web版の編集画面から既存明細のメモを1件書き換える。
  *
  * 画面を触る前に記録を置き、変更できたら確定させる。同じ `requestId` の再送は画面を開かず
- * `duplicated: true` と、記録した `moneyId` を返す。
+ * `duplicated: true` と、記録した `moneyId` を返す。別の `moneyId` が来たら `rejected`。
  *
  * **一時的な失敗をやり直さない**（`retryTransient: false`）。セッション失効時の自動再ログインは
  * 従来どおり通る。**ヘッドレスChromiumを起動するため数十秒かかる。**
@@ -137,7 +138,7 @@ async function runZaimWebMemoEdit(
     const begun = await beginWebGenreEdit(input.requestId, input.moneyId);
     if (begun.status === "done") {
       console.log(`[zaim] Web版でメモ変更済み: requestId=${input.requestId} moneyId=${begun.moneyId}`);
-      return { ok: true, moneyId: begun.moneyId, duplicated: true };
+      return answerRecordedWebEdit(input, begun.moneyId);
     }
   }
 

@@ -1438,7 +1438,7 @@ AIDEがどのマシンで何を動かしているかは AIDE 側の都合だか�
 | 画面を使えないときの記録 | 応答 |
 |---|---|
 | 無い | `rejected`。時間を置いて送り直せる |
-| 確定済み | 画面を開かず `duplicated: true` |
+| 確定済み | 画面を開かず `duplicated: true`（既存明細の変更で `moneyId` が記録と違えば `rejected`） |
 | 結果未確定（実行中を含む） | `conflict`。時間を置いて**同じ `requestId`** で送り直す |
 
 #### 画面の当て方
@@ -1542,6 +1542,9 @@ curl -sS -X POST http://127.0.0.1:4747/api/zaim/payment/web/genre \
 渡した場合に、**意図しない別の明細のカテゴリを書き換えてしまう**。この経路は変更前の値を
 覚えておらず元に戻せないため、検知は保存の前に置く。
 
+確定済みの `requestId` は画面を開かないので、代わりに記録の `moneyId` と照合する。違えば
+`rejected`（HTTP 422）で、`duplicated: true` は返さない（画面を使えないときも同じ・aide#1066）。
+
 #### 新規登録との共通点・違い
 
 | | 新規登録（`web-payment.ts`） | 既存明細の変更（`web-genre-edit.ts`） |
@@ -1616,7 +1619,7 @@ curl -sS -X POST http://127.0.0.1:4747/api/zaim/payment/web/memo \
 - **`requestId` はメモ本文へ混ぜない。** 新規登録の `composeComment` は二重登録を探す手掛かりとして
   混ぜているが、ここでは利用者が読むメモが汚れるだけで、冪等は記録で足りる
 - 取り違えの検知（開いた明細の `date`・`amount` が本文と違えば何も触らず422）・冪等（同じ
-  `requestId` は `duplicated: true`）・同時実行のロック・失敗の分類・中継・ステータス
+  `requestId` は `duplicated: true`。`moneyId` が記録と違えば422）・同時実行のロック・失敗の分類・中継・ステータス
   （400 / 401 / 409 / 422 / 503）は `/genre` と**同じ実装を通る**。冪等の記録も
   `data/zaim-web-genre-edits.json` を共用する（`requestId` の接頭辞が違うので衝突しない）
 - 応答まで数十秒かかる。`"dryRun": true`（手元では `ZAIM_WEB_MEMO_EDIT_DRY_RUN=1`）を足すと

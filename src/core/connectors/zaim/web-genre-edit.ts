@@ -208,6 +208,7 @@ export function classifyWebGenreEditFailure(
  *
  * 画面を触る前に記録を置き、変更できたら確定させる（`web-genre-edit-idempotency.ts`）。
  * 同じ `requestId` の再送は画面を開かず `duplicated: true` と、記録した `moneyId` を返す。
+ * 確定済みの `requestId` に別の `moneyId` が来たら `rejected`（`answerRecordedWebEdit()`）。
  *
  * **一時的な失敗をやり直さない**（`retryTransient: false`）。やり直すと同じ明細へ
  * 二重に変更が送られうるため。セッション失効時の自動再ログインは従来どおり通る。
@@ -233,14 +234,14 @@ export async function createZaimWebGenreEdit(
 /**
  * 画面を使えないときの応答（#1058）。カテゴリの変更とメモの書き換えで共用する。
  * 考え方は `web-payment.ts` の `refuseWhileBusy()` と同じで、**同じ `requestId` の記録があれば
- * 「何も変更されていません」と言わない。**
+ * 「何も変更されていません」と言わない**（確定済みで明細が違うときは `answerRecordedWebEdit()`）。
  */
 export async function refuseWebEditWhileBusy(
-  input: { requestId: string; dryRun?: boolean | undefined },
+  input: { requestId: string; moneyId: number; dryRun?: boolean | undefined },
   busy: string,
 ): Promise<CreateWebGenreEditOutcome> {
   const known = input.dryRun === true ? null : await findWebGenreEdit(input.requestId);
-  if (known?.state === "done") return { ok: true, moneyId: known.moneyId, duplicated: true };
+  if (known?.state === "done") return answerRecordedWebEdit(input, known.moneyId);
   if (known) {
     return {
       ok: false,
@@ -257,6 +258,30 @@ export async function refuseWebEditWhileBusy(
   };
 }
 
+/**
+ * 確定済みの `requestId` が再び来たときの応答（#1066）。カテゴリの変更とメモの書き換えで共用する。
+ *
+ * **記録と `moneyId` が違えば成功にしない。** 画面を開かないので、開いた明細の日付・金額による
+ * 取り違えの検知はここには効かない。`duplicated` で返すと、呼び出し元は送った明細が
+ * 変更できたと受け取る。
+ */
+export function answerRecordedWebEdit(
+  input: { requestId: string; moneyId: number },
+  recordedMoneyId: number,
+): CreateWebGenreEditOutcome {
+  if (input.moneyId === recordedMoneyId) return { ok: true, moneyId: recordedMoneyId, duplicated: true };
+  console.warn(
+    `[zaim] requestId の使い回し: requestId=${input.requestId} moneyId=${input.moneyId} 記録=${recordedMoneyId}`,
+  );
+  return {
+    ok: false,
+    kind: "rejected",
+    reason:
+      `この requestId は別の明細（moneyId=${recordedMoneyId}）の変更に使用済みです。` +
+      `moneyId=${input.moneyId} は変更していません。明細ごとに別の requestId を指定してください。`,
+  };
+}
+
 async function runZaimWebGenreEdit(
   input: ZaimWebGenreEditInput,
   deps?: ZaimScriptDeps,
@@ -268,7 +293,7 @@ async function runZaimWebGenreEdit(
     const begun = await beginWebGenreEdit(input.requestId, input.moneyId);
     if (begun.status === "done") {
       console.log(`[zaim] Web版で変更済み: requestId=${input.requestId} moneyId=${begun.moneyId}`);
-      return { ok: true, moneyId: begun.moneyId, duplicated: true };
+      return answerRecordedWebEdit(input, begun.moneyId);
     }
   }
 

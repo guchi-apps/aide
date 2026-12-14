@@ -175,6 +175,8 @@ describe("createZaimWebMemoEdit", () => {
       const deps = stubDeps([]);
       const done = await createZaimWebMemoEdit({ ...VALID, requestId: "busy-done" }, deps);
       assert.ok(done.ok && done.duplicated);
+      const other = await createZaimWebMemoEdit({ ...VALID, requestId: "busy-done", moneyId: VALID.moneyId + 1 }, deps);
+      assert.ok(!other.ok && other.kind === "rejected", "ロック中でも別の明細は成功にしない");
       const unresolved = await createZaimWebMemoEdit({ ...VALID, requestId: "busy-unresolved" }, deps);
       assert.ok(!unresolved.ok && unresolved.kind === "conflict");
       const unseen = await createZaimWebMemoEdit({ ...VALID, requestId: "busy-unseen" }, deps);
@@ -244,6 +246,22 @@ describe("createZaimWebMemoEdit", () => {
     );
     assert.deepEqual(next.calls, ["edit-memo.mjs"]);
     assert.ok(outcome.ok && outcome.duplicated === false);
+  });
+
+  it("確定済みの requestId で別の moneyId を送ると rejected（記録は変えない・#1066）", async () => {
+    await createZaimWebMemoEdit({ ...VALID, requestId: "reused-1" }, stubDeps([SCRIPT_OK]));
+
+    const second = stubDeps([]);
+    const outcome = await createZaimWebMemoEdit(
+      { ...VALID, requestId: "reused-1", moneyId: VALID.moneyId + 1 },
+      second,
+    );
+    assert.deepEqual(second.calls, []);
+    assert.ok(!outcome.ok && outcome.kind === "rejected");
+
+    const record = (await readRecords()).find((item) => item.requestId === "reused-1");
+    assert.equal(record?.moneyId, VALID.moneyId);
+    assert.equal(record?.state, "done");
   });
 
   it("結果が確定していない再送は、塞がずに画面を開いて送り直せる（べき等なため）", async () => {
