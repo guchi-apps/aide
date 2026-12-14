@@ -13,6 +13,7 @@ import {
   type ZaimWebEditTarget,
   classifyWebGenreEditFailure,
   normalizeWebEditTarget,
+  refuseWebEditWhileBusy,
 } from "./web-genre-edit.ts";
 
 /**
@@ -119,13 +120,7 @@ export async function createZaimWebMemoEdit(
   // 新規登録・カテゴリの変更と同じロックを取り合う。ログイン状態のファイルは1つで、
   // 2つのChromiumが同時に開くと更新が競合するため（#215）。
   const screen = await acquireZaimWebScreen();
-  if (!screen.ok) {
-    return {
-      ok: false,
-      kind: "rejected",
-      reason: `${screen.busy}Zaimには何も変更されていません。時間を置いて1件ずつ送り直してください。`,
-    };
-  }
+  if (!screen.ok) return refuseWebEditWhileBusy(input, screen.busy);
   try {
     return await runZaimWebMemoEdit(input, deps);
   } finally {

@@ -255,6 +255,9 @@ function unconfirmedResend(detail: string): { ok: false; kind: "conflict"; reaso
  *
  * **相手が返した `kind` はそのまま通す。** 特に `conflict`（前回の結果が確定していない）を
  * 別の分類へ潰すと、呼び出し元が再送してよいかの判断を誤り、同じ支出が2件できうる。
+ *
+ * 再送（`resend`）でも同じ。受け口は画面ロックで断る前に自分の記録を見る（#1058）ので、
+ * 受け口が返す `rejected` は「そのホストからは何も送っていない」と読める。
  */
 export async function forwardZaimWebPayment(
   input: ZaimWebPaymentInput,

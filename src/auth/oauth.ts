@@ -496,6 +496,18 @@ export async function handleAuthorize(
 
 // ---- トークンエンドポイント ----
 
+/**
+ * 更新の結果を本番のログへ残す。再認可を求められたクライアントが `client_id` を送っていたかを、
+ * 後から確かめられるようにする（#1059）。PM2のログには時刻が付かないので本文へ入れる。
+ * **トークンの値は渡さない。** `clientName` はクライアントの自己申告なので、改行を無害化して出す。
+ */
+async function logRefresh(clientId: string, failure?: "client_id_missing" | "client_id_mismatch"): Promise<void> {
+  const name = (await findClient(clientId))?.clientName;
+  console.log(
+    `[auth] トークン更新${failure ? "失敗" : "成功"}: at=${new Date().toISOString()}${failure ? ` reason=${failure}` : ""} client=${JSON.stringify(name ?? null)} id=${clientId.slice(0, 8)}`,
+  );
+}
+
 export async function handleToken(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const form = await readForm(req, res);
   if (!form) return;
@@ -504,15 +516,22 @@ export async function handleToken(req: IncomingMessage, res: ServerResponse): Pr
   if (grantType === "refresh_token") {
     const previous = await consumeRefreshToken(form.get("refresh_token") ?? "");
     if (!previous) {
+      // 未認証で叩ける口なので、送られてきた値は出さず、`client_id` の有無だけを残す。
+      console.log(
+        `[auth] トークン更新失敗: at=${new Date().toISOString()} reason=invalid_refresh_token client_id=${form.get("client_id") ? "sent" : "missing"}`,
+      );
       json(res, 400, { error: "invalid_grant", error_description: "リフレッシュトークンが無効です" });
       return;
     }
     // 公開クライアントは認証をしないので、`client_id` の照合が発行先を確かめる唯一の手段になる。
     if (previous.clientId !== form.get("client_id")) {
+      const reason = form.get("client_id") ? "client_id_mismatch" : "client_id_missing";
+      await logRefresh(previous.clientId, reason);
       json(res, 400, { error: "invalid_grant", error_description: "client_id が一致しません" });
       return;
     }
     await issueTokens(res, previous.clientId, previous.scopes ?? [], previous.subject);
+    await logRefresh(previous.clientId);
     return;
   }
 

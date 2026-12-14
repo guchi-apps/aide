@@ -101,6 +101,14 @@ export function beginWebGenreEdit(
   });
 }
 
+/** 記録を読むだけ（何も置かない）。画面を開けないときに、再送かどうかを確かめる。 */
+export function findWebGenreEdit(requestId: string): Promise<WebGenreEditRecord | null> {
+  return file.update((records) => ({
+    result: records.find((record) => record.requestId === requestId) ?? null,
+    write: false,
+  }));
+}
+
 /** 変更できたことが確かめられたので、確定として記録する。 */
 export function completeWebGenreEdit(
   requestId: string,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -139,6 +139,25 @@ describe("classifyWebGenreEditFailure", () => {
 });
 
 describe("createZaimWebGenreEdit", () => {
+  it("画面ロック中でも、確定済みの requestId は duplicated、結果未確定は conflict を返す（#1058）", async () => {
+    await createZaimWebGenreEdit({ ...VALID, requestId: "busy-done" }, stubDeps([SCRIPT_OK]));
+    await createZaimWebGenreEdit({ ...VALID, requestId: "busy-unresolved" }, stubDeps([new Error("timeout")]));
+    const lockPath = process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"]!;
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }));
+    try {
+      const deps = stubDeps([]);
+      const done = await createZaimWebGenreEdit({ ...VALID, requestId: "busy-done" }, deps);
+      assert.ok(done.ok && done.duplicated);
+      const unresolved = await createZaimWebGenreEdit({ ...VALID, requestId: "busy-unresolved" }, deps);
+      assert.ok(!unresolved.ok && unresolved.kind === "conflict");
+      const unseen = await createZaimWebGenreEdit({ ...VALID, requestId: "busy-unseen" }, deps);
+      assert.ok(!unseen.ok && unseen.kind === "rejected");
+      assert.deepEqual(deps.calls, []);
+    } finally {
+      await rm(lockPath, { force: true });
+    }
+  });
+
   it("変更できたら記録を確定し、渡した moneyId をそのまま返す", async () => {
     const deps = stubDeps([SCRIPT_OK]);
     const outcome = await createZaimWebGenreEdit({ ...VALID, requestId: "ok-1" }, deps);
