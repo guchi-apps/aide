@@ -21,7 +21,7 @@ const dir = await mkdtemp(join(tmpdir(), "aide-mcp-transport-test-"));
 process.env["AIDE_MCP_ACCESS_LOG_PATH"] = join(dir, "mcp-access.json");
 const { readMcpAccessLog, resetMcpAccessLog } = await import("./access-log.ts");
 const { ToolRegistry } = await import("./registry.ts");
-const { McpTransport, MAX_BODY_BYTES, MAX_SESSIONS, compactToolResult } = await import("./transport.ts");
+const { McpTransport, MAX_BODY_BYTES, MAX_SESSIONS, MAX_BATCH_MESSAGES, compactToolResult } = await import("./transport.ts");
 
 after(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -445,6 +445,29 @@ describe("ボディとセッションの上限（#539）", () => {
       BASE_URL,
     );
     assert.equal(res.status, 413);
+  });
+
+  it("上限ちょうどのバッチは全件に応答する", async () => {
+    const res = response();
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" }));
+    await transport().handle(request(batch), res, BASE_URL);
+    assert.equal(res.status, 200);
+    assert.equal((JSON.parse(res.body) as unknown[]).length, MAX_BATCH_MESSAGES);
+    await waitForEntries(MAX_BATCH_MESSAGES);
+  });
+
+  it("上限を超えるバッチは、要素を処理せず1件のエラーで断る", async () => {
+    resetMcpAccessLog();
+    const res = response();
+    await transport().handle(request(Array.from({ length: MAX_BATCH_MESSAGES + 1 }, () => 1)), res, BASE_URL);
+    assert.equal(res.status, 400);
+    const body = JSON.parse(res.body) as { error?: { code: number } };
+    assert.equal(body.error?.code, RpcError.InvalidRequest);
+
+    // 記録は待たずに書かれるため、後続の1件が載った時点で、それ以外が無いことを確かめる。
+    await transport().handle(request({ jsonrpc: "2.0", id: 1, method: "ping" }), response(), BASE_URL);
+    const entries = await waitForEntries(1);
+    assert.deepEqual(entries.map((entry) => entry.method), ["ping"]);
   });
 
   it("セッションは上限を超えたら古いものから忘れる", async () => {

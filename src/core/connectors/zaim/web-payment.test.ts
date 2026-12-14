@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -9,6 +9,7 @@ import type { ZaimScriptDeps, ZaimScriptOptions } from "./session.ts";
 // 冪等記録は本番の置き場を避ける。パスはモジュール読み込み時に確定するため、import より前に。
 const dir = await mkdtemp(join(tmpdir(), "aide-zaim-web-payment-test-"));
 process.env["AIDE_ZAIM_WEB_PAYMENT_LOG_PATH"] = join(dir, "zaim-web-payments.json");
+process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"] = join(dir, "screen.lock");
 const { classifyWebFailure, createZaimWebPayment, normalizeWebPaymentInput } = await import(
   "./web-payment.ts"
 );
@@ -188,6 +189,20 @@ describe("classifyWebFailure", () => {
 });
 
 describe("createZaimWebPayment", () => {
+  it("定期ジョブが画面ロックを持っていれば、画面を開かず記録も残さず rejected で断る（#1038）", async () => {
+    const lockPath = process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"]!;
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }));
+    try {
+      const deps = stubDeps([]);
+      const outcome = await createZaimWebPayment({ ...VALID, requestId: "screen-busy" }, deps);
+      assert.ok(!outcome.ok && outcome.kind === "rejected");
+      assert.deepEqual(deps.calls, []);
+      assert.equal((await readRecords()).some((r) => r.requestId === "screen-busy"), false);
+    } finally {
+      await rm(lockPath, { force: true });
+    }
+  });
+
   it("登録できたら記録を確定し、moneyId は null で返す", async () => {
     const deps = stubDeps([SCRIPT_OK]);
     const outcome = await createZaimWebPayment({ ...VALID, requestId: "ok-1" }, deps);

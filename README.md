@@ -1395,7 +1395,7 @@ asset-manager（VPS）
 | 動かすもの | 本体サーバー（PM2） | `src/worker/zaim-web-server.ts`（`aide-zaim-web.service`） |
 | 開く口 | 従来どおり全部 | **`POST /api/zaim/payment/web`・`/genre`（#273）・`/memo`（#354）と `/health` だけ** |
 | 要る設定 | `AIDE_ZAIM_WEB_UPSTREAM_URL` | `AIDE_ZAIM_WRITE_SECRET`・`AIDE_ZAIM_WEB_HOST` |
-| 冪等の記録 | 持たない | `data/zaim-web-payments.json` |
+| 冪等の記録 | 結果は持たない（送り先ホストだけ `data/zaim-web-routes.json`。#1037） | `data/zaim-web-payments.json` |
 
 **呼び出し元から見えるURLは変えない。** asset-manager が知っているのは `AIDE_BASE_URL` だけで、
 AIDEがどのマシンで何を動かしているかは AIDE 側の都合だから。サブPCへ直接向けさせると、
@@ -1478,6 +1478,22 @@ node --env-file-if-exists=.env src/core/connectors/zaim/scripts/web-payment.mjs
 **一時的な失敗をやり直さない**（`runZaimScript` の `retryTransient: false`）。巡回は何度実行しても
 結果が変わらないが、登録は変わる。セッション失効時の自動再ログインだけは従来どおり通す——
 失効はページを開いた時点で分かるため、送信より前で必ず起きる。
+
+##### 再送は前回と同じホストへ送る（aide#1037）
+
+受け口の記録はホストごとのローカルファイルなので、上の表の約束は1台の中でしか成り立たない。
+そこで中継する側（VPS）が `requestId` ごとの送り先ホストを `data/zaim-web-routes.json` に持ち、
+担当が切り替わったあとの再送も**前回のホストへ送る**（`web-route-record.ts`。新規登録・カテゴリと内訳の
+変更・メモの書き換えが対象）。
+
+| 状況 | 扱い |
+|---|---|
+| 再送が前回のホストへ届かない（接続できない・画面を開く前に断られた・設定から消えた） | `conflict`。前回の結果を確かめられないため |
+| 初回の送信が `rejected` / `invalid`（何も実行されていない） | 送り先を記録から消す。切り替わった先へ送り直せる |
+| `dryRun` | 記録しない（いまの担当へ送る） |
+
+前回のホストが戻れば、同じ `requestId` の再送はそのまま通る。戻らない場合は、Zaimを確認したうえで
+別の `requestId` で送り直す。
 
 
 ### 既存明細のカテゴリ・内訳の変更（aide#273）
@@ -2814,7 +2830,8 @@ subpcのシステムTZはUTCなので、タイマーには `Asia/Tokyo` の明�
 **Zaim Web版の受け口（`zaim-web`）は両ホストで常駐させ、VPS が担当ホストの受け口へ中継する。**
 VPS の `AIDE_ZAIM_WEB_UPSTREAM_URL` を `subpc=http://<サブPCのTailscaleアドレス>:4748,macmini=http://<Mac miniの>:4748`
 の形で書くと、`currentOwner()` の受け口を選ぶ（URL1つの書き方は従来どおりそこへ固定）。Zaim のログイン状態を
-保つ `zaim-keep-alive` が担当ホストでだけ動くため、受け口も担当と一緒に切り替える。両ホストの `.env` に
+保つ `zaim-keep-alive` が担当ホストでだけ動くため、受け口も担当と一緒に切り替える。ただし登録・編集の
+**同じ `requestId` の再送は切り替え後も前回のホストへ送る**（[理由](#再送は前回と同じホストへ送るaide1037)。#1037）。両ホストの `.env` に
 `AIDE_ZAIM_WEB_HOST`・`AIDE_ZAIM_WRITE_SECRET` が要る。
 
 - Mac mini の LaunchAgent は `deploy/macmini/install.sh` が表から生成して登録する（`run-job.sh` が
@@ -3209,11 +3226,11 @@ Zaimから読み直させる。**読むだけで、Zaimの取引の登録・更�
   消えている。**依頼し直してよい**（読むだけなので副作用は無い）
 - **連打**: 同じ取引の取得中に再度 `POST` すると、新しく走らせず**受付済みの `job`**（`deduplicated: true`）を返す。
   完了後の `POST` は新しく取得し直す。同時に動くのは1件だけ
-- **定期巡回との排他**: 手動再取得と `zaim-money-sync` は `data/zaim/screen.lock`（pidと時刻だけを書く）を取り合う。
-  巡回中の手動再取得は待たずに `busy` で断り、手動再取得中の巡回は最大5分待ってから始める。
-  ログイン状態のファイルを2つのChromiumが同時に更新しない。持ち主が居ない・15分を超えたロックは奪う。
-  **ほかのZaimジョブ（`zaim-sync`・`zaim-keep-alive`・`zaim-refresh`）はこのロックを取らない**
-  （`zaim-sync`・`zaim-refresh` は連携口座の更新依頼（#918）用の別のロックを持つ）
+- **定期ジョブとの排他**: 受け口の画面操作（新規登録・カテゴリとメモの変更・手動の取り直し）と
+  `zaim-keep-alive`・`zaim-sync`・`zaim-money-sync` は `data/zaim/screen.lock`（pidと時刻だけを書く）を
+  取り合う（#1038）。受け口は待たずに断り（登録・編集は `rejected`、取り直しは `busy`）、定期ジョブは
+  最大10分待ってから始め、取れなければ失敗にする。持ち主が居ない・30分を超えたロックは奪う。
+  **`zaim-refresh` はこのロックを取らない**（最大45分かかるため、別の `refresh.lock` を持つ）
 - **成功結果の後続利用**: 成功（`complete`・`partial`）した内訳はVPSのキャッシュ `zaim-money-detail-<moneyId>` へ送る。
   `GET /api/money/transactions` は**同じ取引（id・日付・金額が一致）で定期巡回より新しい**ものだけを重ね、
   その行に `itemsFetchedAt`（手動再取得の時刻）を付ける。次の巡回が走れば巡回のほうが新しくなり、重ならない。
@@ -3255,7 +3272,7 @@ Zaimの画面を操作する権限なので登録口と同じ側に置いた）�
 - 失敗は `job.failure.kind`: `busy`（受け口の別のZaim操作中・定期巡回中・商品内訳の再取得中。受付時なら429）・
   `session_expired`（再試行不可）・`fetch_failed`・`internal`。`GET` が404 `job_not_found` なら依頼し直す
 - **競合**: 巡回・商品内訳の再取得と `data/zaim/screen.lock` を取り合い、待たずに `busy` で断る
-  （巡回側は取り直し中なら最大5分待つ）
+  （定期ジョブの側は取り直し中なら最大10分待つ）
 
 #### 連携口座の更新（`POST /api/zaim/online-accounts/refresh`・#918）
 

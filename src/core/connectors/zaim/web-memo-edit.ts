@@ -1,7 +1,7 @@
 import { isZaimAutoReloginFailed, isZaimSessionExpired, zaimSessionExpiredMessage } from "./errors.ts";
 import { type ZaimScriptDeps, runZaimScript, zaimScriptPath } from "./session.ts";
 import { normalizeText } from "./input.ts";
-import { acquireZaimWebScreenLock, releaseZaimWebScreenLock } from "./web-screen-lock.ts";
+import { acquireZaimWebScreen } from "./web-screen-lock.ts";
 import {
   abandonWebGenreEdit,
   beginWebGenreEdit,
@@ -118,19 +118,18 @@ export async function createZaimWebMemoEdit(
 ): Promise<CreateWebMemoEditOutcome> {
   // 新規登録・カテゴリの変更と同じロックを取り合う。ログイン状態のファイルは1つで、
   // 2つのChromiumが同時に開くと更新が競合するため（#215）。
-  if (!acquireZaimWebScreenLock()) {
+  const screen = await acquireZaimWebScreen();
+  if (!screen.ok) {
     return {
       ok: false,
       kind: "rejected",
-      reason:
-        "別のZaim Web版の操作を処理中です。Zaimには何も変更されていません。" +
-        "1件ずつ順に送り直してください。",
+      reason: `${screen.busy}Zaimには何も変更されていません。時間を置いて1件ずつ送り直してください。`,
     };
   }
   try {
     return await runZaimWebMemoEdit(input, deps);
   } finally {
-    releaseZaimWebScreenLock();
+    await screen.release();
   }
 }
 
