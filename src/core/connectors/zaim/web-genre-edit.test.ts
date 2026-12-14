@@ -9,6 +9,7 @@ import type { ZaimScriptDeps, ZaimScriptOptions } from "./session.ts";
 // 冪等記録は本番の置き場を避ける。パスはモジュール読み込み時に確定するため、import より前に。
 const dir = await mkdtemp(join(tmpdir(), "aide-zaim-web-genre-edit-test-"));
 process.env["AIDE_ZAIM_WEB_GENRE_EDIT_LOG_PATH"] = join(dir, "zaim-web-genre-edits.json");
+process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"] = join(dir, "screen.lock");
 const { classifyWebGenreEditFailure, createZaimWebGenreEdit, normalizeWebGenreEditInput } =
   await import("./web-genre-edit.ts");
 

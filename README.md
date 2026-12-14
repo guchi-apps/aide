@@ -3209,11 +3209,11 @@ Zaimから読み直させる。**読むだけで、Zaimの取引の登録・更�
   消えている。**依頼し直してよい**（読むだけなので副作用は無い）
 - **連打**: 同じ取引の取得中に再度 `POST` すると、新しく走らせず**受付済みの `job`**（`deduplicated: true`）を返す。
   完了後の `POST` は新しく取得し直す。同時に動くのは1件だけ
-- **定期巡回との排他**: 手動再取得と `zaim-money-sync` は `data/zaim/screen.lock`（pidと時刻だけを書く）を取り合う。
-  巡回中の手動再取得は待たずに `busy` で断り、手動再取得中の巡回は最大5分待ってから始める。
-  ログイン状態のファイルを2つのChromiumが同時に更新しない。持ち主が居ない・15分を超えたロックは奪う。
-  **ほかのZaimジョブ（`zaim-sync`・`zaim-keep-alive`・`zaim-refresh`）はこのロックを取らない**
-  （`zaim-sync`・`zaim-refresh` は連携口座の更新依頼（#918）用の別のロックを持つ）
+- **定期ジョブとの排他**: 受け口の画面操作（新規登録・カテゴリとメモの変更・手動の取り直し）と
+  `zaim-keep-alive`・`zaim-sync`・`zaim-money-sync` は `data/zaim/screen.lock`（pidと時刻だけを書く）を
+  取り合う（#1038）。受け口は待たずに断り（登録・編集は `rejected`、取り直しは `busy`）、定期ジョブは
+  最大10分待ってから始め、取れなければ失敗にする。持ち主が居ない・30分を超えたロックは奪う。
+  **`zaim-refresh` はこのロックを取らない**（最大45分かかるため、別の `refresh.lock` を持つ）
 - **成功結果の後続利用**: 成功（`complete`・`partial`）した内訳はVPSのキャッシュ `zaim-money-detail-<moneyId>` へ送る。
   `GET /api/money/transactions` は**同じ取引（id・日付・金額が一致）で定期巡回より新しい**ものだけを重ね、
   その行に `itemsFetchedAt`（手動再取得の時刻）を付ける。次の巡回が走れば巡回のほうが新しくなり、重ならない。
@@ -3255,7 +3255,7 @@ Zaimの画面を操作する権限なので登録口と同じ側に置いた）�
 - 失敗は `job.failure.kind`: `busy`（受け口の別のZaim操作中・定期巡回中・商品内訳の再取得中。受付時なら429）・
   `session_expired`（再試行不可）・`fetch_failed`・`internal`。`GET` が404 `job_not_found` なら依頼し直す
 - **競合**: 巡回・商品内訳の再取得と `data/zaim/screen.lock` を取り合い、待たずに `busy` で断る
-  （巡回側は取り直し中なら最大5分待つ）
+  （定期ジョブの側は取り直し中なら最大10分待つ）
 
 #### 連携口座の更新（`POST /api/zaim/online-accounts/refresh`・#918）
 

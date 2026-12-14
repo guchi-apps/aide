@@ -5,21 +5,31 @@ import { DATA_DIR } from "../../paths.ts";
 /**
  * Zaimの画面を開く処理を**プロセスをまたいで**1つに絞るロック（#600）。
  *
- * `web-screen-lock.ts` は受け口プロセスの中でしか見えない。一方、定期巡回（`zaim-money-sync`）は
- * systemd が別プロセスで起こすため、手動の再取得と同時に走るとログイン状態のファイル
- * （storage state）を2つのChromiumが同時に更新し、セッションを壊しうる。そこで、**商品内訳の
- * 手動再取得と家計簿明細の定期巡回だけは**このファイルロックを取り合う。
+ * `web-screen-lock.ts` は受け口プロセスの中でしか見えない。一方、定期のジョブは systemd / launchd が
+ * 別プロセスで起こすため、受け口の操作と同時に走るとログイン状態のファイル（storage state）を
+ * 2つのChromiumが同時に更新し、セッションを壊しうる。そこで、受け口の画面操作（登録・編集・
+ * 手動の取り直し）と定期のジョブ（`zaim-keep-alive`・`zaim-sync`・`zaim-money-sync`）は
+ * このファイルロックを取り合う（#1038）。受け口は待たずに断り、定期のジョブは空くまで待つ。
  *
  * 中身はプロセスIDと取得時刻だけ（シークレットも取得したデータも書かない）。
  * 取得したプロセスが落ちて残ったロックは、**持ち主のプロセスが居ない**か**上限時間を超えた**ときに
  * 奪ってよい。
  */
 
-/** ロックを持ち続けてよい上限。巡回1回の最大（2か月ぶん×子プロセスの上限）より長く取る。 */
-export const ZAIM_SCREEN_FILE_LOCK_MAX_AGE_MS = 15 * 60_000;
+/**
+ * ロックを持ち続けてよい上限。巡回1回の最大（再試行込み。定期ジョブの systemd の
+ * `TimeoutStartSec=30min`）以上に取る。持ち主が落ちた場合はこれを待たずに奪える。
+ */
+export const ZAIM_SCREEN_FILE_LOCK_MAX_AGE_MS = 30 * 60_000;
 
-/** 既定の置き場。`data/` は gitignore 済み（ログイン状態のファイルと同じ場所）。 */
-export const ZAIM_SCREEN_FILE_LOCK_PATH = resolve(DATA_DIR, "zaim/screen.lock");
+/**
+ * 既定の置き場。`data/` は gitignore 済み（ログイン状態のファイルと同じ場所）。
+ * `AIDE_ZAIM_SCREEN_LOCK_PATH` はテスト用の差し替え（本物を取り合うと、並行するテストどうしが
+ * 「使用中」で落ちる）。
+ */
+export const ZAIM_SCREEN_FILE_LOCK_PATH = process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"]
+  ? resolve(process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"])
+  : resolve(DATA_DIR, "zaim/screen.lock");
 
 /**
  * 「データを更新する」の押下から完了待ちまでを1つに絞るロック（#918）。定期の `zaim-refresh` と
@@ -113,7 +123,13 @@ export async function tryAcquireZaimScreenFileLock(
 }
 
 /**
- * 取れるまで待つ版。定期巡回のように**待ってよい側**が使う（手動再取得は待たずに断る）。
+ * 定期ジョブが空くのを待つ上限。同じ時刻（:30）に3つのジョブが重なるため、前の2つが終わるのを
+ * 待てる長さにする。`zaim-keep-alive` の `TimeoutStartSec=15min` より短く取る。
+ */
+export const ZAIM_SCREEN_FILE_LOCK_WAIT_MS = 10 * 60_000;
+
+/**
+ * 取れるまで待つ版。定期巡回のように**待ってよい側**が使う（受け口の操作は待たずに断る）。
  * 上限まで待っても取れなければ null。
  */
 export async function acquireZaimScreenFileLockWaiting(
@@ -127,11 +143,32 @@ export async function acquireZaimScreenFileLockWaiting(
 ): Promise<ZaimScreenFileLock | null> {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const deadline = now() + (options.timeoutMs ?? 5 * 60_000);
+  const deadline = now() + (options.timeoutMs ?? ZAIM_SCREEN_FILE_LOCK_WAIT_MS);
   for (;;) {
     const lock = await tryAcquireZaimScreenFileLock(now, options.path);
     if (lock) return lock;
     if (now() >= deadline) return null;
     await sleep(options.pollMs ?? 5_000);
+  }
+}
+
+/**
+ * 定期ジョブ用。画面ロックが空くまで待ち、取れたら `run` を実行して返す。
+ *
+ * **上限まで待っても取れなければ投げる**（何もせず成功にしない）。成功にすると `run.ts` が
+ * 「セッションは有効」とみなして失効の記録を消してしまうため（#191）。
+ */
+export async function withZaimScreenFileLock<T>(
+  run: () => Promise<T>,
+  options: Parameters<typeof acquireZaimScreenFileLockWaiting>[0] = {},
+): Promise<T> {
+  const lock = await acquireZaimScreenFileLockWaiting(options);
+  if (!lock) {
+    throw new Error("Zaimの画面を使う別の処理が終わらないため、始められませんでした");
+  }
+  try {
+    return await run();
+  } finally {
+    await lock.release().catch(() => undefined);
   }
 }

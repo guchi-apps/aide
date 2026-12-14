@@ -3,6 +3,7 @@ import { findStaleZaimAccounts } from "../../core/connectors/zaim/parse.ts";
 import {
   ZAIM_SYNC_FILE_LOCK_PATH,
   tryAcquireZaimScreenFileLock,
+  withZaimScreenFileLock,
 } from "../../core/connectors/zaim/screen-file-lock.ts";
 import type { ZaimOnlineAccount } from "../../core/connectors/zaim/types.ts";
 import { notifyStaleAccounts } from "../notify.ts";
@@ -81,6 +82,8 @@ export function decideStaleAccountCheck(
  * 資産評価額は1日2回で足りるので、毎時回す必要はない（#165）。
  * セッション維持は zaim-keep-alive ジョブが別に担う。
  *
+ * 巡回はログイン状態のファイルを書くため、画面ロックが空くのを待ってから開く（#1038）。
+ *
  * 書き出し先はローカルかリモートかを sink が判断する。本番では worker がサブPC、
  * サーバーがVPSで別マシンのため、HTTPで送る。
  */
@@ -95,7 +98,8 @@ export async function runZaimSync(): Promise<string> {
 }
 
 async function scrapeAndPublish(): Promise<string> {
-  const snapshot = await scrapeZaimSnapshot();
+  // 画面ロックは画面を開いている間だけ持つ。送信や通知の間は受け口の登録を断らない。
+  const snapshot = await withZaimScreenFileLock(() => scrapeZaimSnapshot());
   const destination = await publish(ZAIM_CACHE_KEY, "zaim", snapshot);
 
   const parts = [

@@ -10,6 +10,7 @@ import type { ZaimScriptDeps, ZaimScriptOptions } from "./session.ts";
 // メモの書き換えはカテゴリの変更と同じ記録ファイルを使う（`web-memo-edit.ts` 冒頭のコメント参照）。
 const dir = await mkdtemp(join(tmpdir(), "aide-zaim-web-memo-edit-test-"));
 process.env["AIDE_ZAIM_WEB_GENRE_EDIT_LOG_PATH"] = join(dir, "zaim-web-genre-edits.json");
+process.env["AIDE_ZAIM_SCREEN_LOCK_PATH"] = join(dir, "screen.lock");
 const { createZaimWebMemoEdit, normalizeWebMemoEditInput } = await import("./web-memo-edit.ts");
 
 /**
