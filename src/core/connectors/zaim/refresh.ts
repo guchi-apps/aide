@@ -1,11 +1,14 @@
 import { isZaimAutoReloginFailed, isZaimSessionExpired, zaimSessionExpiredMessage } from "./errors.ts";
 import { buildZaimRefreshResult } from "./parse.ts";
+import { withRefreshPressLock } from "./refresh-screen-lock.ts";
 import { type ZaimScriptDeps, runZaimScript, zaimScriptPath } from "./session.ts";
 import type { ZaimRawRefreshResult, ZaimRefreshResult } from "./types.ts";
 
-// スクリプト側の最大待ち（既定45分）に、押下前後のページ読み込みぶんの余裕を足す。
+// スクリプト側の最大待ち（既定45分）に、押下前後のページ読み込みと画面ロックを待つ時間
+// （`refresh-screen-lock.ts` の押下2分・書き戻し1分）の余裕を足す。
 // ここが短いと、待っている最中に execFile 側から殺されて結果を受け取れない。
-const REFRESH_TIMEOUT_MS = 50 * 60_000;
+// systemd の `TimeoutStartSec`（55分）・Mac mini の上限（3300秒）より短く保つ。
+const REFRESH_TIMEOUT_MS = 52 * 60_000;
 
 const REFRESH_SCRIPT = zaimScriptPath("refresh.mjs");
 
@@ -32,6 +35,8 @@ export async function refreshZaimOnlineAccounts(deps?: ZaimScriptDeps): Promise<
         timeout: REFRESH_TIMEOUT_MS,
         maxBuffer: 8 * 1024 * 1024,
         totalTimeout: REFRESH_TIMEOUT_MS,
+        // 一括更新は画面ロックを持たずに呼ばれる。自動再ログインの書き込みもロックの中で行う（#1053）。
+        aroundAutoLogin: withRefreshPressLock,
       },
       deps,
     );
@@ -39,6 +44,11 @@ export async function refreshZaimOnlineAccounts(deps?: ZaimScriptDeps): Promise<
     const result = JSON.parse(stdout) as ZaimRawRefreshResult;
     if (!Array.isArray(result.accounts)) {
       throw new Error("Zaim更新スクリプトの応答が不正です");
+    }
+    if (result.stateWriteBack === "changed_by_others") {
+      console.log("[zaim] 更新を待つ間にログイン状態が書き換えられていたため、書き戻しを見送りました");
+    } else if (result.stateWriteBack === "busy") {
+      console.warn("[zaim] 画面ロックが空かなかったため、ログイン状態の書き戻しを見送りました");
     }
     return buildZaimRefreshResult(result);
   } catch (cause) {

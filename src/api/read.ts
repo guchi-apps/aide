@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { getSharedToken } from "../core/connectors/issue-deck/shared-tokens.ts";
+import { buildEtcTransactions } from "../core/views/etc-transactions.ts";
 import { buildMoneySummary } from "../core/views/money.ts";
 import {
   buildMoneyTransactions,
@@ -23,6 +24,7 @@ import { bearerToken, secretMatches } from "./secret.ts";
  *
  * 認証は共有シークレット1本で、**書き込み用の `AIDE_INGEST_SECRET` とは別の値**にする。
  * 同じ値を使うと、読み取りたいだけのアプリへ書き込み権限まで渡すことになる。
+ * ETCの利用明細だけを返す口（aide#1068）は、家計簿全体を読める値を渡さないよう専用のトークンにする。
  */
 
 /**
@@ -36,17 +38,40 @@ export async function readSecret(): Promise<string | null> {
 }
 
 /**
+ * car-care向けETC明細の口の専用トークン（aide#1068）。**`AIDE_READ_SECRET` は流用しない。**
+ * 値は issue-deck の共有トークン（同名）から取得し、環境変数は手元の確認用のフォールバック。
+ */
+export async function carCareEtcToken(): Promise<string | null> {
+  const shared = await getSharedToken("AIDE_CARCARE_ETC_TOKEN", "aide");
+  if (shared) return shared;
+  return process.env["AIDE_CARCARE_ETC_TOKEN"] || null;
+}
+
+interface Credential {
+  name: string;
+  read: () => Promise<string | null>;
+}
+
+const READ_CREDENTIAL: Credential = { name: "AIDE_READ_SECRET", read: readSecret };
+const CARCARE_ETC_CREDENTIAL: Credential = { name: "AIDE_CARCARE_ETC_TOKEN", read: carCareEtcToken };
+
+/**
  * 認証を通す。通れば true。通らなければ応答を書き終えて false。
  *
  * シークレット未設定は503で、401とは分ける。「設定していないから開いていない」と
  * 「値が違う」を同じ応答にすると、連携時にどちらなのか切り分けられない。
  */
-async function authorize(req: IncomingMessage, res: ServerResponse, label: string): Promise<boolean> {
-  const expected = await readSecret();
+async function authorize(
+  req: IncomingMessage,
+  res: ServerResponse,
+  label: string,
+  credential: Credential = READ_CREDENTIAL,
+): Promise<boolean> {
+  const expected = await credential.read();
   if (!expected) {
     res
       .writeHead(503, { "Content-Type": "application/json; charset=utf-8" })
-      .end(JSON.stringify({ error: "AIDE_READ_SECRET が未設定のため利用できません" }));
+      .end(JSON.stringify({ error: `${credential.name} が未設定のため利用できません` }));
     return false;
   }
 
@@ -207,4 +232,34 @@ export async function handleMoneyTransactions(req: IncomingMessage, res: ServerR
     return;
   }
   res.writeHead(200, { ...headers, "Content-Type": "application/json; charset=utf-8" }).end(json);
+}
+
+/**
+ * `GET /api/money/etc-transactions`
+ *
+ * ETC利用照会の口座の利用明細（id・日付・金額・区間）だけを返す（aide#1068）。
+ * `?from=&to=` の挙動は `GET /api/money/transactions` と同じ。認証は専用の `AIDE_CARCARE_ETC_TOKEN`。
+ */
+export async function handleEtcTransactions(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res
+      .writeHead(405, { "Content-Type": "application/json; charset=utf-8", Allow: "GET, HEAD" })
+      .end(JSON.stringify({ error: "method not allowed" }));
+    return;
+  }
+
+  if (!(await authorize(req, res, "GET /api/money/etc-transactions", CARCARE_ETC_CREDENTIAL))) return;
+
+  const range = parseTransactionsRange(req.url);
+  if (range && "error" in range) {
+    res
+      .writeHead(400, { "Content-Type": "application/json; charset=utf-8" })
+      .end(JSON.stringify({ error: range.error }));
+    return;
+  }
+
+  const view = await buildEtcTransactions(range ? { range } : {});
+  res
+    .writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
+    .end(JSON.stringify(view));
 }

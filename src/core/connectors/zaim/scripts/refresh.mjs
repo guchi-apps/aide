@@ -1,3 +1,4 @@
+import { readStorageStateText, withRefreshPressLock, writeBackStorageState } from "../refresh-screen-lock.ts"
 import { ZAIM_CONTEXT_OPTIONS } from "./context.mjs"
 import { readOnlineAccounts, resolveOnlineAccountsUrl } from "./online-accounts.mjs"
 import { resolveStatePath } from "./paths.mjs"
@@ -19,6 +20,9 @@ import { assertLoggedIn } from "./session-check.mjs"
  * Ponta・MUFGカードは**約35分後**にしか進まない。早い口座が止まった時点で打ち切ると、
  * 遅い口座は毎回「更新できなかった」まま巡回され、前日の残高が当日の値として記録される
  * （#178）。そのため最短の待ちは遅い口座の実測に合わせて取る。
+ *
+ * **画面ロック（`screen.lock`）は、押すまでと書き戻しの区間だけ持つ**（#1053。`refresh-screen-lock.ts`）。
+ * 反映待ちの間も持ち続けると、登録・編集・巡回が最大45分止まる。
  */
 
 const PAGE_TIMEOUT = 60_000
@@ -68,38 +72,52 @@ const dryRun = process.env.ZAIM_REFRESH_DRY_RUN === "1"
 const maxWaitMs = resolveMaxWaitMs()
 const url = resolveOnlineAccountsUrl()
 
+const statePath = resolveStatePath()
+
 const { chromium } = await loadPlaywright()
 const browser = await chromium.launch({ headless: true })
-const context = await browser.newContext({ storageState: resolveStatePath(), ...ZAIM_CONTEXT_OPTIONS })
-const page = await context.newPage()
-
-// ボタンには data-confirm によるネイティブ確認ダイアログが付いている。
-// **Playwrightの既定は dismiss** なので、これを登録しないと押しても必ずキャンセルされる。
-page.on("dialog", (dialog) => {
-    dialog.accept().catch(() => {})
-})
 
 try {
-    await page.goto(url, { waitUntil: "networkidle", timeout: PAGE_TIMEOUT })
+    // **ログイン状態を読んで押すまでの区間だけ画面ロックを持つ**（#1053）。反映待ちの間は手放す
+    // （理由は `refresh-screen-lock.ts`）。ロックが空かなければ投げる。押していないのでやり直してよい。
+    const { loadedText, context, page, before, startedAt } = await withRefreshPressLock(async () => {
+        // 書き戻すときに「ほかの処理が書き換えたか」を比べるため、中身を文字列のまま覚えておく。
+        const loadedText = await readStorageStateText(statePath)
+        const context = await browser.newContext({ storageState: JSON.parse(loadedText), ...ZAIM_CONTEXT_OPTIONS })
+        const page = await context.newPage()
 
-    const button = page.locator(`${RENEWAL_FORM} button[type=submit]`).first()
-    if ((await button.count()) === 0) {
-        // ボタンが無いのは、ログイン画面へ飛ばされているか、Zaim側のDOMが変わったかのどちらか。
-        // 前者は再ログインが要る失敗として区別したいので、先に判定する。
-        await assertLoggedIn(page)
-        throw new Error(`Zaimの「データを更新する」ボタンが見つかりません: ${url}`)
-    }
+        // ボタンには data-confirm によるネイティブ確認ダイアログが付いている。
+        // **Playwrightの既定は dismiss** なので、これを登録しないと押しても必ずキャンセルされる。
+        page.on("dialog", (dialog) => {
+            dialog.accept().catch(() => {})
+        })
 
-    const before = await readOnlineAccounts(page)
+        await page.goto(url, { waitUntil: "networkidle", timeout: PAGE_TIMEOUT })
+
+        const button = page.locator(`${RENEWAL_FORM} button[type=submit]`).first()
+        if ((await button.count()) === 0) {
+            // ボタンが無いのは、ログイン画面へ飛ばされているか、Zaim側のDOMが変わったかのどちらか。
+            // 前者は再ログインが要る失敗として区別したいので、先に判定する。
+            await assertLoggedIn(page)
+            throw new Error(`Zaimの「データを更新する」ボタンが見つかりません: ${url}`)
+        }
+
+        const before = await readOnlineAccounts(page)
+        const startedAt = Date.now()
+
+        if (!dryRun) {
+            await button.click()
+            // フォーム送信で画面が切り替わる。切り替わらない実装でも待ち続けないようにする。
+            await page.waitForLoadState("networkidle", { timeout: PAGE_TIMEOUT }).catch(() => {})
+        }
+
+        return { loadedText, context, page, before, startedAt }
+    })
+
     let accounts = mergeAccounts(before, before)
     let timedOut = false
-    const startedAt = Date.now()
 
     if (!dryRun) {
-        await button.click()
-        // フォーム送信で画面が切り替わる。切り替わらない実装でも待ち続けないようにする。
-        await page.waitForLoadState("networkidle", { timeout: PAGE_TIMEOUT }).catch(() => {})
-
         let advancedCount = 0
         let lastAdvancedAt = Date.now()
 
@@ -128,8 +146,13 @@ try {
             accounts.some((account) => !account.advanced)
     }
 
-    // 更新のたびに延長後のCookieを保存し直す。巡回・セッション維持と同じ扱い。
-    await context.storageState({ path: resolveStatePath() })
+    // 延長後のCookieを保存し直す。ただし画面ロックの中で、**読んだあとにほかの処理が書き換えて
+    // いなければ**だけ（#1053）。書き換えられていれば、そちらのほうが新しいので上書きしない。
+    const stateWriteBack = await writeBackStorageState({
+        path: statePath,
+        loadedText,
+        save: (path) => context.storageState({ path }),
+    })
 
     process.stdout.write(
         JSON.stringify({
@@ -137,6 +160,7 @@ try {
             accounts,
             waitedMs: dryRun ? 0 : Date.now() - startedAt,
             timedOut,
+            stateWriteBack,
         })
     )
 } finally {

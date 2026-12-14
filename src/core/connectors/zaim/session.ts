@@ -62,6 +62,17 @@ export interface ZaimScriptOptions {
    * ここを渡すと、残り時間に収まらないやり直しを行わず、元の失敗をそのまま投げる。
    */
   totalTimeout?: number;
+  /**
+   * 自動再ログインを包む処理。省略すると何も包まない。
+   *
+   * 自動再ログインはログイン状態（storage state）を書く。呼び出し元が画面ロックを**持っていない**
+   * 経路（一括更新。#1053）では、ここで画面ロックを取って書き込みをほかの処理と重ねない。
+   * 呼び出し元が既に画面ロックを持っている経路で渡すと、自分のロックが空くのを待ち続けるので渡さない。
+   *
+   * ロックが取れずに投げた例外は、自動再ログインの失敗としては扱わずにそのまま投げる
+   * （再ログインを試せていないのに「自動でも直らない」と通知しないため）。
+   */
+  aroundAutoLogin?: <T>(run: () => Promise<T>) => Promise<T>;
 }
 
 /**
@@ -160,14 +171,17 @@ export async function runZaimScript(
         // 通知側が「自動では直らない」と誤って書かないようにする。
         if (!readZaimCredentials()) throw cause;
 
-        try {
-          await deps.exec(AUTO_LOGIN_SCRIPT, { timeout: AUTO_LOGIN_TIMEOUT_MS });
-        } catch (loginCause) {
-          // 自動再ログインの失敗理由はログに残すが、投げるのは元の失効エラー（にマーカーを
-          // 足したもの）。丸ごと差し替えると通知が「セッション失効」として分類されなくなる。
-          console.error(`[zaim] 自動再ログインに失敗しました: ${messageOf(loginCause)}`);
-          throw withAutoReloginFailed(cause);
-        }
+        const around = options.aroundAutoLogin ?? ((run) => run());
+        await around(async () => {
+          try {
+            await deps.exec(AUTO_LOGIN_SCRIPT, { timeout: AUTO_LOGIN_TIMEOUT_MS });
+          } catch (loginCause) {
+            // 自動再ログインの失敗理由はログに残すが、投げるのは元の失効エラー（にマーカーを
+            // 足したもの）。丸ごと差し替えると通知が「セッション失効」として分類されなくなる。
+            console.error(`[zaim] 自動再ログインに失敗しました: ${messageOf(loginCause)}`);
+            throw withAutoReloginFailed(cause);
+          }
+        });
 
         console.log("[zaim] セッションが失効していたため自動で再ログインしました");
 
