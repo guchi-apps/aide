@@ -214,7 +214,7 @@ export const GROUPS: DestinationGroup[] = [
         id: "gmail",
         name: "Gmail",
         dir: "both",
-        what: "画像・週報・メモを社用メールへ／受信メールを読む・整理する（Morrow向けAPI #795）",
+        what: "画像・週報・メモを固定の宛先へメール／受信メールを読む・整理する（Morrow向けAPI #795）",
         uses: [
           "/api/image-mail/send",
           "/api/news-mail/send",

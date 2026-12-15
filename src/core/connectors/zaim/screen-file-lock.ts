@@ -42,7 +42,7 @@ export const ZAIM_SCREEN_FILE_LOCK_PATH = process.env["AIDE_ZAIM_SCREEN_LOCK_PAT
  * （`scripts/refresh.mjs`）が押すまでと書き戻しの区間だけ取る（#1053）。
  */
 export const ZAIM_REFRESH_FILE_LOCK_PATH = resolve(DATA_DIR, "zaim/refresh.lock");
-/** 更新1回の上限（`refresh.ts` の50分）より長く取る。 */
+/** 更新1回の上限（`refresh.ts` の52分）より長く取る。 */
 export const ZAIM_REFRESH_FILE_LOCK_MAX_AGE_MS = 60 * 60_000;
 
 /**
