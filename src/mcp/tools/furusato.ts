@@ -62,6 +62,8 @@ export const getFurusatoStatusTool: Tool = {
     "quota.remaining が自己負担2,000円のまま追加で寄付できる見込み額、quota.limit が見込み上限額、quota.donated が寄付済額（明細合計＋調整額）、" +
     "quota.excess が上限を超えた分（自己負担になる見込み）。金額は円の整数で、Asset Managerの画面（/furusato）と同じ計算結果。" +
     "quota.status が estimate のときは給与・賞与の見込みを含む推定値なので「見込み」と添えて答え、confirmed は源泉徴収票の値で確定。" +
+    "quota.uncovered は計算に入らない控除の名前の配列。空でないときは実際の上限額が quota.limit より下がり得る（quota.remaining も同じ）ので、" +
+    "その控除名を添えて答える（status が confirmed でも同じ）。" +
     "quota.available が false のときは年収の記録が無く上限額を計算できないため、金額を答えず Asset Manager の税務確認（/tax）で年収を入れるよう案内する。" +
     "summary.oneStopInvalidated が true（確定申告へ切替がある、または6自治体以上）のときはワンストップ特例が無効になる旨を必ず添える。" +
     "summary.oneStopPendingCount・certificatePendingCount は申請・証明書が未完了の件数。donations は受領日の新しい順の寄付明細。",
@@ -174,6 +176,7 @@ export const createFurusatoDonationTool: Tool = {
     "保存済みだった場合は status: unchanged・applied: false と保存されている donation を返すので、「新しく登録した」と答えない。" +
     "dryRun: true なら検証だけ行い、送る内容（payload）を返して登録しない。" +
     "成功すると status: ok・applied: true・登録した donation と、登録後の残り枠 quota（get_furusato_status と同じ形）を返す。" +
+    "残り枠を伝えるときは quota.uncovered などの読み方も get_furusato_status と同じ。" +
     "入力の誤りは status: error と reason を返し、何も登録しない。" +
     "status: unknown・applied: null は、送ったが結果を確かめられなかった（タイムアウト・切断・5xxなど）という意味で、登録できている可能性がある。" +
     "「登録できなかった」と答えず、get_furusato_status で寄付一覧を確かめる。再実行するなら occurrence などの引数を変えない。",
