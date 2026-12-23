@@ -3794,7 +3794,8 @@ Asset Managerへの書き込み（`import_payment`・`create_subscription`・`ad
 
 - **残り枠は計算し直さない。** Asset Manager の `GET /api/furusato?year=` が画面（`/furusato`）と同じ `computeQuota` の
   結果を返し、AIDEはそのまま渡す。`quota.status` が `estimate` なら給与・賞与の見込みを含む推定、`available: false` は
-  年収の記録が無く計算できない年
+  年収の記録が無く計算できない年。`quota.uncovered`（計算に入らない控除の表示名。asset-manager#2040）が空でないときは、
+  実際の上限額が `quota.limit` より下がり得るので、ツールの説明で控除名を添えて答えるよう指示している
 - **登録は `POST /api/furusato/donations`。** 送る前に同じ年の寄付を読み、受領日・自治体・金額が同じものがあれば登録せず
   `duplicateCandidates` を返す（会話の再送で二重に登録しないため。`allowDuplicate: true` と `occurrence` で押し切る）。登録後は残り枠を読み直して添える。
   `dryRun: true` は検証だけで送らない
