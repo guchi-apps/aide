@@ -288,6 +288,12 @@ export const ENDPOINTS: FeatureItem[] = [
     description: "位置共有をオフにする。端末トークンまたは画面ログインで認証し、トークン失効と保存位置の削除を同時に行う。",
   },
   {
+    name: "/api/ai-usage/kakitori",
+    meta: "GET / POST",
+    description:
+      "kakitoriのAI使用量。POSTはiOSアプリが日付・モデル・回数・入出力トークンの累計を送信専用のトークンで送る口（同じ日付・モデルは上書き）。GETはステータスハブが24時間・7日の集計をOPS_API_TOKENで読む口。文や識別情報は受け取らない。",
+  },
+  {
     name: "/api/work-reports",
     meta: "GET",
     description:

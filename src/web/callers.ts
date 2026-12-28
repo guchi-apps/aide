@@ -156,6 +156,13 @@ export const CALLERS: Caller[] = [
     uses: ["/api/location", "/api/location/enable", "/api/location/disable"],
   },
   {
+    id: "kakitori",
+    name: "kakitori",
+    via: "API",
+    what: "AI使用量の累計を送る（#1094）",
+    uses: ["/api/ai-usage/kakitori"],
+  },
+  {
     id: "dot",
     name: "dot",
     via: "MCP",
@@ -276,7 +283,7 @@ export const CALLERS: Caller[] = [
     id: "ops-dashboard",
     name: "StatusHub",
     via: "API",
-    what: "AIDEの動作状況・dotの作業報告を表示",
-    uses: ["/api/status", "/api/status/checks", "/api/work-reports", "/api/worker/assignment"],
+    what: "AIDEの動作状況・dotの作業報告・kakitoriのAI使用量を表示",
+    uses: ["/api/status", "/api/status/checks", "/api/work-reports", "/api/worker/assignment", "/api/ai-usage/kakitori"],
   },
 ];

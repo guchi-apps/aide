@@ -3,6 +3,7 @@ import { handleAppVersion } from "./api/app-version.ts";
 import { handleImageMailSend } from "./api/image-mail.ts";
 import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage, handleMailArchive } from "./api/mail.ts";
 import { handleIngest } from "./api/ingest.ts";
+import { handleKakitoriUsage } from "./api/kakitori-usage.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
 import { handleTextMailSend } from "./api/text-mail.ts";
 import { handleEtcTransactions, handleMoneySummary, handleMoneyTransactions } from "./api/read.ts";
@@ -268,6 +269,13 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   // iOSアプリが端末トークンで測位を送る口と、共有の有効化・停止。MCPのOAuthとは別系統。
   if (path === "/api/location" || path === "/api/location/enable" || path === "/api/location/disable") {
     await handleLocation(req, res, { hasSession: async (r) => (await currentSession(r, loginOptions)) !== null });
+    return;
+  }
+
+  // ---- kakitori のAI使用量（#1094） ----
+  // iOSアプリが送信専用トークンで送り、ステータスハブが OPS_API_TOKEN で読む。
+  if (path === "/api/ai-usage/kakitori") {
+    await handleKakitoriUsage(req, res);
     return;
   }
 
