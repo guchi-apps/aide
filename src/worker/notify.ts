@@ -222,7 +222,8 @@ export function formatJst(at: Date): string {
 
 /** 手動ログインのやり直し方。文面を1か所に持つ。 */
 const MANUAL_LOGIN_ACTION =
-  "worker のホスト（DeskMini／Mac mini）の `~/apps/aide` で `node src/core/connectors/zaim/scripts/login.mjs` を実行し、手動でログインし直す";
+  "worker のホスト（DeskMini／Mac mini）の `~/apps/aide` で `node src/core/connectors/zaim/scripts/login.mjs` を実行し、手動でログインし直す。" +
+  "画面の無いホストでは、ほかの端末で保存した `data/zaim/storage-state.json` を置き直す";
 
 /** 失効の行き先ごとの、タイトル・本文・対応欄。`auto-pending` は通知しないので持たない。 */
 const SESSION_EXPIRY_TEXT: Record<
@@ -233,7 +234,7 @@ const SESSION_EXPIRY_TEXT: Record<
     titleSuffix: "Zaimの再ログインが必要",
     description:
       "Zaimのログインセッションが失効しており、**自動再ログインも失敗しました。**" +
-      "手動でログインし直すまで、次回以降も失敗し続けます。",
+      "手動でログインし直すまで、次回以降はZaimへアクセスせずに見送ります。",
     action: MANUAL_LOGIN_ACTION,
   },
   "manual-only": {

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { basename } from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { mkdtemp, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { ZAIM_AUTO_RELOGIN_FAILED, ZAIM_SESSION_EXPIRED } from "./errors.ts";
+import { createZaimReloginBlock } from "./relogin-block.ts";
 import { MAX_ATTEMPTS } from "./retry.ts";
 import { type ZaimScriptDeps, runZaimScript, zaimScriptPath } from "./session.ts";
 
@@ -236,5 +239,117 @@ describe("runZaimScript: 書き込み向けのオプション", () => {
       "ok",
     );
     assert.deepEqual(deps.calls, ["keep-alive.mjs", "auto-login.mjs", "keep-alive.mjs"]);
+  });
+});
+
+describe("runZaimScript: 自動再ログインの失敗の持ち越し（#1108）", () => {
+  let dir: string;
+  let statePath: string;
+
+  beforeEach(async () => {
+    setCredentials(true);
+    dir = await mkdtemp(join(tmpdir(), "zaim-relogin-"));
+    statePath = join(dir, "storage-state.json");
+    await writeFile(statePath, "old");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** 実行のたびに作り直す（定期実行は別プロセスで、持ち越すのはファイルだけ）。 */
+  function deps(results: (string | Error)[]) {
+    return { ...stubDeps(results), reloginBlock: createZaimReloginBlock(statePath) };
+  }
+
+  function isManualLoginNeeded(cause: Error): boolean {
+    return (
+      cause.message.includes(ZAIM_SESSION_EXPIRED) && cause.message.includes(ZAIM_AUTO_RELOGIN_FAILED)
+    );
+  }
+
+  async function failRelogin(): Promise<void> {
+    await assert.rejects(() =>
+      runZaimScript(TARGET, { timeout: 1 }, deps([new Error(EXPIRED), new Error("追加認証")])),
+    );
+  }
+
+  async function assertSkipped(): Promise<void> {
+    const next = deps([]);
+    await assert.rejects(() => runZaimScript(TARGET, { timeout: 1 }, next), isManualLoginNeeded);
+    assert.deepEqual(next.calls, []);
+  }
+
+  async function assertResumed(): Promise<void> {
+    const next = deps(["ok"]);
+    assert.equal(await runZaimScript(TARGET, { timeout: 1 }, next), "ok");
+    assert.deepEqual(next.calls, ["keep-alive.mjs"]);
+  }
+
+  it("失敗したら、次の実行はZaimへアクセスしない", async () => {
+    await failRelogin();
+    await assertSkipped();
+    await assertSkipped();
+  });
+
+  it("再ログイン後もまだ失効する場合も持ち越す", async () => {
+    await assert.rejects(() =>
+      runZaimScript(TARGET, { timeout: 1 }, deps([new Error(EXPIRED), "logged-in", new Error(EXPIRED)])),
+    );
+    await assertSkipped();
+  });
+
+  it("成功した再ログインは持ち越さない", async () => {
+    await runZaimScript(TARGET, { timeout: 1 }, deps([new Error(EXPIRED), "logged-in", "ok"]));
+    await assertResumed();
+  });
+
+  it("ログイン状態を上書きしたら解除する", async () => {
+    await failRelogin();
+    await writeFile(statePath, "new-state");
+    await assertResumed();
+  });
+
+  it("元の更新時刻を引き継いで置き直しても解除する（scp -p）", async () => {
+    await failRelogin();
+    const copied = join(dir, "copied.json");
+    await writeFile(copied, "new");
+    const past = new Date("2020-01-01T00:00:00Z");
+    await utimes(copied, past, past);
+    await rename(copied, statePath);
+    await assertResumed();
+  });
+
+  it("ログイン状態を消しただけでは解除しない", async () => {
+    await failRelogin();
+    await rm(statePath);
+    await assertSkipped();
+  });
+
+  it("ロックを待つ間にほかの実行が失敗していたら、再ログインを試さない", async () => {
+    const waiting = deps([new Error(EXPIRED)]);
+    await assert.rejects(
+      () =>
+        runZaimScript(
+          TARGET,
+          {
+            timeout: 1,
+            aroundAutoLogin: async (run) => {
+              await failRelogin();
+              return run();
+            },
+          },
+          waiting,
+        ),
+      isManualLoginNeeded,
+    );
+    assert.deepEqual(waiting.calls, ["keep-alive.mjs"]);
+  });
+
+  it("記録には認証情報やログイン状態の中身を書かない", async () => {
+    await failRelogin();
+    const record = await readFile(join(dir, "auto-relogin-failed.json"), "utf8");
+    assert.deepEqual(Object.keys(JSON.parse(record)), ["failedAt", "storageState"]);
+    assert.doesNotMatch(record, /dummy-password|someone@|"old"/);
   });
 });
