@@ -1156,7 +1156,7 @@ Claudeに聞くことになる。
 
 Zaimは残高取得の公式APIが無いため、Playwrightで画面を巡回して取得する。**AIDEが存在する理由そのもの**にあたるコネクタ（公式MCPも公式APIも無い領域）。
 
-取得元をMoneytreeへ移せるかの検討（AIDEからの自動取得は不可）は [docs/moneytree-migration.md](docs/moneytree-migration.md)（#1109）。
+取得元をMoneytreeへ移せるかの検討（自動取得は不可。Zaimを続けると決めた）は [docs/moneytree-migration.md](docs/moneytree-migration.md)（#1109）。
 
 ```
 src/core/connectors/zaim/
