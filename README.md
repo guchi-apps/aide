@@ -4097,6 +4097,11 @@ AIDEのOAuthは従来パスワードだけで、認可した本人を持たな�
 デプロイ後に人が `hermes -p morrow mcp login aide` で繋ぎ直し、`mail:read` を許可する（Morrow側の手作業。Hermesは
 `scopes_supported` を全部求めるので、繋ぎ直せば付く）。接続の権限は `get_connection_permissions` の `mail:read` で確かめられる。
 
+## kakitori のAI使用量（#1094）
+
+サーバーを持たない iOS アプリ kakitori の使用量を `POST /api/ai-usage/kakitori` で受け取り、同じパスの `GET` で
+ステータスハブへ返す。契約・認証・送信用トークンの受け渡しは [docs/kakitori-ai-usage.md](./docs/kakitori-ai-usage.md)。
+
 ## 位置共有（iOS → AIDE → MCP、#715）
 
 iPhoneの AIDE iOS が測位を送り、AIDEは**最新の1件だけ**を `data/location.json`（0600・gitignore済み）へ置く。
