@@ -159,7 +159,7 @@ export const CALLERS: Caller[] = [
     id: "kakitori",
     name: "kakitori",
     via: "API",
-    what: "AI使用量の累計を送る（#1094）",
+    what: "AI使用量の累計を送る",
     uses: ["/api/ai-usage/kakitori"],
   },
   {
