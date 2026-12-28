@@ -779,7 +779,7 @@ Morrowの側が変わってもAIDEのテストでは気づけない。
 ### 改名と旧名（#927）
 
 2026-11に全ツールを接頭辞の無い「動作_対象」へ改名した（例: `aide_schedule` → `list_events`、
-`asset_manager_subscriptions` → `list_subscriptions`、`issue_deck_claim_fix` → `claim_fix`）。
+`asset_manager_subscriptions` → `list_subscriptions`、`issue_deck_upload_image` → `upload_issue_image`）。
 **旧名は一覧（`tools/list`）には出さず、呼び出し（`tools/call`）だけ今の道具へ通す。**
 一覧へ並べると同じ道具が2つずつ出て、ツールの選択が曖昧になるため。scope・annotations は今の道具のものが効く。
 呼ばれた旧名はアクセスの記録にそのまま残るので、**旧名が呼ばれなくなったのを確かめてから `RENAMED_TOOLS` ごと消す。**
@@ -3889,7 +3889,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 | 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
-| 含めない（開発運用系） | `review-agent:read` `review-agent:write` `worker-assignment:write` |
+| 含めない（開発運用系） | `worker-assignment:write` |
 
 - **新しい権限を足すときは、`assistant` に含めるかを1つずつ決める**（迷うものは含めない）。一覧を変えると `assistant-scope.test.ts` が落ちるので、そこも直す
 - `travel:write` には移動メモの置き換え・消去（`replace_travel_note`。取り消せない）も含まれる

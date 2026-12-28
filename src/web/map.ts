@@ -193,8 +193,8 @@ export const GROUPS: DestinationGroup[] = [
         id: "github",
         name: "GitHub",
         dir: "both",
-        what: "開発状況を読む／IssueDeckの進捗・要対応・予約を読む／本番issue-deckのVPSメモリ計測を読む／Issueを起票／画像をIssueDeckへアップロード／リリース候補の全体レビューと修正の担当・テスト・独立レビューを中継",
-        uses: ["get_dev_status", "get_repo_status", "list_repo_labels", "create_issue", "upload_issue_image", "list_release_candidates", "get_release_candidate", "get_fix_status", "claim_fix", "release_fix", "pause_fix", "resume_fix", "report_fix_test", "report_fix_review", "get_issue_deck_summary", "list_issue_deck_items", "get_vps_memory"],
+        what: "開発状況を読む／IssueDeckの進捗・要対応・予約を読む／本番issue-deckのVPSメモリ計測を読む／Issueを起票／画像をIssueDeckへアップロード",
+        uses: ["get_dev_status", "get_repo_status", "list_repo_labels", "create_issue", "upload_issue_image", "get_issue_deck_summary", "list_issue_deck_items", "get_vps_memory"],
       },
       { id: "ops-dashboard", name: "StatusHub", dir: "read", what: "VPS・DeskMini・Mac miniの稼働状況", uses: ["get_host_status", "list_uptime_monitors", "get_service_quotas"] },
       {
