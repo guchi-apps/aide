@@ -42,6 +42,7 @@ import { listDataSourcesTool, queryDataTool } from "./tools/app-data.ts";
 import { createTravelTool, getTravelTool } from "./tools/travels.ts";
 import { utilityBillsTool } from "./tools/utility-bills.ts";
 import { kurashioGetKepcoHourlyTool, kurashioImportKepcoHourlyTool } from "./tools/kurashio-kepco-hourly.ts";
+import { addIslandItemTool } from "./tools/kurashio-island.ts";
 import { kurashioBillContractsTool, kurashioGetBillTool, kurashioImportBillTool } from "./tools/kurashio-bills.ts";
 import { vpsMemoryTool } from "./tools/vps-memory.ts";
 import { weatherTool } from "./tools/weather.ts";
@@ -104,6 +105,8 @@ export function buildToolRegistry(): ToolRegistry {
   // kurashioの関西電力 時間別kWh（#692）。月次請求とは別のscope・別の書込トークン。
   registry.register(kurashioGetKepcoHourlyTool);
   registry.register(kurashioImportKepcoHourlyTool);
+  // kurashioのホームの島に足す趣味の飾り（#1154）。専用のscope・専用の書込トークン。
+  registry.register(addIslandItemTool);
   // 運用は区画ごとに分ける（#373）。ホスト指標・外形監視・残枠は別々の問い。
   registry.register(hostStatusTool);
   registry.register(uptimeMonitorsTool);
