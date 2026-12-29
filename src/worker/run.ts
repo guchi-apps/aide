@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { WORKER_JOBS_ENV, isAssigned, parseAssignment } from "./assignment.ts";
-import { JOB_CATALOG, type JobName } from "./jobs/catalog.ts";
+import { JOB_CATALOG, RETIRED_JOBS, type JobName } from "./jobs/catalog.ts";
 import { runClaudeSessionsSync } from "./jobs/claude-sessions-sync.ts";
 import { runGmailWatch } from "./jobs/gmail-watch.ts";
 import { runMfSync } from "./jobs/mf-sync.ts";
@@ -63,6 +63,11 @@ const ZAIM_JOBS: readonly JobName[] = [
 ];
 
 const name = process.argv[2];
+// ホストに残ったタイマーから廃止ジョブが呼ばれても、失敗にせず終わる（#1148）。
+if (name && RETIRED_JOBS.has(name)) {
+  console.log(`[${name}] 廃止したジョブのため何もしません。このホストのタイマー／LaunchAgent の登録を外してください`);
+  process.exit(0);
+}
 if (!name || !(name in RUNNERS)) {
   console.error(`使い方: node src/worker/run.ts <${JOB_CATALOG.map((job) => job.name).join(" | ")}>`);
   process.exit(2);

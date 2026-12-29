@@ -369,7 +369,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "worker",
       configured: null,
       probeable: false,
-      note: "ジョブの失敗とプリンター異常の通知先。worker（DeskMini／Mac mini）から送る。送信専用。配送の失敗は data/worker/notify-delivery.json に残る。",
+      note: "ジョブの失敗の通知先。worker（DeskMini／Mac mini）から送る。送信専用。配送の失敗は data/worker/notify-delivery.json に残る。",
     },
   ];
 }

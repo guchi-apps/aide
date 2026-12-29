@@ -68,8 +68,8 @@ export function extractCashflow() {
         const box = account?.querySelector(".transfer_account_box")
         const select = account?.querySelector(":scope > select, :scope > form > select")
         const memo = cells[7]?.querySelector("input.v_memo")
-        // 口座の補足表示。ツールチップの初期化前は title のまま。振替の行は口座番号が入りうるので読まない
-        const tip = box ? null : account?.matches("[data-original-title], [title]") ? account : account?.querySelector("[data-original-title], [title]:not(option)")
+        // 口座の補足表示。ツールチップの初期化前は title のまま。**口座番号が入るので ../parse.ts で取り除く**
+        const tip = account?.matches("[data-original-title], [title]") ? account : account?.querySelector("[data-original-title], [title]:not(option)")
         return {
             id: r.id,
             excluded: r.classList.contains("mf-grayout"),

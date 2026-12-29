@@ -36,7 +36,7 @@ const cfRows = (date: string, id: string, title = "") =>
   `<td><div class="noform"><span></span></div><div><input class="v_memo" value="メモ"></div></td></tr>` +
   `<tr id="js-transaction-${id}2" class="transaction_list mf-grayout"><td></td><td><div><span>${date}</span></div></td>` +
   `<td>振替</td><td><div><span class="offset">-200</span></div></td>` +
-  `<td>架空銀行<div class="transfer_account_box"><a>架空カード</a><ul><li>別の口座</li></ul></div></td><td></td><td></td><td></td></tr>`;
+  `<td title="架空銀行 000 架空口座A - 円普通 0000000から架空カード 架空ゴールドへの振替">架空銀行<div class="transfer_account_box"><a>架空カード</a><ul><li>別の口座</li></ul></div></td><td></td><td></td><td></td></tr>`;
 
 /** 今日の月から `offset` か月ずらした月の、期間の見出しと明細。 */
 function fakeMonth(offset: number) {
@@ -46,7 +46,7 @@ function fakeMonth(offset: number) {
   return {
     range: `${y}/${m}/1 - ${y}/${m}/${last.getUTCDate()}`,
     month: `${y}${String(m).padStart(2, "0")}`,
-    rows: cfRows(`${m}/5`, `900000000000${y}${String(m).padStart(2, "0")}`, "架空銀行 本人 架空カードA"),
+    rows: cfRows(`${m}/5`, `900000000000${y}${String(m).padStart(2, "0")}`, "架空銀行 000 架空口座A - 円普通 0000000"),
   };
 }
 const [previous, current] = [fakeMonth(-1), fakeMonth(0)];
@@ -116,8 +116,9 @@ test("前月が表示された状態からでも、残高と当月・前月の�
   assert.deepEqual(list.failedMonths, []);
   assert.deepEqual(list.months, [previous.month, current.month]);
   assert.equal(list.entries[0]!.id, `900000000000${previous.month}1`);
-  assert.equal(list.entries[0]!.accountDetail, "本人 架空カードA");
+  assert.equal(list.entries[0]!.accountDetail, "架空口座A - 円普通");
   assert.equal(list.entries[1]!.toAccount, "架空カード");
+  assert.deepEqual([list.entries[1]!.accountDetail, list.entries[1]!.toAccountDetail], ["架空口座A - 円普通", "架空ゴールド"]);
   assert.equal(list.entries[0]!.comment, "メモ");
 });
 

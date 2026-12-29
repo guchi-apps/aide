@@ -102,9 +102,9 @@ export async function buildMfTransactions(
   const stale = cached.ageMinutes > STALE_AFTER_MINUTES;
   const { entries, months, requestedMonths, failedMonths } = cached.data;
   const notes = [
-    "振替（mode: transfer）の account と toAccount は画面の並びのままで、**どちらが出金元かは未確認**。",
+    "振替（mode: transfer）は account が出金元、toAccount が入金先。",
     "excluded が true の行は、MEで計算対象から外れている。",
-    "id は文字列。accountDetail は口座の内訳（名義の区分とカード名）で、読めない行と振替の行は空。",
+    "id は文字列。accountDetail は account（収入の行は入金先）の口座の内訳（口座の名称、または名義の区分とカード名）、toAccountDetail は振替の toAccount の内訳。番号は含まず、読めなければ空。",
   ];
   if (failedMonths.length > 0) notes.push("前月は読めなかった（months に含まれない）。");
   if (stale) {
