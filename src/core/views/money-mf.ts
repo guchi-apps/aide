@@ -1,5 +1,5 @@
 import { readCache } from "../cache/store.ts";
-import type { MfMoneyList, MfSnapshot, MfStop, MfStopState } from "../connectors/moneyforward/types.ts";
+import type { MfMoneyEntry, MfMoneyList, MfSnapshot, MfStop, MfStopState } from "../connectors/moneyforward/types.ts";
 import { findStaleZaimAccounts } from "../connectors/zaim/parse.ts";
 import { MF_CACHE_KEY, MF_MONEY_CACHE_KEY, MF_STOP_CACHE_KEY } from "../../worker/jobs/mf-sync.ts";
 import { loadFixedCosts, type MoneySummary } from "./money.ts";
@@ -84,7 +84,7 @@ export async function buildMfSummary(now: Date = new Date()): Promise<MfMoneySum
 /** `GET /api/money/transactions` と同じ形（`?from=&to=` の扱いも同じ）。 */
 export async function buildMfTransactions(
   options: { range?: MoneyTransactionsRange } = {},
-): Promise<MoneyTransactionsView> {
+): Promise<MoneyTransactionsView<MfMoneyEntry>> {
   const range = options.range;
   const cached = await readCache<MfMoneyList>(MF_MONEY_CACHE_KEY);
   if (!cached) {
@@ -104,6 +104,7 @@ export async function buildMfTransactions(
   const notes = [
     "振替（mode: transfer）の account と toAccount は画面の並びのままで、**どちらが出金元かは未確認**。",
     "excluded が true の行は、MEで計算対象から外れている。",
+    "id は文字列。accountDetail は口座の内訳（名義の区分とカード名）で、読めない行と振替の行は空。",
   ];
   if (failedMonths.length > 0) notes.push("前月は読めなかった（months に含まれない）。");
   if (stale) {

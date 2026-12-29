@@ -3158,11 +3158,14 @@ Zaimと併用する取得元。**Zaimの取得と `/api/money/*` の既存の口
 | エンドポイント | 内容 |
 |---|---|
 | `GET /api/money/mf/summary` | 預金・電子マネー、負債（マイナス）、保有銘柄、ポイント、口座の最終取得 |
-| `GET /api/money/mf/transactions` | 当月と前月の明細（`?from=&to=`・`ETag`・gzip は `/api/money/transactions` と同じ） |
+| `GET /api/money/mf/transactions` | JSTの当月と前月の明細（`?from=&to=`・`ETag`・gzip は `/api/money/transactions` と同じ） |
 
 - **Zaim版との違い**: `balances` は証券口座の合計を含まない（証券は `holdings`）。振替の `account` / `toAccount` は
   画面の並びのままで向きは未確認。負債の残高が有料会員向けに伏せられているときは、`balances` に入れず
   `unavailable: ["liabilities"]` を返す
+- **明細の項目**: `id` は文字列（19桁あり数値では桁落ちする）。`accountDetail` は口座の内訳（名義の区分とカード名）で、
+  補足表示が無い・想定外の形の行と振替の行は空。口座番号は取り込まない
+- **画面は最後に見た月を覚えている**ため、当月の期間まで送ってから読む。当月を表示できなければ明細は更新せず前回分を残す
 - **欠けた一覧は返さない**: 1行でも読めないか、読めた資産の合計が画面の「資産の内訳」と合わなければ、残高は
   更新せず前回分を残す。前月の明細だけ読めなかった場合は `failedMonths` に出る
 - **巡回**: worker の `mf-sync`（1日2回。`deploy/systemd/aide-mf-sync.timer`）。口座の更新ボタンは押さない

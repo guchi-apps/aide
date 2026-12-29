@@ -161,7 +161,7 @@ export function parseTransactionsRange(url: string | undefined): MoneyTransactio
  * （`itemsFetchedAt`）を304で隠さないため。期間指定は `range` と絞った `entries` に表れるので、
  * 期間ごとに別の値になる。gzipの有無で同じ値を使うため弱いETagにする。
  */
-export function transactionsEtag(view: MoneyTransactionsView): string {
+export function transactionsEtag(view: MoneyTransactionsView<unknown>): string {
   const { ageMinutes: _age, stale: _stale, note: _note, ...stable } = view;
   const hash = createHash("sha256").update(JSON.stringify(stable)).digest("base64url").slice(0, 32);
   return `W/"${hash}"`;
@@ -208,7 +208,7 @@ async function serveTransactions(
   req: IncomingMessage,
   res: ServerResponse,
   label: string,
-  build: typeof buildMoneyTransactions,
+  build: (options: Parameters<typeof buildMoneyTransactions>[0]) => Promise<MoneyTransactionsView<unknown>>,
 ): Promise<void> {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res

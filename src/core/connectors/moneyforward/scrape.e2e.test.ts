@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { buildMfMoneyList } from "../../../worker/jobs/mf-sync.ts";
 import { buildMfSnapshot } from "./parse.ts";
+import { jstToday } from "./scripts/period.mjs";
 import type { MfRawScrapeResult } from "./types.ts";
 
 /**
@@ -28,14 +29,27 @@ try {
 }
 
 const page = (body: string) => `<!doctype html><meta charset="utf-8"><body>${body}</body>`;
-const cfRows = (date: string, id: number) =>
-  `<tr id="js-transaction-${id}" class="transaction_list"><td></td><td><div><span>${date}</span></div></td>` +
-  `<td>架空商店</td><td><div><span class="offset">-100</span></div></td><td class="note">架空銀行</td>` +
+const cfRows = (date: string, id: string, title = "") =>
+  `<tr id="js-transaction-${id}1" class="transaction_list"><td></td><td><div><span>${date}</span></div></td>` +
+  `<td>架空商店</td><td><div><span class="offset">-100</span></div></td><td class="note" data-original-title="${title}">架空銀行</td>` +
   `<td><a class="v_l_ctg">食費</a></td><td><a class="v_m_ctg">外食</a></td>` +
   `<td><div class="noform"><span></span></div><div><input class="v_memo" value="メモ"></div></td></tr>` +
-  `<tr id="js-transaction-${id + 1}" class="transaction_list mf-grayout"><td></td><td><div><span>${date}</span></div></td>` +
+  `<tr id="js-transaction-${id}2" class="transaction_list mf-grayout"><td></td><td><div><span>${date}</span></div></td>` +
   `<td>振替</td><td><div><span class="offset">-200</span></div></td>` +
   `<td>架空銀行<div class="transfer_account_box"><a>架空カード</a><ul><li>別の口座</li></ul></div></td><td></td><td></td><td></td></tr>`;
+
+/** 今日の月から `offset` か月ずらした月の、期間の見出しと明細。 */
+function fakeMonth(offset: number) {
+  const [year, mon] = jstToday().split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(year, mon + offset, 0));
+  const [y, m] = [last.getUTCFullYear(), last.getUTCMonth() + 1];
+  return {
+    range: `${y}/${m}/1 - ${y}/${m}/${last.getUTCDate()}`,
+    month: `${y}${String(m).padStart(2, "0")}`,
+    rows: cfRows(`${m}/5`, `900000000000${y}${String(m).padStart(2, "0")}`, "架空銀行 本人 架空カードA"),
+  };
+}
+const [previous, current] = [fakeMonth(-1), fakeMonth(0)];
 
 const PAGES: Record<string, string> = {
   "/accounts": page(
@@ -48,16 +62,23 @@ const PAGES: Record<string, string> = {
       `<tbody><tr><td>普通預金</td><td>1,000円</td><td>架空銀行</td></tr></tbody></table>`,
   ),
   "/bs/liability": page(`<section class="bs-liability"></section>`),
+  // 画面は前月を覚えている
   "/cf": page(
-    `<h2 class="fc-header-title">2026/12/1 - 2026/12/31</h2><span class="fc-button-prev">前</span>` +
-      `<table id="cf-detail-table"><tbody>${cfRows("12/5(土)", 1)}</tbody></table>` +
-      `<script>document.querySelector(".fc-button-prev").onclick = async () => {
-        const html = await (await fetch("/cf/fetch", { method: "POST" })).text()
-        document.querySelector(".fc-header-title").textContent = "2026/11/1 - 2026/11/30"
-        document.querySelector("#cf-detail-table tbody").innerHTML = html
+    `<h2 class="fc-header-title">${previous.range}</h2>` +
+      `<span class="fc-button-prev">前</span><span class="fc-button-next">次</span>` +
+      `<table id="cf-detail-table"><tbody>${previous.rows}</tbody></table>` +
+      `<script>const months = ${JSON.stringify([fakeMonth(-2), previous, current])}
+      let at = 1
+      for (const [name, delta] of [["prev", -1], ["next", 1]]) {
+        document.querySelector(".fc-button-" + name).onclick = async () => {
+          await fetch("/cf/fetch", { method: "POST" })
+          at += delta
+          document.querySelector(".fc-header-title").textContent = months[at].range
+          document.querySelector("#cf-detail-table tbody").innerHTML = months[at].rows
+        }
       }</script>`,
   ),
-  "/cf/fetch": cfRows("11/7(土)", 11),
+  "/cf/fetch": "",
 };
 
 async function run(status: (path: string) => number) {
@@ -87,14 +108,15 @@ async function run(status: (path: string) => number) {
   }
 }
 
-test("偽の画面から残高と当月・前月の明細を読む", { skip: !available }, async () => {
+test("前月が表示された状態からでも、残高と当月・前月の明細を読む", { skip: !available }, async () => {
   const { raw, mode } = await run(() => 200);
   assert.equal(mode, 0o600);
   assert.equal(buildMfSnapshot(raw.balances, new Date()).balances[0]!.amount, 1000);
   const list = buildMfMoneyList(raw);
   assert.deepEqual(list.failedMonths, []);
-  assert.deepEqual(list.months, ["202611", "202612"]);
-  assert.deepEqual(list.entries.map((e) => e.id), [11, 12, 1, 2]);
+  assert.deepEqual(list.months, [previous.month, current.month]);
+  assert.equal(list.entries[0]!.id, `900000000000${previous.month}1`);
+  assert.equal(list.entries[0]!.accountDetail, "本人 架空カードA");
   assert.equal(list.entries[1]!.toAccount, "架空カード");
   assert.equal(list.entries[0]!.comment, "メモ");
 });

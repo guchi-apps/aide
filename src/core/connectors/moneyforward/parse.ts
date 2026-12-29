@@ -195,6 +195,19 @@ export function parseMfRange(text: string): { from: string; to: string } {
   return { from: dates[0]!, to: dates[1]! };
 }
 
+/**
+ * 補足表示（「連携名 名義の区分 カード名」）から、連携名より後ろを取り出す。想定外の形は空。
+ * **口座番号を取り込まないため、数字が3つ以上ある表示は使わない。**
+ */
+export function parseMfAccountDetail(title: string, account: string): string {
+  const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+  const [full, name] = [squash(title), squash(account)];
+  if (name === "" || !full.startsWith(`${name} `) || full.endsWith("振替")) return "";
+  const detail = full.slice(name.length + 1);
+  const digits = detail.normalize("NFKC").match(/\d/g)?.length ?? 0;
+  return detail.includes(" ") && digits < 3 ? detail : "";
+}
+
 export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
   const range = parseMfRange(raw.range);
   return raw.rows.map((row, i) => {
@@ -212,7 +225,7 @@ export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
     const transfer = row.transferAccount !== null;
     const income = !transfer && signed > 0;
     return {
-      id: Number(id),
+      id,
       date,
       // Zaimと同じく金額は正の数で、向きは mode と口座で表す
       amount: Math.abs(signed),
@@ -220,6 +233,7 @@ export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
       genre: row.genre,
       account: income ? "" : row.account,
       toAccount: transfer ? row.transferAccount! : income ? row.account : "",
+      accountDetail: transfer ? "" : parseMfAccountDetail(row.accountTitle, row.account),
       place: "",
       name: row.content,
       comment: row.memo,

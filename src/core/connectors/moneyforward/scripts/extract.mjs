@@ -68,6 +68,8 @@ export function extractCashflow() {
         const box = account?.querySelector(".transfer_account_box")
         const select = account?.querySelector(":scope > select, :scope > form > select")
         const memo = cells[7]?.querySelector("input.v_memo")
+        // 口座の補足表示。ツールチップの初期化前は title のまま。振替の行は口座番号が入りうるので読まない
+        const tip = box ? null : account?.matches("[data-original-title], [title]") ? account : account?.querySelector("[data-original-title], [title]:not(option)")
         return {
             id: r.id,
             excluded: r.classList.contains("mf-grayout"),
@@ -76,6 +78,7 @@ export function extractCashflow() {
             amount: text(cells[3]?.querySelector("span.offset")),
             account: !account ? "" : select ? text(select.selectedOptions[0]) : box ? ownText(account) : text(account),
             transferAccount: box ? text(box.querySelector("a") ?? box) : null,
+            accountTitle: (tip?.getAttribute("data-original-title") || tip?.getAttribute("title") || "").replace(/\s+/g, " ").trim(),
             category: text(cells[5]?.querySelector("a.v_l_ctg")),
             genre: text(cells[6]?.querySelector("a.v_m_ctg")),
             memo: (memo?.value ?? text(cells[7]?.querySelector(".noform span"))).trim(),
