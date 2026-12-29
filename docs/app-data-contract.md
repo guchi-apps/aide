@@ -57,6 +57,7 @@ AIDEは両方のAPIへ `Authorization: Bearer <トークン>` と `Accept: appli
 | `sources[].name` | 情報の名前。英小文字・数字・`-`・`_`（64文字まで）。アプリ内で重複しない |
 | `sources[].description` | チャットのAIが「何の情報で、いつ使うか」を判断する説明。日本語でよい |
 | `params[]` | 指定できる条件。無ければ空配列 |
+| `params[].name` | 条件の名前。英字（大文字も可）・数字・`-`・`_`（64文字まで） |
 | `params[].type` | `string`・`number`・`boolean`・`date`（`YYYY-MM-DD` の文字列）のいずれか |
 | `params[].required` | 省略時は `false` |
 | `params[].enum` | 任意。値を列挙できる条件はここに並べる（AIDEはこれ以外の値を断る） |

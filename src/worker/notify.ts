@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
-import { isMfStopped, MF_STOPPED } from "../core/connectors/moneyforward/errors.ts";
+import { isMfStopped, MF_STOPPED, MfStopDetectedError } from "../core/connectors/moneyforward/errors.ts";
 import { isZaimAutoReloginFailed, isZaimSessionExpired } from "../core/connectors/zaim/errors.ts";
 import { readZaimCredentials } from "../core/connectors/zaim/retry.ts";
 import type { ZaimOnlineAccount } from "../core/connectors/zaim/types.ts";
@@ -480,7 +480,9 @@ export async function notifyJobFailure(job: string, cause: unknown): Promise<voi
     const now = new Date();
     const summary = summarizeFailure(cause);
     const state = await readState();
-    const { shouldNotify, record } = decideNotification(state[job], summary.signature, now);
+    // MEの停止を新しく見つけた回は、前の停止の続きにしない（置き直し直後の再停止も知らせる）
+    const previous = cause instanceof MfStopDetectedError ? undefined : state[job];
+    const { shouldNotify, record } = decideNotification(previous, summary.signature, now);
 
     // 自動再ログインで直る見込みのセッション失効は、人の対応が要らないので送らない。
     // 記録は残すので、直らずに `auto-failed` へ悪化したとき（署名が変わる）は届く。

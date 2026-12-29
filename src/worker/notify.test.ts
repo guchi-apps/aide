@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { MfStopDetectedError } from "../core/connectors/moneyforward/errors.ts";
 
 // 本番の data/ を汚さないよう、記録の置き場を一時ディレクトリへ差し替える。
 const STATE_DIR = await mkdtemp(join(tmpdir(), "aide-notify-test-"));
@@ -311,6 +312,14 @@ describe("送信と記録", () => {
     await notifyJobFailure("zaim-sync", new Error("壊れました"));
     assert.equal(received.length, 1);
     assert.equal((await readState())["zaim-sync"]?.count, 2);
+  });
+
+  it("MEの停止は見送る回では送らず、置き直し後に再び停止を見つけたら送る", async () => {
+    await notifyJobFailure("mf-sync", new MfStopDetectedError("ログインが切れています"));
+    await notifyJobFailure("mf-sync", new Error("MF_STOPPED: 取得を停止中のため、アクセスせずに見送りました"));
+    assert.equal(received.length, 1);
+    await notifyJobFailure("mf-sync", new MfStopDetectedError("ログインが切れています"));
+    assert.equal(received.length, 2);
   });
 
   it("単発の通信断は送らず、回復後の再発も新しい単発として扱う", async () => {

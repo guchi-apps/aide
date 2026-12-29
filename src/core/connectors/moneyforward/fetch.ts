@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createZaimReloginBlock, type ZaimReloginBlock } from "../zaim/relogin-block.ts";
-import { MF_STOPPED } from "./errors.ts";
+import { MF_STOPPED, MfStopDetectedError } from "./errors.ts";
 import { resolveMfStatePath } from "./scripts/paths.mjs";
 import { STOP_MARKER } from "./scripts/stop.mjs";
 import type { MfRawScrapeResult, MfStop } from "./types.ts";
@@ -59,7 +59,7 @@ export async function fetchMoneyForward(deps: MfFetchDeps = defaultMfFetchDeps()
     if (stopped) {
       const reason = stopped.slice(STOP_MARKER.length).trim();
       await deps.block.record(snapshot, reason);
-      throw new Error(`${MF_STOPPED}: ${reason}`);
+      throw new MfStopDetectedError(reason);
     }
     // execFile の文面（コマンドライン）ではなく、スクリプトが出した1行を理由にする
     const reason = lines.find((line) => line.startsWith("Error:"));
