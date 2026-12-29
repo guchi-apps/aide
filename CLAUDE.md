@@ -80,7 +80,7 @@ Swift の変更はビルドを確かめられないまま渡る。作業ルー�
 - **`npm run typecheck`・`npm test` は `ios/` を見ない。** iOS の照合は `node ios/scripts/check-consistency.mjs`・
   `bash ios/scripts/check-swift-imports.sh`・`node --test ios/scripts/*.test.mjs`（CIの `ci.yml` が毎回実行）
 - **`MARKETING_VERSION` は package.json の version と常に一致させる。** 手で書き換えず、リリースのバンプPRが
-  `ios/scripts/sync-version.mjs` で同期する（`release-develop-to-main.yml` の `bump-command`。消さない）
+  `ios/scripts/sync-version.mjs` で同期する（`release-flow-version.yml` の `bump-command`。消さない）
 - ログインの戻り先（`src/web/app-auth.ts` の `APP_CALLBACK_URL`）を変えるときは、Swift の `callbackScheme`・
   `AIDEios-Info.plist` も同時に直す（`check-consistency.mjs` が照合する）
 
@@ -92,7 +92,7 @@ Swift の変更はビルドを確かめられないまま渡る。作業ルー�
 
 GitHub Actions に残るのはPRレビュー・CI修復・コンフリクト解消・進捗同期・リリース・デプロイなど。
 ワークフローの実体は `guchi-apps/issue-deck` にあり、このリポジトリの `.github/workflows/` には
-`uses:` で参照する薄い caller だけを置いている（`@workflows/v61`）。
+`uses:` で参照する薄い caller だけを置いている（`@workflows/v62`）。
 
 develop向けPRが `develop` とコンフリクトした場合は、`claude-conflict-resolve.yml`（caller）が
 無人でClaude Codeによる解消を試みる。人が `@claude コンフリクトを解消して` と依頼する必要はない。
