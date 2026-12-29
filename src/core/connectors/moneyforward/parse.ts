@@ -89,7 +89,7 @@ export function buildMfSnapshot(raw: MfRawBalances, now: Date): MfSnapshot {
     (row, i) => {
       const account = row["保有金融機関"]!.text;
       return {
-        name: required(row["種類・名称"]!.text, "預金", i),
+        name: required(stripMfNumbers(row["種類・名称"]!.text), "預金", i),
         account,
         amount: required(parseMfYen(row["残高"]!.text), "預金", i),
         kind: "deposit",
@@ -174,7 +174,7 @@ export function buildMfSnapshot(raw: MfRawBalances, now: Date): MfSnapshot {
     }
     const account = row["保有金融機関"]!.text;
     liabilities.push({
-      name: required(row["名称・説明"]!.text || row["種類"]!.text, "負債", i),
+      name: required(stripMfNumbers(row["名称・説明"]!.text || row["種類"]!.text), "負債", i),
       account,
       // 既存の応答に合わせて負債はマイナス
       amount: -Math.abs(required(amount, "負債", i)),
@@ -195,17 +195,59 @@ export function parseMfRange(text: string): { from: string; to: string } {
   return { from: dates[0]!, to: dates[1]! };
 }
 
+const NUMBER_GROUP = /[0-9０-９*＊•●xXｘＸ]+(?:\s*[-‐‑–—−－]\s*[0-9０-９*＊•●xXｘＸ]+)*/g;
+
 /**
- * 補足表示（「連携名 名義の区分 カード名」）から、連携名より後ろを取り出す。想定外の形は空。
- * **口座番号を取り込まないため、数字が3つ以上ある表示は使わない。**
+ * 支店番号・口座番号・カード番号（伏せ字を含む）を取り除く。3文字以上の数字の並びが対象で、
+ * 名称の中の1〜2桁は残す。**MEの画面の文字列は、応答へ出す前に必ずここを通す。**
  */
+export function stripMfNumbers(text: string): string {
+  return text
+    .replace(NUMBER_GROUP, (group) => (group.replace(/[^0-9０-９*＊•●xXｘＸ]/g, "").length >= 3 ? " " : group))
+    .replace(/[(（]\s*[)）]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-‐－]+|[\s\-‐－]+$/g, "");
+}
+
+const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/**
+ * 内訳の文字列。本人の名義の区分は落とす（支払いの行には付くが、振替の入金先には付かないため、
+ * 残すと同じカードが別の文字列になる）。家族などの区分は、本人のカードと区別するために残す。
+ */
+const toDetail = (text: string): string => stripMfNumbers(text).replace(/^\S*本人\S*(\s+|$)/, "");
+
+/** `title` の先頭の連携名を落とした残り。連携名で始まらなければ空。 */
+function afterName(title: string, name: string): string {
+  return name !== "" && title.startsWith(`${name} `) ? title.slice(name.length + 1) : "";
+}
+
+/** 補足表示（「連携名 口座の名称や名義の区分・カード名 番号」）から、口座の内訳を取り出す。想定外の形は空。 */
 export function parseMfAccountDetail(title: string, account: string): string {
-  const squash = (text: string) => text.replace(/\s+/g, " ").trim();
-  const [full, name] = [squash(title), squash(account)];
-  if (name === "" || !full.startsWith(`${name} `) || full.endsWith("振替")) return "";
-  const detail = full.slice(name.length + 1);
-  const digits = detail.normalize("NFKC").match(/\d/g)?.length ?? 0;
-  return detail.includes(" ") && digits < 3 ? detail : "";
+  const full = squash(title);
+  return full.endsWith("振替") ? "" : toDetail(afterName(full, squash(account)));
+}
+
+/**
+ * 振替の行の補足表示から、両側の内訳を `[出金元, 入金先]` で取り出す。
+ * 形は「出金元の補足表示から入金先の補足表示への振替」で、相手に補足表示が無ければ
+ * 「出金元の補足表示からの振替」。読めない側は空。
+ */
+export function parseMfTransferDetails(title: string, account: string, toAccount: string): [string, string] {
+  const matched = /^(.*?)(への|からの)振替$/.exec(squash(title));
+  if (!matched) return ["", ""];
+  const rest = afterName(matched[1]!, squash(account));
+  if (matched[2] === "からの") return [toDetail(rest), ""];
+
+  const to = squash(toAccount);
+  // 入金先の補足表示は連携名で始まる。連携名だけのこともある
+  const at = to === "" ? -1 : `${rest} `.indexOf(`${to} `, 1);
+  if (at < 0) return ["", ""];
+  // 2つの補足表示の間に区切りの文字が挟まるため、出金元は区切りの手前（番号があれば番号まで）で切る
+  const head = rest.slice(0, at).replace(/\s*から$/, "");
+  const last = [...head.matchAll(NUMBER_GROUP)].at(-1);
+  const source = last ? head.slice(0, last.index + last[0].length) : head;
+  return [toDetail(source), toDetail(rest.slice(at + to.length + 1))];
 }
 
 export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
@@ -224,6 +266,9 @@ export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
 
     const transfer = row.transferAccount !== null;
     const income = !transfer && signed > 0;
+    const [accountDetail, toAccountDetail] = transfer
+      ? parseMfTransferDetails(row.accountTitle, row.account, row.transferAccount!)
+      : [parseMfAccountDetail(row.accountTitle, row.account), ""];
     return {
       id,
       date,
@@ -233,7 +278,8 @@ export function buildMfEntries(raw: MfRawCashflow): MfMoneyEntry[] {
       genre: row.genre,
       account: income ? "" : row.account,
       toAccount: transfer ? row.transferAccount! : income ? row.account : "",
-      accountDetail: transfer ? "" : parseMfAccountDetail(row.accountTitle, row.account),
+      accountDetail,
+      toAccountDetail,
       place: "",
       name: row.content,
       comment: row.memo,
