@@ -37,6 +37,7 @@ export const CALLERS: Caller[] = [
       "import_utility_bill",
       "get_hourly_power_usage",
       "import_hourly_power_usage",
+      "add_island_item",
       "list_subscriptions",
       "create_subscription",
       "add_subscription_price",

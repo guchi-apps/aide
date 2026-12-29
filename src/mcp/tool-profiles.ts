@@ -101,6 +101,7 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
   list_shopping_items: { area: "暮らし", access: "read" },
   // Notionの画面で戻せる（ページはゴミ箱から戻せる。購入済みは同じ道具の purchased: false で外せる）。
   add_shopping_item: { area: "暮らし", access: "reversible" },
+  add_island_item: { area: "暮らし", access: "reversible" },
   mark_shopping_item_purchased: { area: "暮らし", access: "reversible" },
   update_shopping_item: { area: "暮らし", access: "reversible" },
   // ゴミ箱から戻すのはNotionの画面で、この経路には戻す道具が無い（#1027）。
