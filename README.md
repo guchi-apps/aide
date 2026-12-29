@@ -3140,6 +3140,36 @@ curl -s -H "Authorization: Bearer $AIDE_READ_SECRET" http://127.0.0.1:3114/api/m
   `X-AIDE-Age-Minutes`（同）・`X-AIDE-Stale`
 - 「前回以降に変わった明細だけ」を返す `?since=` は、明細ごとの変更時刻と削除の記録が要るため入れていない
 
+### マネーフォワード ME（aide#1113）
+
+Zaimと併用する取得元。**Zaimの取得と `/api/money/*` の既存の口は変えない。** 認証は `AIDE_READ_SECRET` で、
+公開URLからは `/api/money` と同じ遮断の内側にある。
+
+| エンドポイント | 内容 |
+|---|---|
+| `GET /api/money/mf/summary` | 預金・電子マネー、負債（マイナス）、保有銘柄、ポイント、口座の最終取得 |
+| `GET /api/money/mf/transactions` | 当月と前月の明細（`?from=&to=`・`ETag`・gzip は `/api/money/transactions` と同じ） |
+
+- **Zaim版との違い**: `balances` は証券口座の合計を含まない（証券は `holdings`）。振替の `account` / `toAccount` は
+  画面の並びのままで向きは未確認。負債の残高が有料会員向けに伏せられているときは、`balances` に入れず
+  `unavailable: ["liabilities"]` を返す
+- **欠けた一覧は返さない**: 1行でも読めないか、読めた資産の合計が画面の「資産の内訳」と合わなければ、残高は
+  更新せず前回分を残す。前月の明細だけ読めなかった場合は `failedMonths` に出る
+- **巡回**: worker の `mf-sync`（1日2回。`deploy/systemd/aide-mf-sync.timer`）。口座の更新ボタンは押さない
+- **停止**: 403・429・CAPTCHA・ログイン切れを検知すると `data/mf/stopped.json` を残して通知し（1回だけ）、
+  **ログイン状態のファイルを置き直すまでアクセスしない**。自動ログインはしない
+- **Mac mini にはジョブを入れていない**（ログイン状態がサブPCにしか無いため）
+
+#### ログイン状態を置く
+
+1. 画面のある端末の aide のチェックアウトで `node src/core/connectors/moneyforward/scripts/login.mjs` を実行し、
+   メールアドレスとパスワードでログインして Enter（Playwright と Chromium が要る。コネクタ: Zaim を参照）
+2. できた `data/mf/storage-state.json` をサブPCの `~/apps/aide/data/mf/` へ置く（`mkdir -m 700` のうえ、ファイルは `600`）。
+   置き直すと停止は自動で解除される
+
+**中身はCookieそのもの。** 中身を表示・共有しない。自動操作はMEの規約の禁止事項に当たる可能性があり、
+利用停止のリスクを承知のうえで使う。
+
 #### ETCの利用明細だけを返す口（`GET /api/money/etc-transactions`・#1068）
 
 car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡さないための口。元データは上と同じ

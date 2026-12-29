@@ -229,6 +229,32 @@ export const ENDPOINTS: FeatureItem[] = [
     },
   },
   {
+    name: "/api/money/mf/summary",
+    meta: "GET",
+    description:
+      "マネーフォワード MEの残高（預金・電子マネーと負債）・保有銘柄・ポイント・口座の最終取得をJSONで返す。/api/money/summary と同じ形で、認証も同じ。",
+    detail: {
+      request: "GET /api/money/mf/summary\nAuthorization: Bearer <AIDE_READ_SECRET>",
+      success:
+        "200: balances は預金と負債（負債はマイナス）で、証券口座の合計は含まない。画面で伏せられて読めない区分は unavailable に入る。",
+      empty: "まだ一度も巡回していなければ empty: true を返す。",
+      errors: ["401: 認証情報が無い、または一致しない。", "503: 読み取り用の共有シークレットが未設定。", "405: GET・HEAD以外。"],
+    },
+  },
+  {
+    name: "/api/money/mf/transactions",
+    meta: "GET",
+    description:
+      "マネーフォワード MEの明細（当月と前月）をJSONで返す。/api/money/transactions と同じ形・同じ使い方（from/to・ETag・gzip）。",
+    detail: {
+      request: "GET /api/money/mf/transactions[?from=YYYY-MM-DD&to=YYYY-MM-DD]\nAuthorization: Bearer <AIDE_READ_SECRET>",
+      success:
+        "200: { empty, fetchedAt, ageMinutes, stale, months, requestedMonths, failedMonths, range, entries, note } を返す。振替の出金元・入金先の向きは未確認。",
+      empty: "まだ一度も巡回していなければ empty: true・entries: [] を返す。",
+      errors: ["400: from・to が不正。", "401: 認証情報が無い、または一致しない。", "503: 読み取り用の共有シークレットが未設定。", "405: GET・HEAD以外。"],
+    },
+  },
+  {
     name: "/api/money/etc-transactions",
     meta: "GET",
     description:

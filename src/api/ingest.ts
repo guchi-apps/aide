@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isZaimReceiptDetailCacheKey } from "../core/connectors/zaim/receipt-refresh.ts";
 import { writeCacheWithHistory } from "../worker/job-history.ts";
+import { MF_CACHE_KEY, MF_MONEY_CACHE_KEY } from "../worker/jobs/mf-sync.ts";
 import { JOB_CATALOG } from "../worker/jobs/catalog.ts";
 import { CLAUDE_SESSIONS_CACHE_KEY } from "../worker/jobs/claude-sessions-sync.ts";
 import { WEATHER_CACHE_KEY } from "../worker/jobs/weather-sync.ts";
@@ -44,6 +45,8 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const ALLOWED_KEYS = new Set<string>([
   ZAIM_CACHE_KEY,
   ZAIM_MONEY_CACHE_KEY,
+  MF_CACHE_KEY,
+  MF_MONEY_CACHE_KEY,
   WEATHER_CACHE_KEY,
   CLAUDE_SESSIONS_CACHE_KEY,
   ...JOB_CATALOG.map((job) => jobRecordKey(job.name)),

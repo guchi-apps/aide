@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
+import { isMfStopped, MF_STOPPED } from "../core/connectors/moneyforward/errors.ts";
 import { isZaimAutoReloginFailed, isZaimSessionExpired } from "../core/connectors/zaim/errors.ts";
 import { readZaimCredentials } from "../core/connectors/zaim/retry.ts";
 import type { ZaimOnlineAccount } from "../core/connectors/zaim/types.ts";
@@ -150,9 +151,12 @@ export function summarizeFailure(
     sessionExpiry,
     // 失効は文面（URLや行番号が混ざる）ではなく行き先で束ねる。行き先が変われば署名も変わり、
     // 「自動で直る見込み」から「手動が要る」へ悪化したときは抑制されずに届く。
-    signature: sessionExpiry
-      ? `${SESSION_EXPIRED_SIGNATURE}:${sessionExpiry}`
-      : stripFetchFailureDetail(reason),
+    // MEの停止は、止めた回と見送る回を同じ署名にまとめる（通知は1回だけ）
+    signature: isMfStopped(raw)
+      ? MF_STOPPED
+      : sessionExpiry
+        ? `${SESSION_EXPIRED_SIGNATURE}:${sessionExpiry}`
+        : stripFetchFailureDetail(reason),
   };
 }
 
@@ -193,7 +197,9 @@ export function decideNotification(
   };
 
   const elapsed = record.notifiedAt ? now.getTime() - new Date(record.notifiedAt).getTime() : null;
-  const shouldNotify = elapsed === null || elapsed >= SUPPRESSION_WINDOW_MS;
+  // MEの停止は手で直すまで続くので、送れたら繰り返さない（送れなかった回は次に送り直す）
+  const shouldNotify =
+    elapsed === null || (signature !== MF_STOPPED && elapsed >= SUPPRESSION_WINDOW_MS);
   return { shouldNotify, record };
 }
 
@@ -224,6 +230,11 @@ export function formatJst(at: Date): string {
 const MANUAL_LOGIN_ACTION =
   "worker のホスト（DeskMini／Mac mini）の `~/apps/aide` で `node src/core/connectors/zaim/scripts/login.mjs` を実行し、手動でログインし直す。" +
   "画面の無いホストでは、ほかの端末で保存した `data/zaim/storage-state.json` を置き直す";
+
+/** MEは自動ログインをしないので、直し方は置き直しだけ。 */
+const MF_LOGIN_ACTION =
+  "画面のある端末で `node src/core/connectors/moneyforward/scripts/login.mjs` を実行して手でログインし、" +
+  "できた `data/mf/storage-state.json` を worker のホストの同じ場所へ置き直す";
 
 /** 失効の行き先ごとの、タイトル・本文・対応欄。`auto-pending` は通知しないので持たない。 */
 const SESSION_EXPIRY_TEXT: Record<
@@ -277,6 +288,20 @@ export function buildFailurePayload(input: {
     // keep-alive 経由だと理由が英語のスタックのままになる。本文は日本語の説明に差し替え、
     // 元のメッセージはこちらへ回す。
     fields.push({ name: "エラー", value: summary.reason, inline: false });
+  }
+
+  if (summary.signature === MF_STOPPED) {
+    fields.push({ name: "対応", value: MF_LOGIN_ACTION, inline: false });
+    return {
+      embeds: [
+        {
+          title: `🔑 [AIDE] ${job}: マネーフォワード MEの取得を停止しました`,
+          description: `${summary.reason}\nログイン状態を置き直すまで、MEへはアクセスしません。`,
+          color: COLOR_FAILURE,
+          fields,
+        },
+      ],
+    };
   }
 
   return {
