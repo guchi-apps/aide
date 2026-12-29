@@ -1,4 +1,4 @@
-import { JOB_CATALOG, type JobName } from "./jobs/catalog.ts";
+import { JOB_CATALOG, RETIRED_JOBS, type JobName } from "./jobs/catalog.ts";
 
 /**
  * worker ジョブの担当ホスト判定（#874）。
@@ -10,6 +10,8 @@ import { JOB_CATALOG, type JobName } from "./jobs/catalog.ts";
  * - 未設定・空・`all`・`*`: 全ジョブを担当する（従来どおり。設定を入れていないホストの挙動を変えない）
  * - `none`: 何も担当しない（ジョブの付け替え中に一時的に使う）
  * - ジョブ名の列挙: 載っているジョブだけ担当する。載っていないジョブは何もせず成功で終わる
+ *
+ * 廃止したジョブ名（`RETIRED_JOBS`）は列挙に残っていても読み飛ばす。
  */
 export const WORKER_JOBS_ENV = "AIDE_WORKER_JOBS";
 
@@ -27,7 +29,7 @@ export function parseAssignment(raw: string | undefined): Assignment {
   const jobs = value
     .split(",")
     .map((part) => part.trim())
-    .filter((part) => part !== "");
+    .filter((part) => part !== "" && !RETIRED_JOBS.has(part));
   const unknown = jobs.filter((job) => !known.has(job));
   if (unknown.length > 0) {
     throw new Error(
