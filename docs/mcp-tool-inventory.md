@@ -52,7 +52,7 @@
 | `aide_service_quotas` | AI等の残枠 | C B | 読 | ops-dashboard | ops-dashboard | 0.9KB | 未実測 | 維持 |
 | `aide_room_sensors` | 部屋の実測値 | C B | 読 | myroom | myroom | 1.3KB | 約2KB | 維持 |
 | `aide_aircon_status` | エアコンの状態 | C B | 読 | myroom | myroom | 1.1KB | 未実測 | 維持（操作 `aide_aircon_control` と分離済み） |
-| `aide_printer_status` | 3Dプリンター | C B | 読 | myroom | myroom経由 | 2.0KB | 未実測 | 維持（鮮度切れの区別を返す） |
+| `aide_printer_status` | 3Dプリンター | C B | 読 | sekiso | sekiso経由 | 2.0KB | 未実測 | 維持（鮮度切れの区別を返す） |
 | `aide_room_buttons` | 押せる機器の一覧 | C B | 読 | myroom | myroom | 0.8KB | 未実測 | 維持（`aide_room_press` の候補） |
 | `aide_room_press` | 照明等を押す | C B | **書** | myroom | myroom | 2.4KB | 極小 | 維持。dryRun・突き合わせを保つ |
 | `aide_aircon_control` | エアコン操作 | C B | **書** | myroom | myroom | 3.5KB | 小 | 維持。dryRun・突き合わせを保つ |
