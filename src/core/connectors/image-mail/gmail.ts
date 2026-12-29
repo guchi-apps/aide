@@ -131,7 +131,8 @@ export function loadTextMailAddresses(): { addresses: MailAddresses } | { error:
   return loadMailAddresses("AIDE_TEXT_MAIL");
 }
 
-export type TokenOutcome = { ok: true; accessToken: string } | { ok: false; kind: "unauthorized" | "failed"; reason: string };
+/** `expiresInSec` はトークンの残り秒数。応答に無ければ 0（使い回さない）。 */
+export type TokenOutcome = { ok: true; accessToken: string; expiresInSec: number } | { ok: false; kind: "unauthorized" | "failed"; reason: string };
 
 /**
  * リフレッシュトークンからアクセストークンを得る。メールAPI（#770・#795）も、別のリフレッシュトークンで同じ処理を使う。
@@ -163,11 +164,16 @@ export async function fetchAccessToken(
       return { ok: false, kind, reason: `Gmailのアクセストークン取得に失敗しました（${response.status}）` };
     }
 
-    const payload = (await response.json()) as { access_token?: unknown };
+    const payload = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
     if (typeof payload.access_token !== "string" || !payload.access_token) {
       return { ok: false, kind: "failed", reason: "Gmailのアクセストークン応答が不正です" };
     }
-    return { ok: true, accessToken: payload.access_token };
+    const expiresIn = payload.expires_in;
+    return {
+      ok: true,
+      accessToken: payload.access_token,
+      expiresInSec: typeof expiresIn === "number" && expiresIn > 0 ? expiresIn : 0,
+    };
   } catch (cause) {
     const aborted = cause instanceof Error && cause.name === "AbortError";
     return {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { GmailInbox, labelChangeFor, loadGmailInboxCredentials } from "./client.ts";
+import { GmailInbox, labelChangeFor, loadGmailInboxCredentials, type GmailSession } from "./client.ts";
 
 const credentials = { clientId: "id", clientSecret: "secret", refreshToken: "refresh" };
 
@@ -159,5 +159,121 @@ describe("GmailInbox", () => {
       ["a1/trash", "b2/trash"],
     );
     assert.ok(calls.every((c) => c.method !== "DELETE"));
+  });
+});
+
+describe("続けて操作したときのGmailの呼び出し（#1127）", () => {
+  const rateLimit = () =>
+    Response.json({ error: { code: 403, message: "Too many concurrent requests", errors: [{ reason: "rateLimitExceeded" }] } }, { status: 403 });
+  const isToken = (url: string) => url.startsWith("https://oauth2.googleapis.com/token");
+
+  /** 呼び出しごとに `api` の応答を返す。トークンは t1, t2, … と変わる。 */
+  function setup(api: (url: string, token: string) => Response) {
+    const urls: string[] = [];
+    const waits: number[] = [];
+    let issued = 0;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      urls.push(url);
+      if (isToken(url)) return Response.json({ access_token: `t${++issued}`, expires_in: 3600 });
+      return api(url, (init?.headers as Record<string, string>)["authorization"]!.replace("Bearer ", ""));
+    }) as typeof fetch;
+    const sessions = new Map<string, GmailSession>();
+    const deps = { credentials, fetchImpl, sessions, sleep: async (ms: number) => void waits.push(ms) };
+    const open = async () => {
+      const inbox = await GmailInbox.connect(deps);
+      assert.ok(inbox.ok);
+      return inbox.value;
+    };
+    return { open, urls, waits, sessions };
+  }
+
+  it("同時・連続の操作でも、トークンと持ち主の取得は1回で済ませる", async () => {
+    const { open, urls } = setup((url) =>
+      url.endsWith("/profile") ? Response.json({ emailAddress: "me@example.com" }) : new Response(null, { status: 204 }),
+    );
+    await Promise.all([open(), open(), open()]);
+    for (let i = 0; i < 5; i++) {
+      const inbox = await open();
+      assert.deepEqual(await inbox.profileEmail(), { ok: true, value: "me@example.com" });
+      assert.ok((await inbox.apply([`a${i}`], "archive", null)).ok);
+    }
+    assert.equal(urls.filter(isToken).length, 1);
+    assert.equal(urls.filter((u) => u.endsWith("/profile")).length, 1);
+    assert.equal(urls.filter((u) => u.endsWith("/batchModify")).length, 5);
+  });
+
+  it("期限の近いトークンは使い回さず、持ち主も確かめ直す", async () => {
+    const { open, urls, sessions } = setup(() => Response.json({ emailAddress: "me@example.com" }));
+    await (await open()).profileEmail();
+    for (const session of sessions.values()) session.expiresAt = Date.now() - 1;
+    await (await open()).profileEmail();
+    assert.equal(urls.filter(isToken).length, 2);
+    assert.equal(urls.filter((u) => u.endsWith("/profile")).length, 2);
+  });
+
+  it("混雑の403は待ってやり直し、通れば成功にする", async () => {
+    let n = 0;
+    const { open, waits } = setup(() => (++n <= 2 ? rateLimit() : new Response(null, { status: 204 })));
+    assert.ok((await (await open()).apply(["a1"], "archive", null)).ok);
+    assert.equal(waits.length, 2);
+    assert.ok(waits[1]! > waits[0]!);
+  });
+
+  it("混雑が続けば3回で諦め、認証失敗ではなく failed にする", async () => {
+    let n = 0;
+    const { open } = setup(() => (n++, rateLimit()));
+    const result = await (await open()).profileEmail();
+    assert.ok(!result.ok);
+    assert.equal(result.kind, "failed");
+    assert.match(result.reason, /403 rateLimitExceeded/);
+    assert.equal(n, 4);
+  });
+
+  it("429もやり直し、本文を何十件も並列に取っても同時に出すのは10本まで", async () => {
+    let now = 0;
+    let max = 0;
+    let n = 0;
+    const waits: number[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      if (isToken(String(input))) return Response.json({ access_token: "t", expires_in: 3600 });
+      max = Math.max(max, ++now);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      now--;
+      return ++n === 1 ? new Response("", { status: 429 }) : Response.json({ id: "a1" });
+    }) as typeof fetch;
+    const sessions = new Map<string, GmailSession>();
+    const results = await Promise.all(
+      Array.from({ length: 99 }, async () => {
+        const inbox = await GmailInbox.connect({ credentials, fetchImpl, sessions, sleep: async (ms) => void waits.push(ms) });
+        assert.ok(inbox.ok);
+        return inbox.value.get("a1");
+      }),
+    );
+    assert.ok(results.every((r) => r.ok));
+    assert.equal(max, 10);
+    assert.equal(waits.length, 1);
+  });
+
+  it("権限不足の403は、やり直さず unauthorized のまま", async () => {
+    let n = 0;
+    const { open, waits } = setup(() => {
+      n++;
+      return Response.json({ error: { errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 });
+    });
+    const result = await (await open()).profileEmail();
+    assert.equal(!result.ok && result.kind, "unauthorized");
+    assert.deepEqual([n, waits.length], [1, 0]);
+  });
+
+  it("使い回したトークンが401なら1回だけ取り直す。それでも401なら unauthorized", async () => {
+    const renewed = setup((_url, token) => (token === "t1" ? new Response("", { status: 401 }) : new Response(null, { status: 204 })));
+    assert.ok((await (await renewed.open()).apply(["a1"], "archive", null)).ok);
+    assert.equal(renewed.urls.filter(isToken).length, 2);
+
+    const rejected = setup(() => new Response("", { status: 401 }));
+    const result = await (await rejected.open()).profileEmail();
+    assert.equal(!result.ok && result.kind, "unauthorized");
+    assert.equal(rejected.urls.filter(isToken).length, 2);
   });
 });
