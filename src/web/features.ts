@@ -236,7 +236,7 @@ export const ENDPOINTS: FeatureItem[] = [
     detail: {
       request: "GET /api/money/mf/summary\nAuthorization: Bearer <AIDE_READ_SECRET>",
       success:
-        "200: balances は預金と負債（負債はマイナス）で、証券口座の合計は含まない。画面で伏せられて読めない区分は unavailable に入る。",
+        "200: balances は預金と負債（負債はマイナス）で、証券口座の合計は含まない。画面で伏せられて読めない区分は unavailable に入る。取得を停止している（再ログインが必要な）あいだは stopped に { since, reason } が入り、それ以外は null。",
       empty: "まだ一度も巡回していなければ empty: true を返す。",
       errors: ["401: 認証情報が無い、または一致しない。", "503: 読み取り用の共有シークレットが未設定。", "405: GET・HEAD以外。"],
     },

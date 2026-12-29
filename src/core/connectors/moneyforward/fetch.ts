@@ -5,7 +5,7 @@ import { createZaimReloginBlock, type ZaimReloginBlock } from "../zaim/relogin-b
 import { MF_STOPPED } from "./errors.ts";
 import { resolveMfStatePath } from "./scripts/paths.mjs";
 import { STOP_MARKER } from "./scripts/stop.mjs";
-import type { MfRawScrapeResult } from "./types.ts";
+import type { MfRawScrapeResult, MfStop } from "./types.ts";
 
 const SCRIPT = fileURLToPath(new URL("./scripts/scrape.mjs", import.meta.url));
 const TIMEOUT_MS = 5 * 60 * 1000;
@@ -24,6 +24,17 @@ export function defaultMfFetchDeps(): MfFetchDeps {
       logPrefix: "[mf]",
       subject: "取得",
     }),
+  };
+}
+
+/** 停止中の状態を、画面へ出せる形（`since` は日本時間）で返す。停止中かは呼び出し側が判断する。 */
+export async function readMfStop(block: ZaimReloginBlock): Promise<MfStop> {
+  const { failedAt, reason } = await block.detail();
+  const at = failedAt === null ? Number.NaN : Date.parse(failedAt);
+  return {
+    since: Number.isNaN(at) ? null : `${new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 19)}+09:00`,
+    // 理由を残す前の記録や壊れた記録でも、停止していることは伝える
+    reason: reason ?? "取得を停止しています。ログインし直す必要があります",
   };
 }
 
@@ -46,8 +57,9 @@ export async function fetchMoneyForward(deps: MfFetchDeps = defaultMfFetchDeps()
     const lines = stderr.split("\n");
     const stopped = lines.find((line) => line.startsWith(STOP_MARKER));
     if (stopped) {
-      await deps.block.record(snapshot);
-      throw new Error(`${MF_STOPPED}: ${stopped.slice(STOP_MARKER.length).trim()}`);
+      const reason = stopped.slice(STOP_MARKER.length).trim();
+      await deps.block.record(snapshot, reason);
+      throw new Error(`${MF_STOPPED}: ${reason}`);
     }
     // execFile の文面（コマンドライン）ではなく、スクリプトが出した1行を理由にする
     const reason = lines.find((line) => line.startsWith("Error:"));

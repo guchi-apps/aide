@@ -12,7 +12,8 @@ import { resolveStatePath } from "./scripts/paths.mjs";
  * なく更新時刻・サイズ・inodeの違いを見るのは、`scp -p` のように元の更新時刻を引き継いで
  * 置き直すと、新しいファイルが記録より古く見えるため。
  *
- * 記録に書くのは失敗した時刻と上の3つの値だけ（認証情報・Cookie・取得したデータは書かない）。
+ * 記録に書くのは失敗した時刻と上の3つの値、呼び出し側が渡す定型の理由だけ
+ * （認証情報・Cookie・取得したデータは書かない）。
  */
 
 interface StateFingerprint {
@@ -25,6 +26,13 @@ interface BlockBody {
   failedAt: string;
   /** 失敗した時点のログイン状態のファイル。無かったら null。 */
   storageState: StateFingerprint | null;
+  reason?: string;
+}
+
+/** 画面へ出すための記録の中身。読めない項目は null。 */
+export interface BlockDetail {
+  failedAt: string | null;
+  reason: string | null;
 }
 
 export interface ZaimReloginBlock {
@@ -33,7 +41,9 @@ export interface ZaimReloginBlock {
   /** 自動再ログインを見送るべきか。ログイン状態が置き直されていたら記録を消して false。 */
   isBlocked(): Promise<boolean>;
   /** 失敗を記録する。書けなくても投げない（元の失敗を上書きしないため）。 */
-  record(snapshot: StateFingerprint | null): Promise<void>;
+  record(snapshot: StateFingerprint | null, reason?: string): Promise<void>;
+  /** 記録を読む。解除の判定はしない（`isBlocked` の後で呼ぶ）。 */
+  detail(): Promise<BlockDetail>;
 }
 
 /** 同じ仕組みを別の取得元（マネーフォワード ME）でも使うための差し替え。既定はZaim。 */
@@ -92,8 +102,19 @@ export function createZaimReloginBlock(
       console.log(`${logPrefix} ログイン状態が置き直されたため、${subject}の見送りを解除しました`);
       return false;
     },
-    async record(storageState) {
-      const body: BlockBody = { failedAt: new Date().toISOString(), storageState };
+    async detail() {
+      try {
+        const body = JSON.parse(await readFile(blockPath, "utf8")) as Partial<BlockBody>;
+        return {
+          failedAt: typeof body.failedAt === "string" ? body.failedAt : null,
+          reason: typeof body.reason === "string" ? body.reason : null,
+        };
+      } catch {
+        return { failedAt: null, reason: null };
+      }
+    },
+    async record(storageState, reason) {
+      const body: BlockBody = { failedAt: new Date().toISOString(), storageState, ...(reason ? { reason } : {}) };
       try {
         await mkdir(dirname(blockPath), { recursive: true });
         const tmp = `${blockPath}.${process.pid}.tmp`;
