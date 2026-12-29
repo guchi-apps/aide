@@ -58,6 +58,7 @@ export function createAppDataTools(options: AppDataToolOptions = {}): { listData
       "接続済みのアプリ（車の整備記録など）が出せる情報の目録をまとめて返す読み取り専用ツール。" +
       "アプリごとに、情報の name・description・指定できる条件 params（name・type・required・enum）・返る項目 fields を返す。" +
       "query_data で取る前に、アプリ名・情報名・条件の名前をここで確かめる。入力は無い。" +
+      "**3Dプリンターのフィラメント在庫は app=sekiso の filament_spools を使う**（kurashio に同じ名前の情報があっても古いので使わない）。" +
       "目録を取れなかったアプリは ok: false と kind・reason を付けて返す（他のアプリの目録は返す）。" +
       "予定・タスク・買い物リストなど専用の道具がある情報は、そちらを使う。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -85,6 +86,7 @@ export function createAppDataTools(options: AppDataToolOptions = {}): { listData
       "接続済みのアプリから、目録にある情報を条件を付けて取る読み取り専用ツール。" +
       "app（アプリ名）・source（情報名）・params（条件。目録の params にある名前だけ）・limit（件数。" +
       `既定${DEFAULT_LIMIT}・上限${MAX_LIMIT}）を指定する。**アプリ名・情報名・条件は先に list_data_sources で確かめる。**` +
+      "**フィラメント在庫（filament_spools）は app=sekiso から取る**（kurashio の同名の情報は古い）。" +
       "目録に無い情報・条件は断る。返すのは目録の fields にある項目だけ。" +
       "成功は { ok: true, app, source, count, items, hasMore }。**items が空配列なら、問い合わせた結果0件。**" +
       "hasMore が true なら続きがある（条件を絞るか limit を増やす）。" +

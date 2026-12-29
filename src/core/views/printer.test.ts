@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { DEFAULT_STALE_THRESHOLD_SECONDS, normalizePrinterState, summarizePrinter } from "./printer.ts";
-import type { MyRoomPrinter, MyRoomPrinterSnapshot } from "../connectors/myroom/types.ts";
+import type { SekisoPrinter, SekisoPrinterSnapshot } from "../connectors/sekiso/types.ts";
 
 /**
  * `summarizePrinter` は純粋関数なので、テストはここに集中させる。
- * コネクタ（HTTP）側は myroom の実物が契約なので、ここでは触らない（ツール側のテストが通信を見る）。
+ * コネクタ（HTTP）側は sekiso の実物が契約なので、ここでは触らない（ツール側のテストが通信を見る）。
  *
- * 応答は myroom `backend/bambu.py` の `build_response()` が返す形に揃えている
+ * 応答は sekiso sekiso の `buildReadResponse()` が返す形に揃えている
  * （`connection` が online / printer_offline / collector_stale / no_data の4通り）。
  */
 
@@ -19,8 +19,8 @@ function ago(minutes: number): string {
   return new Date(NOW.getTime() - minutes * 60_000).toISOString();
 }
 
-/** myroom `build_snapshot()` の形。印刷中の実機に近い値。 */
-function printer(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinter {
+/** sekiso `build_snapshot()` の形。印刷中の実機に近い値。 */
+function printer(overrides: Partial<SekisoPrinter> = {}): SekisoPrinter {
   return {
     state: "printing",
     rawState: "RUNNING",
@@ -53,7 +53,7 @@ function printer(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinter {
 }
 
 /** `connection: "online"`。現在値は `printer` に入り、`lastKnown` は null。 */
-function online(overrides: Partial<MyRoomPrinter> = {}, top: Partial<MyRoomPrinterSnapshot> = {}): MyRoomPrinterSnapshot {
+function online(overrides: Partial<SekisoPrinter> = {}, top: Partial<SekisoPrinterSnapshot> = {}): SekisoPrinterSnapshot {
   return {
     fetchedAt: NOW.toISOString(),
     staleThresholdSeconds: 180,
@@ -72,7 +72,7 @@ function online(overrides: Partial<MyRoomPrinter> = {}, top: Partial<MyRoomPrint
 }
 
 /** `connection: "printer_offline"`。収集は生きているがプリンターに繋がらない。最後の値は `lastKnown`。 */
-function printerOffline(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinterSnapshot {
+function printerOffline(overrides: Partial<SekisoPrinter> = {}): SekisoPrinterSnapshot {
   return online({}, {
     connection: "printer_offline",
     online: false,
@@ -84,7 +84,7 @@ function printerOffline(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinterSn
 }
 
 /** `connection: "collector_stale"`。収集からの受信が途絶えている。最後の値は `lastKnown`。 */
-function collectorStale(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinterSnapshot {
+function collectorStale(overrides: Partial<SekisoPrinter> = {}): SekisoPrinterSnapshot {
   return online({}, {
     connection: "collector_stale",
     online: false,
@@ -99,7 +99,7 @@ function collectorStale(overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinterSn
 }
 
 /** `connection: "no_data"`。収集が一度も届いていない。 */
-const NO_DATA: MyRoomPrinterSnapshot = {
+const NO_DATA: SekisoPrinterSnapshot = {
   fetchedAt: NOW.toISOString(),
   staleThresholdSeconds: 180,
   configured: false,
@@ -204,7 +204,7 @@ describe("summarizePrinter: online のとき", () => {
   });
 
   it("情報レベルの HMS（common・info）はエラーとして数えない", () => {
-    // myroom の通知と同じ線引き。情報レベルで「エラーが発生」と鳴らさない。
+    // sekiso の通知と同じ線引き。情報レベルで「エラーが発生」と鳴らさない。
     const status = summarizePrinter(
       online({
         errors: {
@@ -235,12 +235,12 @@ describe("summarizePrinter: online のとき", () => {
     assert.equal(status.printer?.state, "finished");
   });
 
-  it("myroom がしきい値を返さなければ既定を使う", () => {
+  it("sekiso がしきい値を返さなければ既定を使う", () => {
     const status = summarizePrinter(online({}, { staleThresholdSeconds: undefined }), NOW);
     assert.equal(status.staleThresholdSeconds, DEFAULT_STALE_THRESHOLD_SECONDS);
   });
 
-  it("myroom が lastKnown を返していても、online のときは読まない", () => {
+  it("sekiso が lastKnown を返していても、online のときは読まない", () => {
     const status = summarizePrinter(online({}, { lastKnown: printer({ state: "finished" }) }), NOW);
     assert.equal(status.printer?.state, "printing");
     assert.equal(status.lastKnown, null);
@@ -294,7 +294,7 @@ describe("summarizePrinter: online でないとき、古い値を現在の状態
     }
   });
 
-  it("myroom が online と言っても、AIDEの数え直しでしきい値を超えていれば stale", () => {
+  it("sekiso が online と言っても、AIDEの数え直しでしきい値を超えていれば stale", () => {
     // 片方の判定・時計のずれが、そのまま「古い値を現在値」にならないよう、どちらかが切れていれば切れている。
     const status = summarizePrinter(online({}, { lastUpdateAt: ago(10), ageSeconds: 0, lastMessageAt: ago(10) }), NOW);
     assert.equal(status.freshness, "stale");
@@ -307,7 +307,7 @@ describe("summarizePrinter: online でないとき、古い値を現在の状態
     assert.equal(summarizePrinter(online({}, { lastUpdateAt: ago(3.1) }), NOW).freshness, "stale");
   });
 
-  it("myroom の stale が立っていれば、connection が online でも stale", () => {
+  it("sekiso の stale が立っていれば、connection が online でも stale", () => {
     const status = summarizePrinter(online({}, { stale: true }), NOW);
     assert.equal(status.freshness, "stale");
     assert.equal(status.printer, null);
@@ -331,7 +331,7 @@ describe("summarizePrinter: online でないとき、古い値を現在の状態
       { printer: null },
       { lastUpdateAt: null },
       { lastUpdateAt: "きのう" },
-    ] satisfies Partial<MyRoomPrinterSnapshot>[]) {
+    ] satisfies Partial<SekisoPrinterSnapshot>[]) {
       const status = summarizePrinter(online({}, top), NOW);
       assert.equal(status.freshness, "unknown", JSON.stringify(top));
       assert.equal(status.printer, null, JSON.stringify(top));
@@ -365,7 +365,7 @@ describe("summarizePrinter: 認証情報を返さない", () => {
       accessCode: "12345678",
       host: "192.168.0.50",
       password: "hunter2",
-    } as MyRoomPrinter;
+    } as SekisoPrinter;
     const status = summarizePrinter({ ...online(), printer: leaky, ...{ token: "secret-token" } }, NOW);
     const serialized = JSON.stringify(status);
 

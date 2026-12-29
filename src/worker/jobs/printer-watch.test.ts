@@ -12,13 +12,13 @@ process.env["AIDE_WORKER_STATE_DIR"] = STATE_DIR;
 const { evaluatePrinterStatus, readWatchState } = await import("./printer-watch.ts");
 const { summarizePrinter } = await import("../../core/views/printer.ts");
 
-type MyRoomPrinter = import("../../core/connectors/myroom/types.ts").MyRoomPrinter;
-type MyRoomPrinterSnapshot = import("../../core/connectors/myroom/types.ts").MyRoomPrinterSnapshot;
+type SekisoPrinter = import("../../core/connectors/sekiso/types.ts").SekisoPrinter;
+type SekisoPrinterSnapshot = import("../../core/connectors/sekiso/types.ts").SekisoPrinterSnapshot;
 
 const NOW = new Date("2026-09-21T03:00:00.000Z");
 const ONE_MINUTE_AGO = new Date(NOW.getTime() - 60_000).toISOString();
 
-function printer(state: string, overrides: Partial<MyRoomPrinter> = {}): MyRoomPrinter {
+function printer(state: string, overrides: Partial<SekisoPrinter> = {}): SekisoPrinter {
   return {
     state,
     job: { name: "benchy.3mf", progressPercent: state === "finished" ? 100 : 50 },
@@ -28,7 +28,7 @@ function printer(state: string, overrides: Partial<MyRoomPrinter> = {}): MyRoomP
 }
 
 /** myroom `build_response()` の online の形。 */
-function snapshot(top: Partial<MyRoomPrinterSnapshot> = {}): MyRoomPrinterSnapshot {
+function snapshot(top: Partial<SekisoPrinterSnapshot> = {}): SekisoPrinterSnapshot {
   return {
     staleThresholdSeconds: 180,
     configured: true,
@@ -43,7 +43,7 @@ function snapshot(top: Partial<MyRoomPrinterSnapshot> = {}): MyRoomPrinterSnapsh
   };
 }
 
-function status(state = "printing", overrides: Partial<MyRoomPrinter> = {}) {
+function status(state = "printing", overrides: Partial<SekisoPrinter> = {}) {
   return summarizePrinter(snapshot({ printer: printer(state, overrides) }), NOW);
 }
 
@@ -197,7 +197,7 @@ describe("evaluatePrinterStatus", () => {
     await evaluatePrinterStatus(status("printing"), NOW);
     const leaky = { serial: "01P00A000000000", accessCode: "12345678", host: "192.168.0.50" };
     await evaluatePrinterStatus(
-      status("failed", leaky as Partial<MyRoomPrinter>),
+      status("failed", leaky as Partial<SekisoPrinter>),
       NOW,
     );
 

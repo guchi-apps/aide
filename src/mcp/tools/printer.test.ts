@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 
+import { resetSharedTokenCacheForTest } from "../../core/connectors/issue-deck/shared-tokens.ts";
 import { printerStatusTool } from "./printer.ts";
 
 /**
- * myroom の内部APIを模したローカルサーバーへ実際にHTTPで叩きに行き、ツールの応答を確かめる。
+ * sekiso の内部APIを模したローカルサーバーへ実際にHTTPで叩きに行き、ツールの応答を確かめる。
  * ビューの判定そのもの（鮮度・遷移）は `core/views/printer.test.ts` が持つ。ここは
  * 「通信して、認証を付けて、応答を崩さず返す」ことと、失敗を状態として返すことを見る。
  */
@@ -15,6 +16,8 @@ const TOKEN = "test-token-not-a-real-secret";
 let server: Server;
 let respond: (req: IncomingMessage) => { status: number; body?: unknown };
 let seen: { url?: string; authorization?: string } = {};
+/** 共有トークンAPIが返す値。null なら未登録（404）。 */
+let sharedToken: string | null = TOKEN;
 
 function freshPrinter(): Record<string, unknown> {
   return {
@@ -27,7 +30,7 @@ function freshPrinter(): Record<string, unknown> {
   };
 }
 
-/** myroom `bambu.build_response()` の online の形。 */
+/** sekiso `buildReadResponse()` の online の形。 */
 function onlineBody(): Record<string, unknown> {
   const minuteAgo = new Date(Date.now() - 60_000).toISOString();
   return {
@@ -48,8 +51,14 @@ function onlineBody(): Record<string, unknown> {
 
 before(async () => {
   server = createServer((req, res) => {
-    seen = { url: req.url, authorization: req.headers.authorization };
-    const { status, body } = respond(req);
+    let answer: { status: number; body?: unknown };
+    if (req.url?.startsWith("/api/shared-tokens")) {
+      answer = sharedToken === null ? { status: 404 } : { status: 200, body: { value: sharedToken } };
+    } else {
+      seen = { url: req.url, authorization: req.headers.authorization };
+      answer = respond(req);
+    }
+    const { status, body } = answer;
     res.statusCode = status;
     res.setHeader("content-type", "application/json");
     res.end(body === undefined ? "" : JSON.stringify(body));
@@ -57,18 +66,23 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  process.env["AIDE_MYROOM_URL"] = `http://127.0.0.1:${address.port}`;
+  process.env["AIDE_SEKISO_URL"] = `http://127.0.0.1:${address.port}`;
+  process.env["AIDE_ISSUE_DECK_URL"] = `http://127.0.0.1:${address.port}`;
+  process.env["SHARED_TOKEN_API_SECRET"] = "test-shared-secret-not-real";
 });
 
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  delete process.env["AIDE_MYROOM_URL"];
-  delete process.env["AIDE_MYROOM_TOKEN"];
+  delete process.env["AIDE_SEKISO_URL"];
+  delete process.env["AIDE_ISSUE_DECK_URL"];
+  delete process.env["SHARED_TOKEN_API_SECRET"];
+  resetSharedTokenCacheForTest();
 });
 
 beforeEach(() => {
   seen = {};
-  process.env["AIDE_MYROOM_TOKEN"] = TOKEN;
+  sharedToken = TOKEN;
+  resetSharedTokenCacheForTest();
   respond = () => ({ status: 200, body: onlineBody() });
 });
 
@@ -82,7 +96,7 @@ describe("get_printer_status", () => {
   it("内部APIへ Bearer で問い合わせ、現在の状態と鮮度を返す", async () => {
     const payload = await call();
 
-    assert.equal(seen.url, "/api/internal/bambu/printer");
+    assert.equal(seen.url, "/api/internal/printer");
     assert.equal(seen.authorization, `Bearer ${TOKEN}`);
     assert.equal(payload["freshness"], "fresh");
     assert.equal(payload["fresh"], true);
@@ -124,7 +138,7 @@ describe("get_printer_status", () => {
     assert.equal(payload["lastKnown"].remainingMinutes, undefined);
   });
 
-  it("myroom が未対応（404）でも例外にせず、取得できなかった状態として返す", async () => {
+  it("sekiso が未対応（404）でも例外にせず、取得できなかった状態として返す", async () => {
     respond = () => ({ status: 404 });
 
     const payload = await call();
@@ -144,8 +158,8 @@ describe("get_printer_status", () => {
     assert.ok(!JSON.stringify(payload).includes(TOKEN));
   });
 
-  it("トークンが未設定なら、myroom へ問い合わせずに未設定を返す", async () => {
-    delete process.env["AIDE_MYROOM_TOKEN"];
+  it("トークンが取れなければ、sekiso へ問い合わせずに未設定を返す", async () => {
+    sharedToken = null;
 
     const payload = await call();
 
