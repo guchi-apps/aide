@@ -160,20 +160,53 @@ test("明細のIDは19桁でも桁を落とさない", () => {
   assert.equal(entry!.id, "1234567890123456789");
 });
 
-test("口座の補足表示からカードの内訳を取り込み、想定外の形と番号は空にする", () => {
-  assert.equal(parseMfAccountDetail("架空カード 本人 架空ゴールド", "架空カード"), "本人 架空ゴールド");
-  for (const title of ["", "架空カード", "架空カード 架空ゴールド", "別の連携 本人 架空ゴールド", "架空カード 普通 0000000", "架空カード 本人 ****０００", "架空カード 別の口座 からの振替"]) {
-    assert.equal(parseMfAccountDetail(title, "架空カード"), "", title);
-  }
-  const [entry, transfer] = buildMfEntries(
+test("口座の補足表示から内訳を取り込み、番号は取り除く", () => {
+  const cases: [string, string, string][] = [
+    ["架空銀行 000 目的別口座A - 円普通 0000000", "架空銀行", "目的別口座A - 円普通"],
+    ["架空銀行 ０００ 架空預金 ００００００００", "架空銀行", "架空預金"],
+    ["架空カード 本人/代表口座 架空ゴールド", "架空カード", "架空ゴールド"],
+    ["架空カード 家族 架空ゴールド", "架空カード", "家族 架空ゴールド"],
+    ["架空カード 架空ゴールド XXXX-XXXX-XXXX-0000", "架空カード", "架空ゴールド"],
+    ["", "架空カード", ""],
+    ["架空カード", "架空カード", ""],
+    ["別の連携 架空ゴールド", "架空カード", ""],
+    ["架空カード 別の口座からの振替", "架空カード", ""],
+  ];
+  for (const [title, account, expected] of cases) assert.equal(parseMfAccountDetail(title, account), expected, title);
+});
+
+test("振替は account を出金元、toAccount を入金先として、両側の内訳を同じ文字列で返す", () => {
+  const bank = "架空銀行 000 代表口座 - 円普通 0000000";
+  const transfer = (id: string, account: string, transferAccount: string, accountTitle: string) =>
+    row({ id: `js-transaction-${id}`, account, transferAccount, accountTitle });
+  const entries = buildMfEntries(
     month(
       "2026/12/1 - 2026/12/31",
-      row({ account: "架空カード", accountTitle: "架空カード 家族 架空ゴールド" }),
-      row({ id: "js-transaction-2", account: "架空カード", accountTitle: "架空カード 家族 架空ゴールド", transferAccount: "架空銀行" }),
+      transfer("1", "架空銀行", "架空銀行", `${bank}から架空銀行 000 目的別口座A - 円普通 0000001への振替`),
+      transfer("2", "架空銀行", "架空カード", `${bank}から架空カード 架空ゴールド ****-****-****-0000への振替`),
+      transfer("3", "架空カード", "架空証券", "架空カード 本人/代表口座 架空ゴールドからの振替"),
+      transfer("4", "架空カード", "架空マネー", "架空カード 架空ゴールドから架空マネーへの振替"),
+      transfer("5", "架空銀行", "架空カード", "想定外の形"),
+      row({ id: "js-transaction-6", account: "架空カード", accountTitle: "架空カード 本人/代表口座 架空ゴールド" }),
     ),
   );
-  assert.deepEqual([entry!.account, entry!.accountDetail], ["架空カード", "家族 架空ゴールド"]);
-  assert.equal(transfer!.accountDetail, "");
+  assert.deepEqual(
+    entries.map((e) => [e.accountDetail, e.toAccountDetail]),
+    [
+      ["代表口座 - 円普通", "目的別口座A - 円普通"],
+      ["代表口座 - 円普通", "架空ゴールド"],
+      ["架空ゴールド", ""],
+      ["架空ゴールド", ""],
+      ["", ""],
+      ["架空ゴールド", ""],
+    ],
+  );
+});
+
+test("残高の名称にも番号を残さない", () => {
+  const raw = balances();
+  raw.portfolio.deposits[0]!.rows[0]![0] = { text: "架空口座 - 円普通 0000000", restricted: false };
+  assert.equal(buildMfSnapshot(raw, new Date()).balances[0]!.name, "架空口座 - 円普通");
 });
 
 test("前月を読めなければ failedMonths に残し、当月だけを返す", () => {

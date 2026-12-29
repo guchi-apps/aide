@@ -38,7 +38,7 @@ export interface MfRawCashflowRow {
   amount: string;
   account: string;
   transferAccount: string | null;
-  /** 口座のセルの補足表示（「連携名 名義の区分 カード名」）。振替の行と、無い行は空。 */
+  /** 口座のセルの補足表示。**口座番号を含むので、そのまま保存・応答しない。** 無い行は空。 */
   accountTitle: string;
   category: string;
   genre: string;
@@ -108,8 +108,10 @@ export interface MfSnapshot {
 export type MfMoneyEntry = Omit<ZaimMoneyEntry, "id"> & {
   /** MEの明細ID。19桁あり数値では桁落ちするため文字列。 */
   id: string;
-  /** 口座の内訳（名義の区分とカード名）。読めなければ空。 */
+  /** `account`（収入の行は入金先）の口座の内訳。番号は含まない。読めなければ空。 */
   accountDetail: string;
+  /** 振替の行の `toAccount` の内訳。振替でない行と読めない行は空。 */
+  toAccountDetail: string;
   /** MEで「計算対象」から外れている行だけに付く。 */
   excluded?: true;
 };
