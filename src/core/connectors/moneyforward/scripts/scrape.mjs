@@ -1,5 +1,5 @@
 // マネーフォワード MEの残高・明細を読み、生の文字列をJSONで標準出力へ出す。
-// 画面の操作は「前月へ」だけで、口座の更新ボタンは押さない。ブラウザの偽装はしない。
+// 画面の操作は「前月へ」「翌月へ」だけで、口座の更新ボタンは押さない。ブラウザの偽装はしない。
 import { chmod, rename, stat, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { loadPlaywright } from "../../zaim/scripts/playwright-loader.mjs"
@@ -11,6 +11,7 @@ import {
     hasLiabilitySection,
 } from "./extract.mjs"
 import { resolveMfStatePath } from "./paths.mjs"
+import { jstToday, moveToCurrentPeriod } from "./period.mjs"
 import { detectStop, STOP_MARKER } from "./stop.mjs"
 
 const BASE = process.env.MF_BASE_URL ?? "https://moneyforward.com"
@@ -54,12 +55,12 @@ async function readBalances(page) {
     return { accounts, portfolio, liability }
 }
 
-/** 前月へ切り替える。切り替わらなければ例外（今月の行を前月として返さない）。 */
-async function showPreviousMonth(page, before) {
+/** 隣の月へ切り替える。切り替わらなければ例外（切り替え前の行を別の月として返さない）。 */
+async function showMonth(page, direction, before) {
     await page.waitForTimeout(PAUSE_MS)
     const [response] = await Promise.all([
         page.waitForResponse((r) => r.url().includes("/cf/fetch"), { timeout: 30_000 }),
-        page.locator(".fc-button-prev").first().click(),
+        page.locator(`.fc-button-${direction}`).first().click(),
     ])
     await assertAllowed(page, response.status(), "/cf")
     await page.waitForFunction(
@@ -93,19 +94,30 @@ async function main() {
     try {
         const context = await browser.newContext({ locale: "ja-JP", timezoneId: "Asia/Tokyo", storageState: STATE })
         const page = await context.newPage()
-        const result = { balances: await readBalances(page), months: [], previousError: null }
+        const result = { balances: await readBalances(page), months: [], currentError: null, previousError: null }
+        // 明細を読めなくても残高は送れるように、失敗は理由にして返す
+        const failureOf = (error) => {
+            if (error instanceof Stop) throw error
+            return error.message.split("\n")[0]
+        }
 
         await open(page, "/cf")
-        const current = await page.evaluate(extractCashflow)
-        if (!current) throw new Error("/cf に明細の表がありません")
-        result.months.push(current)
+        const shown = await page.evaluate(extractCashflow)
+        if (!shown) throw new Error("/cf に明細の表がありません")
         try {
-            const previous = await showPreviousMonth(page, current)
-            if (!previous) throw new Error("前月の明細の表がありません")
-            result.months.push(previous)
+            const current = await moveToCurrentPeriod(shown, jstToday(), (direction, from) =>
+                showMonth(page, direction, from),
+            )
+            result.months.push(current)
+            try {
+                const previous = await showMonth(page, "prev", current)
+                if (!previous) throw new Error("前月の明細の表がありません")
+                result.months.push(previous)
+            } catch (error) {
+                result.previousError = failureOf(error)
+            }
         } catch (error) {
-            if (error instanceof Stop) throw error
-            result.previousError = error.message.split("\n")[0]
+            result.currentError = failureOf(error)
         }
 
         await writeBack(context, before)

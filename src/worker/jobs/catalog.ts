@@ -93,17 +93,6 @@ export const JOB_CATALOG = [
     staleAfterMinutes: 10,
   },
   {
-    name: "printer-watch",
-    description:
-      "3Dプリンター（Bambu Lab A1 mini）の状態を myroom の内部APIから読み、印刷の停止・" +
-      "エラーが出た遷移だけをDiscordへ通知する（完了は通知しない）。プリンターの電源が切れているなど値が古いときは" +
-      "何もしない（古い値から遷移を作らない）。取得は myroom の公開URL経由のため、" +
-      "worker のホスト（DeskMini／Mac mini）の .env に AIDE_MYROOM_URL と AIDE_MYROOM_TOKEN が要る。",
-    interval: "2分ごと",
-    // 2分間隔なので、5回ぶん飛んだら気づけるように10分。停止・エラーの通知が遅れるほど価値が下がる。
-    staleAfterMinutes: 10,
-  },
-  {
     name: "gmail-watch",
     description:
       "メインのGmailの受信トレイへ users.watch をかけ直し、新着をPub/Subのトピックへ通知させる" +

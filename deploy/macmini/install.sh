@@ -34,12 +34,12 @@ JOBS=(
   "zaim-sync|3300|Calendar:0:30,6:30,12:30,18:30,22:30"
   "zaim-money-sync|3300|Calendar:0:30,6:30,12:30,18:30,22:30"
   "claude-sessions-sync|60|StartInterval:120"
-  "printer-watch|60|StartInterval:120"
 )
 # 既定の登録対象から外すジョブはここに書く（明示すれば登録できる）。
-# printer-watch は myroom の公開URLへHTTP GETするだけでプリンターへLAN接続しないため既定に含める（#886）。
 # claude-sessions-sync は #879 で macOS 対応済みのため既定に含める。
 DEFAULT_EXCLUDE=()
+# 廃止したジョブ。以前登録した LaunchAgent が残るので、実行のたびに外す（#1118）。
+RETIRED_JOBS=("printer-watch")
 # 常駐の受け口（Zaimのログイン状態を持つ）。両ホストで常駐させ、VPS が担当ホストの受け口へ振り分ける（#891）。
 DAEMON_JOB="zaim-web"
 
@@ -134,6 +134,11 @@ EOF
 unload() {
   launchctl bootout "$domain/$prefix.$1" 2> /dev/null || true
 }
+
+for job in "${RETIRED_JOBS[@]}"; do
+  unload "$job"
+  rm -f "$agents/$prefix.$job.plist"
+done
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   for entry in "${JOBS[@]}"; do
