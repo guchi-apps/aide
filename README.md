@@ -2016,17 +2016,12 @@ Bambu のシリアル番号・アクセスコード・ホストは**sekiso の�
 手持ちのフィラメント（スプール）の在庫は、汎用の読み取り中継の `query_data`（`app: sekiso`・
 `source: filament_spools`）で読む。
 
-異常（停止・エラー）の通知（`printer-watch`）だけは、まだクラシオ（kurashio。旧 myroom）の内部API
-（`GET /api/internal/bambu/printer`）を読む。sekiso が端末への通知を引き継いだら（guchi-apps/sekiso#9 が本番に出て
-端末を登録したら）、sekiso を読むようには直さず通知ごとやめる（同じ停止・エラーを二重に届けない）。
+印刷の完了・停止・エラーの通知は sekiso が端末へ直接送る（guchi-apps/sekiso#9）。AIDEは通知しない。
 
 ```
 src/core/connectors/sekiso/index.ts   fetchPrinterState（get_printer_status の取得元）
 src/core/views/printer.ts             正規化と鮮度判定（summarizePrinter は純粋関数。テストはここ）
 src/mcp/tools/printer.ts              get_printer_status
-src/worker/jobs/printer-watch.ts      状態遷移の見張り（2分ごと。クラシオを読む）
-src/worker/printer-notify.ts          遷移の判定（decidePrinterEvents）と通知本文
-deploy/systemd/aide-printer-watch.*   サブPCの systemd timer
 ```
 
 ### 読んでいる応答（sekiso `buildReadResponse()`）
@@ -2119,35 +2114,10 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 - GCP側のトピック作成・`gmail-api-push@system.gserviceaccount.com` への Publisher 付与は人の作業（guchi-apps/morrow 側のIssue）。
   タイマーの有効化は `guchi-apps/subpc` の `SYSTEMD_USER_UNITS` に `aide-gmail-watch.timer` を足す（手で `cp` しない）
 
-### 状態遷移の通知（`printer-watch`）
-
-サブPCの systemd timer が2分ごとに `printer-watch` を走らせ、myroom の内部APIを読んで前回の記録と
-比べ、次の2つだけを Discord へ送る（通知の基盤は[ジョブ失敗の通知](#ジョブ失敗の通知)と同じ）。
-
-| 通知 | 条件 |
-|---|---|
-| 印刷が停止 | 状態が変わって `failed` になった（Bambuは利用者が中止したときも `FAILED`） |
-| エラーが発生 | 前回通知していない新しいエラーが現れた（一時停止を伴うことが多い） |
-
-- **初回は通知せず基準だけ作る。** 昨日止まった印刷の「停止」を導入した瞬間に送らないため
-- **印刷の完了・進捗の実況・印刷開始・エラーを伴わない一時停止は通知しない**（異常だけを送る方針。#702）。
-- **印刷物の名前（ジョブ名）は通知に載せない。** 進捗・エラーコードと本文・時刻だけ。
-  エラーが続いている間は再送せず、消えたあとに同じエラーが起きればまた送る
-- **鮮度が切れている間は何もせず、記録も進めない。** 電源が入っていない間の「最後の値」から遷移を
-  作らない。切れている間に印刷が終わっていれば復帰後に「完了」が1回届く（本文に「プリンターの最終更新」と
-  「検知時刻」を並べるので、遅れは読み取れる）
-- **送れなかったときは記録を進めず、ジョブを失敗させる。** 進めるとその遷移は二度と通知されない。
-  次の実行で送り直し、失敗はジョブ失敗として記録・通知される
-- 記録は `data/worker/printer-watch.json`。**状態・エラーの署名・時刻だけ**で、取得した値もジョブ名も残さない
-
-**通知は状態の変化を送るだけで、ポーリングの取りこぼしは埋めない。** 2分より短い印刷や、2分の間に
-`finished` を経ずに次の印刷が始まった場合は通知されない（Bambu は `FINISH` を次のジョブまで保つため、
-通常は起きない）。
-
 ### 認証情報を出さない
 
 - **接続情報（ホスト・シリアル番号・アクセスコード）は型に宣言していない。** 正規化は列挙した項目だけを
-  写すため、相手が誤って余計な項目を返しても、応答・ログ・通知には出ない（`printer.test.ts`）
+  写すため、相手が誤って余計な項目を返しても、応答・ログには出ない（`printer.test.ts`）
 - 文字列は長さを切り詰める（ジョブ名120・エラー本文200など）
 - 失敗理由はHTTPステータスと例外の種別まで丸める（既存のmyroomコネクタと同じ。例外の `message` にはURLが載る）
 - トークン（`SEKISO_AIDE_DATA_TOKEN`・`AIDE_MYROOM_TOKEN`）は応答・ログ・通知に出さない
@@ -2157,14 +2127,9 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 | 場所 | 設定 |
 |---|---|
 | VPS（サーバー。`get_printer_status`） | 追加なし。共有トークンAPIから `SEKISO_AIDE_DATA_TOKEN` を取る |
-| サブPCの `~/apps/aide/.env`（`printer-watch`） | `AIDE_MYROOM_URL`（クラシオの公開URL。`https://myroom.gucchii.com`）・`AIDE_MYROOM_TOKEN`・`AIDE_DISCORD_WEBHOOK_URL`（既存） |
 
 **`get_printer_status` の sekiso への切り替え（#1112）は、クラシオから sekiso への切り替え作業
 （guchi-apps/sekiso#40）の直後に本番へ出す。** 先に出すと sekiso に状態が届いておらず `never` になる。
-
-**ユニットの配置と有効化はサブPCのリポジトリ（`guchi-apps/subpc`）の `setup.sh` が持つ**
-（`SYSTEMD_USER_UNITS` に `aide-printer-watch.timer` を足す。手で `cp` しない。[systemdユニット](#systemdユニット)）。
-このリポジトリが持つのはユニットの実体（`deploy/systemd/aide-printer-watch.*`）だけ。
 
 ### MCP層では1本にしている
 
@@ -2173,7 +2138,6 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 （#373の「1つの問い」は「3Dプリンターはいまどうなっているか」）。部屋の温度・CO2（`get_room_sensors`）とは
 問いが違うので別ツールで、説明文で互いを名指ししている。**プリンターを操作する口（印刷の開始・停止・
 一時停止）は持たない。**
-
 
 ## コネクタ: DaySpan（予定・タスク・日付リマインド・移動）
 
@@ -2751,7 +2715,6 @@ npm run worker zaim-sync        # 巡回してキャッシュ更新（重い、1
 npm run worker zaim-keep-alive  # セッション延長のみ（軽い、30分ごと想定）
 npm run worker weather-sync     # 天気予報を取得（軽い、1時間ごと想定）
 npm run worker claude-sessions-sync  # Claude Codeのセッションを収集（軽い、2分ごと想定）
-npm run worker printer-watch    # 3Dプリンターの完了・停止・エラーを通知（軽い、2分ごと想定。#378）
 npm run worker gmail-watch      # Gmail受信トレイへusers.watchをかけ直す（軽い、1日1回想定。#829）
 ```
 
@@ -2829,7 +2792,7 @@ subpcのシステムTZはUTCなので、タイマーには `Asia/Tokyo` の明�
 | `AIDE_INGEST_URL` が無い（開発機） | 問い合わせずに動かす（従来どおり） |
 | VPS が404を返す（`main` へ未リリースの版） | `AIDE_WORKER_JOBS` だけで判定する（従来どおり）。worker は `develop` を毎時追従し VPS は `main` からデプロイされるため、リリースまでの間に全ジョブが止まらないようにしている |
 
-- **ハートビートは問い合わせそのもの。** 2分ごとのジョブ（`claude-sessions-sync`・`printer-watch`）が両ホストで
+- **ハートビートは問い合わせそのもの。** 2分ごとのジョブ（`claude-sessions-sync`）が両ホストで
   走るので、専用のタイマーは持たない。担当が移るのは「担当ホストから15分問い合わせが無い」ときだけなので、
   生きているホストから担当を奪うことはなく、2台で同時に動かない。
 - **サブPCが復旧した直後は動かさない。** systemd の `Persistent=true` で取り戻す実行も問い合わせを通るため、
@@ -2868,7 +2831,6 @@ VPS の `AIDE_ZAIM_WEB_UPSTREAM_URL` を `subpc=http://<サブPCのTailscaleア�
   `timeout` で `TimeoutStartSec` の代わりをする）。引数を省くと全ジョブと受け口（KeepAlive の `run-zaim-web.sh`）を登録する。
   systemd との差は `Persistent=true` が無い（停止中の分は
   取り戻さない）・`RandomizedDelaySec` が無い・`Asia/Tokyo` は Mac mini のタイムゾーン設定で代替、の3点。
-  `printer-watch` は myroom の公開URLへHTTP GETするだけでプリンターへLAN接続しないため、既定に含める（#886）。
   `self-update` は Linux 以外では、サブPC専用の `setup.sh --only systemd` と `systemctl` を呼ばない（#883）。
   macOS ではコード更新後に、登録されている受け口の LaunchAgent（`com.guchi-apps.aide.zaim-web`）を
   `launchctl kickstart -k` で再起動する（#1058）。
@@ -2889,14 +2851,13 @@ deploy/macmini/install.sh --uninstall                    # 全部外す
 が触るのはサーバー側だけ）。通常は `aide-self-update` がコード更新後にこの処理を呼ぶため、手で反映する
 必要はない。
 
-**新しい定期ジョブのタイマーを足すときは、`guchi-apps/subpc` の `setup.sh`（`SYSTEMD_USER_UNITS`）にも足す。** サブPCでは `./setup.sh --only systemd` がここのユニットを配置して `.timer` を enable し、日次のドリフト検知も回している。リストに無いタイマーは `cp` で置いても、次の反映・検知で「管理外」として差分に出る（#378 の `aide-printer-watch.timer` で気づいた）。以下の手動手順は `setup.sh` を使えない環境向け。
+**新しい定期ジョブのタイマーを足すときは、`guchi-apps/subpc` の `setup.sh`（`SYSTEMD_USER_UNITS`）にも足す。** サブPCでは `./setup.sh --only systemd` がここのユニットを配置して `.timer` を enable し、日次のドリフト検知も回している。リストに無いタイマーは `cp` で置いても、次の反映・検知で「管理外」として差分に出る（#378 で気づいた）。以下の手動手順は `setup.sh` を使えない環境向け。
 
 ```bash
 cp deploy/systemd/*.timer deploy/systemd/*.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now aide-zaim-refresh.timer   # 初回のみ（未導入のユニット）
 systemctl --user enable --now aide-claude-sessions-sync.timer  # 初回のみ（未導入のユニット）
-systemctl --user enable --now aide-printer-watch.timer  # 初回のみ（未導入のユニット。myroom#428 のリリース後）
 systemctl --user enable --now aide-zaim-web.service     # 初回のみ（未導入のユニット）
 systemctl --user enable --now aide-zaim-money-sync.timer  # 初回のみ（未導入のユニット）
 systemctl --user enable --now aide-self-update.timer       # 初回のみ（未導入のユニット）
@@ -2940,11 +2901,10 @@ systemctl --user list-timers 'aide-*'
 
 URLのトークンがそのまま投稿権限なので、**認証情報として扱う**。ログにも通知本文にも記録にも出さない。
 
-**成功・復旧・自己更新・自動で直る見込みのセッション失効は送らない。** 送るのは次の3つだけ。
+**成功・復旧・自己更新・自動で直る見込みのセッション失効は送らない。** 送るのは次の2つだけ。
 
 - **失敗**: ジョブ名・失敗理由・発生時刻・実行ホストを載せる。`ZAIM_SESSION_EXPIRED` はタイトルと「対応」欄で他の失敗と区別する（下記）
 - **一部失敗**: `zaim-sync` の巡回時点で最終更新が当日でない口座があるとき。**ジョブ自体は成功扱いのまま**（押下も巡回も成功しており、AIDE側では直せない）。署名は「更新できなかった口座名の集合」なので、同じ口座が落ち続けている間は静かになり、別の口座が落ちたときは抑制せずに届く。記録は `<ジョブ名>:stale-accounts` としてジョブ自体の失敗とは別に持つ。**判定するのはその日の最後の巡回（22:30）だけ**（#165 / #178。理由は上の「実行間隔の制約」）
-- **3Dプリンターの異常**（`printer-watch`。停止・エラーのみ。詳細は[コネクタ: 3Dプリンター](#コネクタ-3dプリンターsekiso経由3781112)）
 
 **復旧は通知しない。** ジョブが成功したら、そのジョブの失敗の記録を黙って消す（再発したときは改めて通知される）。Zaimのジョブが成功したときは、他のZaimジョブに残っている失効の記録も消す（12時間ごとの `zaim-refresh` の失効を30分ごとの `zaim-keep-alive` が直しても、記録が残って次の失効が抑制されるのを防ぐ。#191）。
 
@@ -2960,7 +2920,7 @@ URLのトークンがそのまま投稿権限なので、**認証情報として
 
 **通知洪水の防止は2段**。(1) 同じ理由で失敗し続けている間は6時間に1回まで。(2) 全ジョブ合計で**1時間に10件まで**（`HOURLY_SEND_LIMIT`）。超えた分は送らず、通知済みにもしないので、枠が空いた次の実行で送り直される。
 
-**配送の失敗は `data/worker/notify-delivery.json` で観測できる。** 直近の成功・失敗の時刻、失敗の種別（`HTTP 500`・`TimeoutError` など。URLは含めない）、連続失敗回数、直近1時間の送信時刻だけを持つ。同じ内容はジャーナルにも `[notify] Discordへの通知に失敗しました` として出る。`printer-watch` は送れなかったとき例外を投げ、ジョブの失敗として記録に残る。
+**配送の失敗は `data/worker/notify-delivery.json` で観測できる。** 直近の成功・失敗の時刻、失敗の種別（`HTTP 500`・`TimeoutError` など。URLは含めない）、連続失敗回数、直近1時間の送信時刻だけを持つ。同じ内容はジャーナルにも `[notify] Discordへの通知に失敗しました` として出る。
 
 未解決の失敗は `data/worker/notify-state.json` に持つ（ジョブ名・失敗理由の署名・時刻・回数だけ。取得データも認証情報も入れない）。**通知の送信失敗でジョブを二重に失敗させない。** 送信・記録まわりの例外はすべて握りつぶし、ログに一行残すだけにする。送れなかった回は通知済みにせず、次の実行で送り直す。
 

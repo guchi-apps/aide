@@ -38,9 +38,9 @@ describe("実行記録の履歴", () => {
 
   it("同時に届いても取りこぼさない", async () => {
     await Promise.all(
-      [1, 2, 3, 4, 5].map((n) => writeCacheWithHistory("job-printer-watch", "worker", record(n))),
+      [1, 2, 3, 4, 5].map((n) => writeCacheWithHistory("job-claude-sessions-sync", "worker", record(n))),
     );
-    assert.equal((await readJobRuns("job-printer-watch")).length, 5);
+    assert.equal((await readJobRuns("job-claude-sessions-sync")).length, 5);
   });
 
   it("実行記録でないキーには履歴を作らない", async () => {

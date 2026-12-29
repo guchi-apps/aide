@@ -198,14 +198,8 @@ describe("短命な通信障害の通知", () => {
     assert.equal(shouldDelayTransientFailure("claude-sessions-sync", transient, new Date(first.getTime() + 10 * 60_000)), false);
   });
 
-  it("プリンターの取得タイムアウトも10分続くまでは通知を待つ", () => {
-    const record = { ...transient, signature: "myroom からプリンターの状態を取得できなかった: 3000ms 以内に応答しなかった" };
-    assert.equal(shouldDelayTransientFailure("printer-watch", record, new Date(first.getTime() + 9 * 60_000)), true);
-    assert.equal(shouldDelayTransientFailure("printer-watch", record, new Date(first.getTime() + 10 * 60_000)), false);
-  });
-
   it("認証や他ジョブの失敗、既に通知した障害は遅らせない", () => {
-    assert.equal(shouldDelayTransientFailure("printer-watch", { ...transient, signature: "HTTP 503（相手側でAPIキーが未設定）" }, first), false);
+    assert.equal(shouldDelayTransientFailure("claude-sessions-sync", { ...transient, signature: "HTTP 503（相手側でAPIキーが未設定）" }, first), false);
     assert.equal(shouldDelayTransientFailure("zaim-sync", transient, first), false);
     assert.equal(shouldDelayTransientFailure("claude-sessions-sync", { ...transient, notifiedAt: first.toISOString() }, first), false);
   });

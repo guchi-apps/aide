@@ -8,7 +8,7 @@ import { DATA_DIR } from "./paths.ts";
  * **どのホストで worker ジョブを動かすかの正を、各ホストの `.env` ではなくAIDEのサーバー（VPS）に置く。**
  * 各ホストの worker はジョブを始める前に `POST /api/worker/claim` で「自分が動かしてよいか」を問い合わせ、
  * サーバーはその問い合わせを**ハートビートとして記録したうえで**担当を決めて返す。2分ごとのジョブ
- * （`claude-sessions-sync`・`printer-watch`）が両ホストで走るため、ハートビート専用のタイマーは持たない。
+ * （`claude-sessions-sync`）が両ホストで走るため、ハートビート専用のタイマーは持たない。
  *
  * ## 担当の決め方
  *

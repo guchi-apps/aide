@@ -206,11 +206,7 @@ export function decideNotification(
 /** ジョブの失敗は記録しつつ、短命な通信断だけ Discord 通知を保留する。 */
 export function shouldDelayTransientFailure(job: string, record: FailureRecord, now: Date): boolean {
   if (record.notifiedAt !== null) return false;
-  const transient =
-    (job === "printer-watch" &&
-      record.signature === "myroom からプリンターの状態を取得できなかった: 3000ms 以内に応答しなかった") ||
-    (job === "claude-sessions-sync" &&
-      record.signature === "送信に失敗しました（claude-sessions）: fetch failed");
+  const transient = job === "claude-sessions-sync" && record.signature === "送信に失敗しました（claude-sessions）: fetch failed";
   return transient &&
     (record.count < 3 || now.getTime() - new Date(record.firstFailedAt).getTime() < TRANSIENT_FAILURE_GRACE_MS);
 }
