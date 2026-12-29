@@ -7,3 +7,13 @@ export const MF_STOPPED = "MF_STOPPED";
 export function isMfStopped(message: string): boolean {
   return message.includes(MF_STOPPED);
 }
+
+/**
+ * **今回の巡回で**停止を見つけた回の例外。見送る回と違い、ログイン状態を置き直したあとの再停止も
+ * ここに来るので、通知済みの停止が残っていても知らせ直す。
+ */
+export class MfStopDetectedError extends Error {
+  constructor(reason: string) {
+    super(`${MF_STOPPED}: ${reason}`);
+  }
+}

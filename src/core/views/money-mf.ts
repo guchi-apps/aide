@@ -1,7 +1,7 @@
 import { readCache } from "../cache/store.ts";
-import type { MfMoneyList, MfSnapshot } from "../connectors/moneyforward/types.ts";
+import type { MfMoneyList, MfSnapshot, MfStop, MfStopState } from "../connectors/moneyforward/types.ts";
 import { findStaleZaimAccounts } from "../connectors/zaim/parse.ts";
-import { MF_CACHE_KEY, MF_MONEY_CACHE_KEY } from "../../worker/jobs/mf-sync.ts";
+import { MF_CACHE_KEY, MF_MONEY_CACHE_KEY, MF_STOP_CACHE_KEY } from "../../worker/jobs/mf-sync.ts";
 import { loadFixedCosts, type MoneySummary } from "./money.ts";
 import { inRange, monthWithinRange, type MoneyTransactionsRange, type MoneyTransactionsView } from "./money-transactions.ts";
 
@@ -15,12 +15,19 @@ export type MfMoneySummary = Omit<MoneySummary, "balances" | "holdings" | "point
   points: MfSnapshot["points"];
   /** 画面で読めず、この応答に含まれていない区分。 */
   unavailable: MfSnapshot["unavailable"];
+  /** 取得を停止している（再ログインが必要）あいだの状態。停止していなければ null。 */
+  stopped: MfStop | null;
 };
 
 const total = (items: { amount: number }[]): number => items.reduce((sum, item) => sum + item.amount, 0);
 
 export async function buildMfSummary(now: Date = new Date()): Promise<MfMoneySummary> {
-  const [cached, fixedCosts] = await Promise.all([readCache<MfSnapshot>(MF_CACHE_KEY), loadFixedCosts()]);
+  const [cached, fixedCosts, stopState] = await Promise.all([
+    readCache<MfSnapshot>(MF_CACHE_KEY),
+    loadFixedCosts(),
+    readCache<MfStopState>(MF_STOP_CACHE_KEY),
+  ]);
+  const stopped = stopState?.data.stopped ?? null;
   if (!cached) {
     return {
       empty: true,
@@ -34,6 +41,7 @@ export async function buildMfSummary(now: Date = new Date()): Promise<MfMoneySum
       onlineAccounts: [],
       staleAccounts: [],
       unavailable: [],
+      stopped,
       fixedCosts,
       note: "マネーフォワード MEはまだ一度も取得していない。worker の mf-sync ジョブを実行する必要がある。",
     };
@@ -67,6 +75,7 @@ export async function buildMfSummary(now: Date = new Date()): Promise<MfMoneySum
     onlineAccounts,
     staleAccounts,
     unavailable,
+    stopped,
     fixedCosts,
     note: notes.join(" "),
   };

@@ -1,11 +1,27 @@
-import { type MfFetchDeps, fetchMoneyForward } from "../../core/connectors/moneyforward/fetch.ts";
+import { type MfFetchDeps, defaultMfFetchDeps, fetchMoneyForward, readMfStop } from "../../core/connectors/moneyforward/fetch.ts";
+import { isMfStopped } from "../../core/connectors/moneyforward/errors.ts";
 import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfRange } from "../../core/connectors/moneyforward/parse.ts";
-import type { MfMoneyEntry, MfMoneyList, MfRawScrapeResult } from "../../core/connectors/moneyforward/types.ts";
+import type { MfMoneyEntry, MfMoneyList, MfRawScrapeResult, MfStopState } from "../../core/connectors/moneyforward/types.ts";
 import { publish } from "../sink.ts";
 
 /** キャッシュのキー。参照側（ビュー）と受け口（`api/ingest.ts`）と共有する。 */
 export const MF_CACHE_KEY = "mf-snapshot";
 export const MF_MONEY_CACHE_KEY = "mf-money-snapshot";
+export const MF_STOP_CACHE_KEY = "mf-stop";
+
+/**
+ * 停止状態を送る。**送れなくてもジョブの結果を変えない**（停止の例外を送信の失敗で
+ * 上書きすると通知の抑制が効かなくなる。停止中は毎回送り直すので次の回で届く）。
+ */
+async function publishStop(state: MfStopState): Promise<boolean> {
+  try {
+    await publish(MF_STOP_CACHE_KEY, "mf", state, { attempts: 1 });
+    return true;
+  } catch (cause) {
+    console.warn(`[mf] 停止状態を送れませんでした: ${cause instanceof Error ? cause.message : cause}`);
+    return false;
+  }
+}
 
 /** `YYYY-MM-DD` の期間から、その月の呼び名（終わりの日の `YYYYMM`）。 */
 const monthOf = (date: string): string => date.slice(0, 7).replace("-", "");
@@ -46,12 +62,23 @@ export function buildMfMoneyList(raw: MfRawScrapeResult): MfMoneyList {
  * **残高と明細は別々に組み立てる。** 片方が読めなくても、読めた方は送ってからジョブを失敗にする
  * （読めなかった方は前回のキャッシュが残り、欠けた一覧で上書きしない）。
  */
-export async function runMfSync(deps?: MfFetchDeps): Promise<string> {
-  const raw = await fetchMoneyForward(deps);
+export async function runMfSync(deps: MfFetchDeps = defaultMfFetchDeps()): Promise<string> {
+  let raw: MfRawScrapeResult | null;
+  try {
+    raw = await fetchMoneyForward(deps);
+  } catch (cause) {
+    // 止めた回も、アクセスせずに見送る回も送る。停止以外の失敗では前の状態を残す
+    if (cause instanceof Error && isMfStopped(cause.message)) {
+      await publishStop({ stopped: await readMfStop(deps.block) });
+    }
+    throw cause;
+  }
   if (raw === null) return "マネーフォワード MEのログイン状態が無いため見送り（アクセスしていません）";
 
   const failures: string[] = [];
   const messages: string[] = [];
+  // 読めた＝ログインできているので、停止は解けている
+  const cleared = await publishStop({ stopped: null });
   try {
     const snapshot = buildMfSnapshot(raw.balances, new Date());
     await publish(MF_CACHE_KEY, "mf", snapshot);
@@ -71,5 +98,5 @@ export async function runMfSync(deps?: MfFetchDeps): Promise<string> {
   }
 
   if (failures.length > 0) throw new Error(failures.join(" / "));
-  return `マネーフォワード MEから${messages.join("、")}を取得した`;
+  return `マネーフォワード MEから${messages.join("、")}を取得した${cleared ? "" : "（停止状態の解除は送れなかった）"}`;
 }

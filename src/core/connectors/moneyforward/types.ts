@@ -113,3 +113,16 @@ export interface MfMoneyList {
   requestedMonths: string[];
   failedMonths: ZaimFailedMonth[];
 }
+
+/** 取得を停止している状態。 */
+export interface MfStop {
+  /** 停止を検知した時刻（`+09:00`）。分からなければ null。 */
+  since: string | null;
+  /** 画面にそのまま出せる日本語の1行。口座名・金額を含めない。 */
+  reason: string;
+}
+
+/** キャッシュ `mf-stop` の中身。 */
+export interface MfStopState {
+  stopped: MfStop | null;
+}

@@ -19,6 +19,7 @@ import {
   type MailAttachmentContent,
   type MailDetail,
 } from "../gmail-inbox/message.ts";
+import { Slots } from "../mail-slots.ts";
 import { parseMime } from "./mime.ts";
 
 /**
@@ -39,6 +40,12 @@ import { parseMime } from "./mime.ts";
  */
 
 const CONNECT_TIMEOUT_MS = 15_000;
+/** 1アカウントへ同時に開く接続の上限（#1127）。サーバー側の同時接続の上限（Gmailは15本）に当てないため。 */
+const MAX_CONNECTIONS = 4;
+/** 接続の空きを待つ上限。呼び出し元（Morrowは25秒）が諦めた後まで並び続けないため。 */
+const SLOT_WAIT_MS = 12_000;
+/** 混雑でログインを断られたときの、やり直しまでの待ち。 */
+const LOGIN_RETRY_MS = 1_000;
 export const IMAP_PAGE_SIZE = 25;
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 /** 添付を取り出すときに読むメール全体の上限。25MBの部品をbase64にした大きさ（約33.6MB）を含められる値。 */
@@ -109,6 +116,27 @@ export interface ImapSession {
 export interface ImapInboxDeps {
   credentials?: ImapCredentials | null;
   createSession?: (credentials: ImapCredentials) => ImapSession;
+  /** 待ちの差し替え（テスト用）。 */
+  timing?: Partial<ImapTiming>;
+}
+
+interface ImapTiming {
+  slotWaitMs: number;
+  loginRetryMs: number;
+}
+
+// ---- 同時接続の上限（アカウントごと・プロセス内） ----
+
+const slotsByAccount = new Map<string, Slots>();
+
+function slotsFor(credentials: ImapCredentials): Slots {
+  const key = `${credentials.host}:${credentials.port}\n${credentials.user}`;
+  let slots = slotsByAccount.get(key);
+  if (!slots) {
+    slots = new Slots(MAX_CONNECTIONS);
+    slotsByAccount.set(key, slots);
+  }
+  return slots;
 }
 
 function defaultSession(credentials: ImapCredentials): ImapSession {
@@ -213,8 +241,21 @@ function failure<T>(kind: GmailFailureKind, reason: string): GmailResult<T> {
   return { ok: false, kind, reason };
 }
 
+/**
+ * ログインの断りが、資格情報ではなく混雑によるものか（#1127）。imapflow はどちらも `authenticationFailed` にする。
+ * `ALERT` はパスワードの問題でも付くので、コードだけでは決めずに文面も見る。
+ */
+function isCongested(cause: unknown): boolean {
+  const e = cause as { code?: string; serverResponseCode?: string; response?: unknown } | null;
+  if (e?.code === "ETHROTTLE") return true;
+  if (e?.serverResponseCode === "AUTHENTICATIONFAILED") return false;
+  if (["UNAVAILABLE", "LIMIT", "INUSE"].includes(e?.serverResponseCode ?? "")) return true;
+  return typeof e?.response === "string" && /too many|temporar/i.test(e.response);
+}
+
 function classify(cause: unknown): { kind: GmailFailureKind; reason: string } {
   const e = cause as { authenticationFailed?: boolean; code?: string; responseStatus?: string } | null;
+  if (isCongested(cause)) return { kind: "failed", reason: "IMAPサーバーが混雑を理由に断りました" };
   if (e?.authenticationFailed || e?.responseStatus === "NO" && e.code === "AUTHENTICATIONFAILED") {
     return { kind: "unauthorized", reason: "IMAPの認証に失敗しました" };
   }
@@ -227,23 +268,58 @@ export class ImapInbox implements MailInbox {
   readonly supportsLabels = false;
   private readonly credentials: ImapCredentials;
   private readonly createSession: (credentials: ImapCredentials) => ImapSession;
+  private readonly timing: ImapTiming;
 
-  private constructor(credentials: ImapCredentials, createSession: (c: ImapCredentials) => ImapSession) {
+  private constructor(credentials: ImapCredentials, createSession: (c: ImapCredentials) => ImapSession, timing: ImapTiming) {
     this.credentials = credentials;
     this.createSession = createSession;
+    this.timing = timing;
   }
 
   static async connect(deps: ImapInboxDeps = {}): Promise<GmailResult<ImapInbox>> {
     const credentials = deps.credentials === undefined ? loadImapCredentials() : deps.credentials;
     if (!credentials) return failure("unconfigured", "IMAPの接続情報が設定されていません");
-    return { ok: true, value: new ImapInbox(credentials, deps.createSession ?? defaultSession) };
+    const timing = { slotWaitMs: SLOT_WAIT_MS, loginRetryMs: LOGIN_RETRY_MS, ...deps.timing };
+    return { ok: true, value: new ImapInbox(credentials, deps.createSession ?? defaultSession, timing) };
   }
 
-  /** 1操作ぶんの接続を開いて `fn` を実行し、必ず閉じる。 */
-  private async withSession<T>(fn: (session: ImapSession) => Promise<GmailResult<T>>): Promise<GmailResult<T>> {
-    const session = this.createSession(this.credentials);
+  /** ログインする。混雑で断られたときだけ、間をあけて1回やり直す（パスワードの誤りでは繰り返さない）。 */
+  private async open(): Promise<ImapSession> {
+    for (let attempt = 0; ; attempt++) {
+      // imapflow の接続は使い捨てなので、やり直すたびに作る。
+      const session = this.createSession(this.credentials);
+      try {
+        await session.connect();
+        return session;
+      } catch (cause) {
+        session.close();
+        if (attempt > 0 || !isCongested(cause)) throw cause;
+      }
+      await new Promise((resolve) => setTimeout(resolve, this.timing.loginRetryMs));
+    }
+  }
+
+  /**
+   * 枠を取って1操作ぶんの接続を開き、`fn` を実行して必ず閉じる。`fn` の中で別の接続を開かない（枠を待ち合って止まる）。
+   * 本文は一度に大量に来るので `bulk` で後ろに並べ、一覧と操作を先に通す。
+   */
+  private async withSession<T>(
+    fn: (session: ImapSession) => Promise<GmailResult<T>>,
+    options: { bulk?: boolean } = {},
+  ): Promise<GmailResult<T>> {
+    const release = await slotsFor(this.credentials).acquire(this.timing.slotWaitMs, !options.bulk);
+    if (!release) return failure("failed", "IMAPの接続の空きを待ちきれませんでした");
     try {
-      await session.connect();
+      return await this.runSession(fn);
+    } finally {
+      release();
+    }
+  }
+
+  private async runSession<T>(fn: (session: ImapSession) => Promise<GmailResult<T>>): Promise<GmailResult<T>> {
+    let session: ImapSession;
+    try {
+      session = await this.open();
     } catch (cause) {
       const c = classify(cause);
       return failure(c.kind, c.reason);
@@ -371,7 +447,7 @@ export class ImapInbox implements MailInbox {
         }
       }
       return wanted ? this.findByMessageId(session, wanted) : failure("not_found", NOT_FOUND_REASON);
-    });
+    }, { bulk: true });
   }
 
   /** フォルダを開いて1通読む。`uidValidity` を渡したときは、違えば `not_found`。 */

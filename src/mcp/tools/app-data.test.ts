@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { capItems, readAppDataApps, type AppDataApp } from "../../core/connectors/app-data/index.ts";
+import { capItems, parseCatalog, readAppDataApps, type AppDataApp } from "../../core/connectors/app-data/index.ts";
 import type { ToolResult } from "../types.ts";
 import { createAppDataTools } from "./app-data.ts";
 
@@ -143,6 +143,17 @@ describe("目録と取得の中継（#1023）", () => {
     const result = body(await tools(fake).queryDataTool.handler({ app: "car-care", source: "vehicles", limit: 2 }, ctx));
     assert.equal(result["count"], 2);
     assert.equal(result["hasMore"], true);
+  });
+
+  it("camelCase の条件名を持つ目録も受ける（情報名は小文字のまま）", () => {
+    const source = {
+      name: "filament_spools",
+      description: "在庫",
+      params: [{ name: "includeArchived", type: "boolean" }],
+      fields: [{ name: "name" }],
+    };
+    assert.equal(parseCatalog({ version: 1, sources: [source] })?.sources[0]?.params[0]?.name, "includeArchived");
+    assert.equal(parseCatalog({ version: 1, sources: [{ ...source, name: "filamentSpools" }] }), null);
   });
 
   it("文字数の上限に収まる先頭だけを残す", () => {
