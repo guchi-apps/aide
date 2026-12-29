@@ -231,6 +231,11 @@ const MANUAL_LOGIN_ACTION =
   "worker のホスト（DeskMini／Mac mini）の `~/apps/aide` で `node src/core/connectors/zaim/scripts/login.mjs` を実行し、手動でログインし直す。" +
   "画面の無いホストでは、ほかの端末で保存した `data/zaim/storage-state.json` を置き直す";
 
+/** 自動再ログインの失敗の記録（`relogin-block.ts`）を消して試し直す方法。 */
+const RELOGIN_RETRY_ACTION =
+  "通信断が原因だった場合や資格情報を直した場合は、worker のホストの `data/zaim/auto-relogin-failed.json` を消すと、" +
+  "次の実行で自動再ログインを試し直す";
+
 /** MEは自動ログインをしないので、直し方は置き直しだけ。 */
 const MF_LOGIN_ACTION =
   "画面のある端末で `node src/core/connectors/moneyforward/scripts/login.mjs` を実行して手でログインし、" +
@@ -245,8 +250,8 @@ const SESSION_EXPIRY_TEXT: Record<
     titleSuffix: "Zaimの再ログインが必要",
     description:
       "Zaimのログインセッションが失効しており、**自動再ログインも失敗しました。**" +
-      "手動でログインし直すまで、次回以降はZaimへアクセスせずに見送ります。",
-    action: MANUAL_LOGIN_ACTION,
+      "手動でログインし直すか失敗の記録を消すまで、次回以降はZaimへアクセスせずに見送ります。",
+    action: `${MANUAL_LOGIN_ACTION}。${RELOGIN_RETRY_ACTION}`,
   },
   "manual-only": {
     titleSuffix: "Zaimの再ログインが必要",
