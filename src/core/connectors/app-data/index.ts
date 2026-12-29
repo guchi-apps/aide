@@ -76,6 +76,8 @@ const CATALOG_TTL_MS = 60_000;
 const SHARED_TOKEN_CONSUMER = "aide";
 
 const NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** 条件の名前はアプリのAPIの引数そのものなので、camelCase（`includeArchived` など）も受ける。 */
+const PARAM_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const PARAM_TYPES: readonly AppDataParamType[] = ["string", "number", "boolean", "date"];
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -124,7 +126,7 @@ export function parseCatalog(body: unknown): AppDataCatalog | null {
     if (!Array.isArray(params) || !Array.isArray(fields) || fields.length === 0) return null;
     const parsedParams: AppDataParam[] = [];
     for (const p of params) {
-      if (!isRecord(p) || typeof p["name"] !== "string" || !NAME_PATTERN.test(p["name"])) return null;
+      if (!isRecord(p) || typeof p["name"] !== "string" || !PARAM_NAME_PATTERN.test(p["name"])) return null;
       if (!PARAM_TYPES.includes(p["type"] as AppDataParamType)) return null;
       const param: AppDataParam = {
         name: p["name"],
