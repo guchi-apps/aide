@@ -1,19 +1,19 @@
-import { describeFailure, fetchPrinterState, readMyRoomConfig } from "../connectors/myroom/index.ts";
-import type { MyRoomFailure, MyRoomPrinter, MyRoomPrinterSnapshot } from "../connectors/myroom/types.ts";
+import { describeFailure, fetchPrinterState, readSekisoConfig } from "../connectors/sekiso/index.ts";
+import type { SekisoFailure, SekisoPrinter, SekisoPrinterSnapshot } from "../connectors/sekiso/types.ts";
 
 /**
  * 3Dプリンター（Bambu Lab A1 mini）の状態のビュー（#378）。
  *
- * 収集はworker のホスト（DeskMini／Mac mini）の常駐プロセスがローカルMQTTから行い、myroom が正規化して内部API
- * （`GET /api/internal/bambu/printer`。myroom#428）で返す。**AIDEは集め直さず、その値を「いまプリンターは
+ * 収集はworker のホスト（DeskMini）の常駐プロセスがローカルMQTTから行い、sekiso が正規化して内部API
+ * （`GET /api/internal/printer`。#1112。それまではクラシオ）で返す。**AIDEは集め直さず、その値を「いまプリンターは
  * どうなっているか」に答えられる形へ畳む。**
  *
  * **鮮度を必ず返す。そして、鮮度が切れた値を現在の状態として返さない。** プリンターは電源を切れば
- * 黙って消える。myroom が最後に受け取った「印刷中 75%」をそのまま返すと、電源が切れた後も
+ * 黙って消える。sekiso が最後に受け取った「印刷中 75%」をそのまま返すと、電源が切れた後も
  * 「まだ印刷中で、あと12分」と答え続けることになる。鮮度が `fresh` でないときは現在の値
  * （`printer`）を空にし、最後に確認できた値は `lastKnown` へ**時刻付きで分けて**返す。
- * myroom も同じ考えで、`online` でないときは `printer` を null にして最後の値を `lastKnown` へ
- * 分けて返す。**myroom の `lastKnown` を現在の値として読むことは、どの経路でもしない。**
+ * sekiso も同じ考えで、`online` でないときは `printer` を null にして最後の値を `lastKnown` へ
+ * 分けて返す。**sekiso の `lastKnown` を現在の値として読むことは、どの経路でもしない。**
  * 残り時間・終了予測・温度は時間が経てば意味を失うので、`lastKnown` にも入れない。
  *
  * **キャッシュを挟まず、呼ばれるたびに取得する。** 進捗も完了も鮮度そのものが価値で、
@@ -29,16 +29,16 @@ export type PrinterState = "idle" | "preparing" | "printing" | "paused" | "finis
 /**
  * 値がどこまで新しいか。**`fresh` 以外の値は現在の状態として扱わない。**
  *
- * - `fresh`: myroom が `online` と報告し、収集からの最終受信がしきい値以内
+ * - `fresh`: sekiso が `online` と報告し、収集からの最終受信がしきい値以内
  * - `stale`: 収集からの受信が止まっている（`collector_stale`。worker のホスト（DeskMini／Mac mini）の常駐が落ちている・ネットワーク断）
  * - `disconnected`: 収集は生きているがプリンターに繋がっていない（`printer_offline`。電源断など）
  * - `unknown`: 最終受信時刻や接続状態が読めず、新しいかを判断できない
- * - `never`: 収集が一度も届いていない（`no_data`。myroom 側の未設定・未起動）
+ * - `never`: 収集が一度も届いていない（`no_data`。sekiso 側の未設定・未起動）
  */
 export type PrinterFreshness = "fresh" | "stale" | "disconnected" | "unknown" | "never";
 
 /**
- * myroom が鮮度のしきい値を返さなかったときの既定。myroom の `BAMBU_STALE_SECONDS` の既定と同じ
+ * sekiso が鮮度のしきい値を返さなかったときの既定。sekiso の `STALE_SECONDS` の既定と同じ
  * （収集は変化が無くても60秒ごとに送ってくる）。
  */
 export const DEFAULT_STALE_THRESHOLD_SECONDS = 180;
@@ -74,7 +74,7 @@ export interface PrinterReading {
   totalLayers: number | null;
   /** 印刷中・一時停止・準備中のときだけ入る。完了・待機では null。 */
   remainingMinutes: number | null;
-  /** 終了予測時刻（ISO8601）。myroom が返さなければ最終更新＋残り時間から求める。 */
+  /** 終了予測時刻（ISO8601）。sekiso が返さなければ最終更新＋残り時間から求める。 */
   estimatedEndAt: string | null;
   nozzleTemperature: number | null;
   nozzleTargetTemperature: number | null;
@@ -108,7 +108,7 @@ export interface PrinterProblem {
 
 export interface PrinterStatus {
   checkedAt: string;
-  /** myroom への接続が設定されているか。false なら以下はすべて空。 */
+  /** sekiso への接続が設定されているか。false なら以下はすべて空。 */
   configured: boolean;
   /** 状態を取得できたか。false のときは、プリンターの状態が分からないという意味になる。 */
   complete: boolean;
@@ -119,18 +119,18 @@ export interface PrinterStatus {
   fresh: boolean;
   /** 鮮度と、その値をどう読むべきかの1行。 */
   message: string;
-  /** プリンターから最後にメッセージを受けた時刻（myroom の `lastMessageAt`）。 */
+  /** プリンターから最後にメッセージを受けた時刻（sekiso の `lastMessageAt`）。 */
   measuredAt: string | null;
   /** 最終更新からの経過分数（AIDEが `measuredAt` から数えたもの）。 */
   ageMinutes: number | null;
-  /** 収集が止まったとみなす秒数（myroom の `staleThresholdSeconds`）。 */
+  /** 収集が止まったとみなす秒数（sekiso の `staleThresholdSeconds`）。 */
   staleThresholdSeconds: number;
   problems: PrinterProblem[];
   /** 現在の状態。`fresh` のときだけ。 */
   printer: PrinterReading | null;
   /** 最後に確認できた値。`fresh` でないときだけ。**現在の値ではない。** */
   lastKnown: PrinterLastKnown | null;
-  unavailable: MyRoomFailure[];
+  unavailable: SekisoFailure[];
   note: string;
 }
 
@@ -152,7 +152,7 @@ function isoTime(value: unknown): string | null {
 
 /**
  * 印刷状態を読み替える。Bambu の `gcode_state`（`IDLE`・`PREPARE`・`RUNNING`・`PAUSE`・
- * `FINISH`・`FAILED`）、myroom が使う英語、日本語の表記のどれでも受ける。
+ * `FINISH`・`FAILED`）、sekiso が使う英語、日本語の表記のどれでも受ける。
  * **読めないものは `unknown`。** 推測で `idle` にすると、印刷中かもしれないものを待機と答える。
  */
 export function normalizePrinterState(raw: unknown): PrinterState {
@@ -199,7 +199,7 @@ export function normalizePrinterState(raw: unknown): PrinterState {
 }
 
 /** AMS Lite のスロットを1列に並べる。AMS Lite は1台なので、スロット番号だけで区別できる。 */
-function summarizeAms(ams: MyRoomPrinter["ams"]): PrinterAmsSlot[] {
+function summarizeAms(ams: SekisoPrinter["ams"]): PrinterAmsSlot[] {
   const units = ams?.units;
   if (!Array.isArray(units)) return [];
   const slots: PrinterAmsSlot[] = [];
@@ -218,12 +218,12 @@ function summarizeAms(ams: MyRoomPrinter["ams"]): PrinterAmsSlot[] {
 }
 
 /**
- * HMS の重大度のうち、エラーとして扱うもの。myroom の通知（`bambu._error_codes`）と同じ線引きで、
+ * HMS の重大度のうち、エラーとして扱うもの。sekiso の通知（`bambu._error_codes`）と同じ線引きで、
  * `common`・`info` は数えない（情報レベルで「エラーが発生」と鳴らさない）。
  */
 const HMS_ERROR_SEVERITIES: Record<string, string> = { fatal: "致命的", serious: "重大" };
 
-function summarizeErrors(errors: MyRoomPrinter["errors"]): PrinterError[] {
+function summarizeErrors(errors: SekisoPrinter["errors"]): PrinterError[] {
   const summarized: PrinterError[] = [];
   const printErrorCode = text(errors?.printError?.code, ERROR_CODE_MAX);
   if (printErrorCode !== null) {
@@ -255,13 +255,13 @@ function minutesBetween(from: Date, to: Date): number {
 }
 
 /**
- * myroom の `connection` を鮮度へ読み替える。
+ * sekiso の `connection` を鮮度へ読み替える。
  *
  * **`online` と言われても、AIDEが `lastUpdateAt` から数え直した経過秒がしきい値を超えていれば
  * 切れているとみなす。** 片方だけを信じると、どちらかの時計・判定のずれがそのまま「古い値を
  * 現在値」にする。知らない `connection` は `unknown`（新しいと推測しない）。
  */
-function judgeFreshness(snapshot: MyRoomPrinterSnapshot, thresholdSeconds: number, now: Date): PrinterFreshness {
+function judgeFreshness(snapshot: SekisoPrinterSnapshot, thresholdSeconds: number, now: Date): PrinterFreshness {
   if (snapshot.configured === false || snapshot.connection === "no_data") return "never";
   if (snapshot.connection === "collector_stale" || snapshot.stale === true) return "stale";
   if (snapshot.connection === "printer_offline") return "disconnected";
@@ -295,11 +295,11 @@ function freshnessMessage(freshness: PrinterFreshness, ageMinutes: number | null
     case "unknown":
       return "最終更新の時刻か接続状態が読めないため、値が新しいか判断できない。**現在の状態としては扱わない。**";
     case "never":
-      return "プリンターの状態がまだ一度も届いていない（myroom 側で収集が動いていない）。現在の状態は分からない。";
+      return "プリンターの状態がまだ一度も届いていない（sekiso 側で収集が動いていない）。現在の状態は分からない。";
   }
 }
 
-function readingOf(printer: MyRoomPrinter, updatedAt: string): PrinterReading {
+function readingOf(printer: SekisoPrinter, updatedAt: string): PrinterReading {
   const state = normalizePrinterState(printer.state ?? printer.rawState);
   const ongoing = ONGOING_STATES.includes(state);
   const job = printer.job ?? {};
@@ -352,7 +352,7 @@ function readingProblems(reading: PrinterReading): PrinterProblem[] {
 /**
  * 取得結果を「いまプリンターがどうなっているか」の粒度へ畳む。**純粋関数。テストはここに集中する。**
  */
-export function summarizePrinter(snapshot: MyRoomPrinterSnapshot, now: Date): PrinterStatus {
+export function summarizePrinter(snapshot: SekisoPrinterSnapshot, now: Date): PrinterStatus {
   const threshold = num(snapshot.staleThresholdSeconds) ?? DEFAULT_STALE_THRESHOLD_SECONDS;
   const freshness = judgeFreshness(snapshot, threshold, now);
   if (freshness === "never") return blankStatus(now, threshold, "never", []);
@@ -363,8 +363,8 @@ export function summarizePrinter(snapshot: MyRoomPrinterSnapshot, now: Date): Pr
   const measuredAt = isoTime(snapshot.lastMessageAt) ?? isoTime(snapshot.lastUpdateAt);
   const ageMinutes = measuredAt === null ? null : Math.round(minutesBetween(new Date(measuredAt), now));
 
-  // **現在値は myroom の `printer` からしか作らない。** 最後の値は `lastKnown` を優先し、AIDEの
-  // 数え直しで切れた場合（myroom はまだ `online` と言っている）だけ `printer` を最後の値として使う。
+  // **現在値は sekiso の `printer` からしか作らない。** 最後の値は `lastKnown` を優先し、AIDEの
+  // 数え直しで切れた場合（sekiso はまだ `online` と言っている）だけ `printer` を最後の値として使う。
   // 時刻が読めないものは値の出どころが分からないので、どちらにも渡さない。
   const source = fresh ? snapshot.printer : freshness === "unknown" ? null : (snapshot.lastKnown ?? snapshot.printer);
   const reading = source && measuredAt !== null ? readingOf(source, measuredAt) : null;
@@ -376,7 +376,7 @@ export function summarizePrinter(snapshot: MyRoomPrinterSnapshot, now: Date): Pr
     problems.push(...readingProblems(reading));
   }
 
-  const notes = ["myroom が集めている値をそのまま読んでいる。AIDE側では収集も保存もしていない。"];
+  const notes = ["sekiso が集めている値をそのまま読んでいる。AIDE側では収集も保存もしていない。"];
   if (!fresh) notes.push("鮮度が切れているため、現在の状態は返していない。");
 
   return {
@@ -414,7 +414,7 @@ function blankStatus(
   now: Date,
   threshold: number,
   freshness: PrinterFreshness,
-  unavailable: MyRoomFailure[],
+  unavailable: SekisoFailure[],
   overrides: { configured?: boolean; complete?: boolean; message?: string; note?: string } = {},
 ): PrinterStatus {
   const message = overrides.message ?? freshnessMessage(freshness, null);
@@ -440,20 +440,20 @@ function blankStatus(
 /** MCPツールから呼ばれる入口。設定を読み、取得し、畳む。 */
 export async function buildPrinterStatus(): Promise<PrinterStatus> {
   const now = new Date();
-  const config = await readMyRoomConfig();
+  const config = await readSekisoConfig();
   if (!config) {
     return blankStatus(
       now,
       DEFAULT_STALE_THRESHOLD_SECONDS,
       "unknown",
-      [{ source: "myroom", reason: "接続が設定されていない" }],
+      [{ source: "sekiso", reason: "接続が設定されていない" }],
       {
         configured: false,
         complete: false,
-        message: "myroom への接続が設定されていないため、プリンターの現在の状態は分からない。",
+        message: "sekiso への接続が設定されていないため、プリンターの現在の状態は分からない。",
         note:
-          "AIDE_MYROOM_TOKEN が設定されていないため、プリンターの状態を取得できない。" +
-          "設定するまでこのツールは何も答えられない（問題が無いという意味ではない）。",
+          "SEKISO_AIDE_DATA_TOKEN（IssueDeckの共有トークン）が取得できないため、プリンターの状態を取得できない。" +
+          "取得できるまでこのツールは何も答えられない（問題が無いという意味ではない）。",
       },
     );
   }
@@ -466,11 +466,11 @@ export async function buildPrinterStatus(): Promise<PrinterStatus> {
       now,
       DEFAULT_STALE_THRESHOLD_SECONDS,
       "unknown",
-      [{ source: "myroom", reason: describeFailure(cause) }],
+      [{ source: "sekiso", reason: describeFailure(cause) }],
       {
         complete: false,
-        message: "myroom から取得できなかったため、プリンターの現在の状態は分からない。",
-        note: "myroom からプリンターの状態を取得できなかった。値が古いのではなく、いまの状態が分からない。",
+        message: "sekiso から取得できなかったため、プリンターの現在の状態は分からない。",
+        note: "sekiso からプリンターの状態を取得できなかった。値が古いのではなく、いまの状態が分からない。",
       },
     );
   }

@@ -115,6 +115,15 @@ export const JOB_CATALOG = [
     // 24時間ごとで期限は7日。2回ぶん飛んでも切れないが、気づけるように36時間。
     staleAfterMinutes: 36 * 60,
   },
+  {
+    name: "mf-sync",
+    description:
+      "マネーフォワード MEの残高・保有銘柄・ポイント・負債・口座の最終更新と、当月と前月の明細を読み、キャッシュを更新する。" +
+      "手でログインした状態が置かれたホストだけがアクセスする。遮断・CAPTCHA・ログイン切れを検知したら、" +
+      "ログイン状態が置き直されるまで停止する。",
+    interval: "1日2回（8:10 / 20:10 JST）",
+    staleAfterMinutes: 18 * 60,
+  },
 ] as const satisfies readonly JobInfo[];
 
 export type JobName = (typeof JOB_CATALOG)[number]["name"];

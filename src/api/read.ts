@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { getSharedToken } from "../core/connectors/issue-deck/shared-tokens.ts";
 import { buildEtcTransactions } from "../core/views/etc-transactions.ts";
+import { buildMfSummary, buildMfTransactions } from "../core/views/money-mf.ts";
 import { buildMoneySummary } from "../core/views/money.ts";
 import {
   buildMoneyTransactions,
@@ -94,6 +95,16 @@ async function authorize(
  * **鮮度の判断は呼び出し側に委ねる**（`src/core/views/money.ts` と同じ方針）。
  */
 export async function handleMoneySummary(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await serveSummary(req, res, "GET /api/money/summary", () => buildMoneySummary());
+}
+
+/** MEの口は、認証も応答の扱いもZaim版と同じで中身だけが違う。 */
+async function serveSummary(
+  req: IncomingMessage,
+  res: ServerResponse,
+  label: string,
+  build: () => Promise<unknown>,
+): Promise<void> {
   // 認証の前にメソッドを見る。未対応のメソッドに401を返すと、
   // 呼び出し側が「鍵が違うのか叩き方が違うのか」を切り分けられない。
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -103,11 +114,11 @@ export async function handleMoneySummary(req: IncomingMessage, res: ServerRespon
     return;
   }
 
-  if (!(await authorize(req, res, "GET /api/money/summary"))) return;
+  if (!(await authorize(req, res, label))) return;
 
   // キャッシュが空でも200を返す。「まだ一度も取得していない」は状態であってエラーではなく、
   // empty / fetchedAt を見れば呼び出し側で区別できる（MCP側が isError:false にしているのと同じ理由）。
-  const summary = await buildMoneySummary();
+  const summary = await build();
   res
     .writeHead(200, {
       "Content-Type": "application/json; charset=utf-8",
@@ -190,6 +201,15 @@ function acceptsGzip(header: string | string[] | undefined): boolean {
  * - 鮮度は304でも分かるよう `X-AIDE-Fetched-At`・`X-AIDE-Age-Minutes`・`X-AIDE-Stale` ヘッダーでも返す
  */
 export async function handleMoneyTransactions(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await serveTransactions(req, res, "GET /api/money/transactions", buildMoneyTransactions);
+}
+
+async function serveTransactions(
+  req: IncomingMessage,
+  res: ServerResponse,
+  label: string,
+  build: typeof buildMoneyTransactions,
+): Promise<void> {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res
       .writeHead(405, { "Content-Type": "application/json; charset=utf-8", Allow: "GET, HEAD" })
@@ -197,7 +217,7 @@ export async function handleMoneyTransactions(req: IncomingMessage, res: ServerR
     return;
   }
 
-  if (!(await authorize(req, res, "GET /api/money/transactions"))) return;
+  if (!(await authorize(req, res, label))) return;
 
   const range = parseTransactionsRange(req.url);
   if (range && "error" in range) {
@@ -207,7 +227,7 @@ export async function handleMoneyTransactions(req: IncomingMessage, res: ServerR
     return;
   }
 
-  const transactions = await buildMoneyTransactions(range ? { range } : {});
+  const transactions = await build(range ? { range } : {});
   const etag = transactionsEtag(transactions);
   const headers: Record<string, string> = {
     "Cache-Control": "no-store",
@@ -232,6 +252,16 @@ export async function handleMoneyTransactions(req: IncomingMessage, res: ServerR
     return;
   }
   res.writeHead(200, { ...headers, "Content-Type": "application/json; charset=utf-8" }).end(json);
+}
+
+/** `GET /api/money/mf/summary`（マネーフォワード ME。aide#1113）。 */
+export async function handleMfSummary(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await serveSummary(req, res, "GET /api/money/mf/summary", () => buildMfSummary());
+}
+
+/** `GET /api/money/mf/transactions`（同上）。 */
+export async function handleMfTransactions(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await serveTransactions(req, res, "GET /api/money/mf/transactions", buildMfTransactions);
 }
 
 /**

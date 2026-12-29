@@ -42,7 +42,7 @@ export interface MoneyTransactionsRange {
 }
 
 /** 日付が期間に入るか（`YYYY-MM-DD` は文字列比較で順序が保たれる）。 */
-function inRange(date: string, range: MoneyTransactionsRange): boolean {
+export function inRange(date: string, range: MoneyTransactionsRange): boolean {
   if (range.from !== null && date < range.from) return false;
   if (range.to !== null && date > range.to) return false;
   return true;
@@ -54,7 +54,7 @@ function inRange(date: string, range: MoneyTransactionsRange): boolean {
  * `months` は asset-manager が「この月に無い明細は消えた」と判定する範囲なので、期間が月の途中で
  * 切れる月を残すと、範囲外で返さなかった明細を消えたと誤判定させる。途中で切れる月は落とす。
  */
-function monthWithinRange(month: string, range: MoneyTransactionsRange): boolean {
+export function monthWithinRange(month: string, range: MoneyTransactionsRange): boolean {
   const year = Number(month.slice(0, 4));
   const mon = Number(month.slice(4, 6));
   if (!Number.isInteger(year) || !Number.isInteger(mon) || mon < 1 || mon > 12) return false;

@@ -1993,32 +1993,35 @@ AIDEは内部APIを叩いて結果を分類するだけ（`src/core/connectors/m
 - kurashio 側の実装（認証・一意制約・rollback）・本番の稼働版・書込トークンの登録状況を照合した記録は
   [docs/kurashio-bills-integration.md](./docs/kurashio-bills-integration.md)
 
-## コネクタ: 3Dプリンター（myroom経由。#378）
+## コネクタ: 3Dプリンター（sekiso経由。#378・#1112）
 
 3Dプリンター（Bambu Lab A1 mini）の進捗・残り時間・完了・エラー。**AIDEはプリンターへ直接繋がない。**
-サブPCの常駐プロセスがLAN内のローカルMQTTから状態を集め、[myroom](https://github.com/guchi-apps/myroom)
-が正規化して内部API（`GET /api/internal/bambu/printer`）で返す（myroom#428）。AIDEはそれを
-`get_printer_status` へ畳み、異常（停止・エラー）を Discord へ通知する。Bambu のシリアル番号・アクセスコード・
-ホストは**myroomのサブPC側にしか無く、AIDEは持たない**。
+サブPCの常駐プロセスがLAN内のローカルMQTTから状態を集め、[sekiso](https://github.com/guchi-apps/sekiso)
+が正規化して内部API（`GET /api/internal/printer`）で返す。AIDEはそれを `get_printer_status` へ畳む。
+Bambu のシリアル番号・アクセスコード・ホストは**sekiso の収集側にしか無く、AIDEは持たない**。
+手持ちのフィラメント（スプール）の在庫は、汎用の読み取り中継の `query_data`（`app: sekiso`・
+`source: filament_spools`）で読む。
+
+異常（停止・エラー）の通知（`printer-watch`）だけは、まだクラシオ（kurashio。旧 myroom）の内部API
+（`GET /api/internal/bambu/printer`）を読む。sekiso が端末への通知を引き継いだら（guchi-apps/sekiso#9 が本番に出て
+端末を登録したら）、sekiso を読むようには直さず通知ごとやめる（同じ停止・エラーを二重に届けない）。
 
 ```
-src/core/connectors/myroom/index.ts   fetchPrinterState（room-state と同じ通信・同じ AIDE_MYROOM_TOKEN）
+src/core/connectors/sekiso/index.ts   fetchPrinterState（get_printer_status の取得元）
 src/core/views/printer.ts             正規化と鮮度判定（summarizePrinter は純粋関数。テストはここ）
 src/mcp/tools/printer.ts              get_printer_status
-src/worker/jobs/printer-watch.ts      状態遷移の見張り（2分ごと）
+src/worker/jobs/printer-watch.ts      状態遷移の見張り（2分ごと。クラシオを読む）
 src/worker/printer-notify.ts          遷移の判定（decidePrinterEvents）と通知本文
 deploy/systemd/aide-printer-watch.*   サブPCの systemd timer
 ```
 
-### 読んでいる応答（myroom `bambu.build_response()`）
+### 読んでいる応答（sekiso `buildReadResponse()`）
 
-#378 の着手時点では myroom#428 が計画段階で、AIDE は `room-state` の流儀で `/api/internal/printer-state` を
-期待する形として先に決めていた。**myroom はパスも形も別に実装した（myroom#428 → #430）ため、AIDE 側を
-myroom の実装に合わせ直した（#401）。** 型は `src/core/connectors/myroom/types.ts` の `MyRoomPrinterSnapshot`。
-正本は myroom の `backend/bambu.py`（`build_response()` と `build_snapshot()`）。
+項目名はクラシオの `bambu.build_response()` と同じ。型は `src/core/connectors/sekiso/types.ts` の
+`SekisoPrinterSnapshot`。正本は sekiso の `src/lib/printer/state.ts`。
 
 ```jsonc
-// GET /api/internal/bambu/printer  （Authorization: Bearer <AIDE_MYROOM_TOKEN>）
+// GET /api/internal/printer  （Authorization: Bearer <SEKISO_AIDE_DATA_TOKEN>）
 {
   "fetchedAt": "2026-09-21T12:00:00+09:00",
   "staleThresholdSeconds": 180,       // 収集が止まったとみなす秒数（無ければAIDEは180秒）
@@ -2051,24 +2054,22 @@ AIDE が畳むときの読み方:
 - **現在値は `printer` からしか作らない。`lastKnown` を現在値として読むことはしない。** 読むと、電源が
   切れる前の「完了」や古い進捗から、いま完了したと誤検知する
 - 値の時刻（`measuredAt`・`lastKnown.asOf`）は `lastMessageAt`（無ければ `lastUpdateAt`）。終了予測は
-  myroom の `estimatedFinishAt` を使い、無ければその時刻＋残り時間から求める
-- エラーは `printError` と、`severity` が `fatal`・`serious` の HMS だけを数える（myroom の通知と同じ線引き。
+  sekiso の `estimatedFinishAt` を使い、無ければその時刻＋残り時間から求める
+- エラーは `printError` と、`severity` が `fatal`・`serious` の HMS だけを数える（sekiso の通知と同じ線引き。
   `common`・`info` で「エラーが発生」と鳴らさない）
 - AMS Lite はユニットをまたいでスロットを1列に並べる（A1 mini の AMS Lite は1台）
 
-読み取り専用の内部APIで、`room-state` と同じ `INTERNAL_API_KEY`（AIDE側は `AIDE_MYROOM_TOKEN`）で通る。
-新しい資格情報も環境変数も足していない。**未実装のバージョンに対しては404が返り、ツールは
-「内部APIが未実装のバージョン」を `unavailable` に入れて返す**（例外にしない）。
+トークンは issue-deck の共有トークン `SEKISO_AIDE_DATA_TOKEN` を実行時に取る（環境変数には置かない）。
+接続先の既定は `https://sekiso.gucchii.com`（差し替えは `AIDE_SEKISO_URL`）。**相手が401・503・404を返しても
+ツールは例外にせず、理由を `unavailable` に入れて返す。**
 
 ### 鮮度：古い値を現在の状態として答えない
 
-プリンターは電源を切れば黙って消える。myroom が最後に受け取った「印刷中 75%」をそのまま返すと、
+プリンターは電源を切れば黙って消える。sekiso が最後に受け取った「印刷中 75%」をそのまま返すと、
 電源が切れた後も「まだ印刷中で、あと12分」と答え続ける。**ツールは必ず鮮度を返し、`fresh` でない
 ときは現在の値（`printer`）を空にする。**
 
-| `freshness` | 意味 | `printer` | `lastKnown` |
-|---|---|---|---|
-| `freshness` | myroom の `connection` | 意味 | `printer` | `lastKnown` |
+| `freshness` | sekiso の `connection` | 意味 | `printer` | `lastKnown` |
 |---|---|---|---|---|
 | `fresh` | `online` | プリンターに繋がっていて、収集からの最終受信がしきい値以内 | **入る** | なし |
 | `stale` | `collector_stale` | 収集からの受信が途絶えている（サブPCの常駐停止・ネットワーク断） | null | 最後に確認できた値（`asOf` 付き） |
@@ -2081,7 +2082,7 @@ AIDE が畳むときの読み方:
 - **`lastKnown` には残り時間・終了予測・温度を入れない。** 時間が経てば意味を失い、現在値と読み違えやすい。
   入れるのは状態・ジョブ名・進捗・エラーだけで、`asOf`（その時刻時点の値）を必ず添える
 - 完了・待機・失敗では `remainingMinutes` / `estimatedEndAt` を返さない（「あと何分」の材料にしない）
-- `complete: false` は「取得そのものができていない」（myroom未対応・トークン不一致・未設定）で、
+- `complete: false` は「取得そのものができていない」（sekiso未対応・トークン不一致・未取得）で、
   プリンターが止まっていることとは別。どちらも例外にはせず、理由を添えて状態として返す
 
 **キャッシュを挟まない。** 進捗も完了も鮮度そのものが価値で、ジョブ間隔ぶん古くなると「終わったか」に
@@ -2132,25 +2133,20 @@ Gmail呼び出しは `GmailInbox.watch`（`gmail-inbox/client.ts`）。
 ### 認証情報を出さない
 
 - **接続情報（ホスト・シリアル番号・アクセスコード）は型に宣言していない。** 正規化は列挙した項目だけを
-  写すため、myroom が誤って余計な項目を返しても、応答・ログ・通知には出ない（`printer.test.ts`）
+  写すため、相手が誤って余計な項目を返しても、応答・ログ・通知には出ない（`printer.test.ts`）
 - 文字列は長さを切り詰める（ジョブ名120・エラー本文200など）
 - 失敗理由はHTTPステータスと例外の種別まで丸める（既存のmyroomコネクタと同じ。例外の `message` にはURLが載る）
-- トークン（`AIDE_MYROOM_TOKEN`）は応答・ログ・通知に出さない
+- トークン（`SEKISO_AIDE_DATA_TOKEN`・`AIDE_MYROOM_TOKEN`）は応答・ログ・通知に出さない
 
 ### 設定とリリース順
 
-`printer-watch` は**サブPCで動き、myroom の公開URLを読む**（VPSの `127.0.0.1` には届かない）。
-ツール（`get_printer_status`）はVPSのサーバーが読むので、既定のlocalhostのままでよい。
-
 | 場所 | 設定 |
 |---|---|
-| VPS（サーバー） | 追加なし。既存の `AIDE_MYROOM_TOKEN` をそのまま使う |
-| サブPCの `~/apps/aide/.env` | `AIDE_MYROOM_URL`（myroom の公開URL。`https://myroom.gucchii.com`）・`AIDE_MYROOM_TOKEN`（myroom の `INTERNAL_API_KEY` と同じ値）・`AIDE_DISCORD_WEBHOOK_URL`（既存） |
+| VPS（サーバー。`get_printer_status`） | 追加なし。共有トークンAPIから `SEKISO_AIDE_DATA_TOKEN` を取る |
+| サブPCの `~/apps/aide/.env`（`printer-watch`） | `AIDE_MYROOM_URL`（クラシオの公開URL。`https://myroom.gucchii.com`）・`AIDE_MYROOM_TOKEN`・`AIDE_DISCORD_WEBHOOK_URL`（既存） |
 
-**リリース順は myroom#428 が先。** myroom が `main` で `bambu/printer` を返す状態（v4.18.0 以降）で、
-かつ AIDE の #401 が `main` へ出てから、サブPCの `.env` を設定し、`aide-printer-watch.timer` を有効にする
-（guchi-apps/subpc#108）。順序が逆だと、ツールは「内部APIが未実装」を返すだけで壊れないが、`printer-watch` は404で失敗し続ける
-（[ジョブ失敗の通知](#ジョブ失敗の通知)が6時間に1回まで送る）。
+**`get_printer_status` の sekiso への切り替え（#1112）は、クラシオから sekiso への切り替え作業
+（guchi-apps/sekiso#40）の直後に本番へ出す。** 先に出すと sekiso に状態が届いておらず `never` になる。
 
 **ユニットの配置と有効化はサブPCのリポジトリ（`guchi-apps/subpc`）の `setup.sh` が持つ**
 （`SYSTEMD_USER_UNITS` に `aide-printer-watch.timer` を足す。手で `cp` しない。[systemdユニット](#systemdユニット)）。
@@ -3139,6 +3135,36 @@ curl -s -H "Authorization: Bearer $AIDE_READ_SECRET" http://127.0.0.1:3114/api/m
 - **鮮度は304でも分かるよう、ヘッダーでも返す。** `X-AIDE-Fetched-At`（キャッシュが空なら付かない）・
   `X-AIDE-Age-Minutes`（同）・`X-AIDE-Stale`
 - 「前回以降に変わった明細だけ」を返す `?since=` は、明細ごとの変更時刻と削除の記録が要るため入れていない
+
+### マネーフォワード ME（aide#1113）
+
+Zaimと併用する取得元。**Zaimの取得と `/api/money/*` の既存の口は変えない。** 認証は `AIDE_READ_SECRET` で、
+公開URLからは `/api/money` と同じ遮断の内側にある。
+
+| エンドポイント | 内容 |
+|---|---|
+| `GET /api/money/mf/summary` | 預金・電子マネー、負債（マイナス）、保有銘柄、ポイント、口座の最終取得 |
+| `GET /api/money/mf/transactions` | 当月と前月の明細（`?from=&to=`・`ETag`・gzip は `/api/money/transactions` と同じ） |
+
+- **Zaim版との違い**: `balances` は証券口座の合計を含まない（証券は `holdings`）。振替の `account` / `toAccount` は
+  画面の並びのままで向きは未確認。負債の残高が有料会員向けに伏せられているときは、`balances` に入れず
+  `unavailable: ["liabilities"]` を返す
+- **欠けた一覧は返さない**: 1行でも読めないか、読めた資産の合計が画面の「資産の内訳」と合わなければ、残高は
+  更新せず前回分を残す。前月の明細だけ読めなかった場合は `failedMonths` に出る
+- **巡回**: worker の `mf-sync`（1日2回。`deploy/systemd/aide-mf-sync.timer`）。口座の更新ボタンは押さない
+- **停止**: 403・429・CAPTCHA・ログイン切れを検知すると `data/mf/stopped.json` を残して通知し（1回だけ）、
+  **ログイン状態のファイルを置き直すまでアクセスしない**。自動ログインはしない
+- **Mac mini にはジョブを入れていない**（ログイン状態がサブPCにしか無いため）
+
+#### ログイン状態を置く
+
+1. 画面のある端末の aide のチェックアウトで `node src/core/connectors/moneyforward/scripts/login.mjs` を実行し、
+   メールアドレスとパスワードでログインして Enter（Playwright と Chromium が要る。コネクタ: Zaim を参照）
+2. できた `data/mf/storage-state.json` をサブPCの `~/apps/aide/data/mf/` へ置く（`mkdir -m 700` のうえ、ファイルは `600`）。
+   置き直すと停止は自動で解除される
+
+**中身はCookieそのもの。** 中身を表示・共有しない。自動操作はMEの規約の禁止事項に当たる可能性があり、
+利用停止のリスクを承知のうえで使う。
 
 #### ETCの利用明細だけを返す口（`GET /api/money/etc-transactions`・#1068）
 
