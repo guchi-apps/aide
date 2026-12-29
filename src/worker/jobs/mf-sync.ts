@@ -67,10 +67,10 @@ export async function runMfSync(deps: MfFetchDeps = defaultMfFetchDeps()): Promi
   try {
     raw = await fetchMoneyForward(deps);
   } catch (cause) {
-    // 止めた回も、アクセスせずに見送る回も送る。停止以外の失敗では前の状態を残す
-    if (cause instanceof Error && isMfStopped(cause.message)) {
-      await publishStop({ stopped: await readMfStop(deps.block) });
-    }
+    // 止めた回も、アクセスせずに見送る回も送る。停止以外の失敗まで来た回は停止中ではないので、解除を送る
+    // （置き直した直後の回が通信断などで失敗しても、前の停止状態を残さない）
+    const stopped = cause instanceof Error && isMfStopped(cause.message) ? await readMfStop(deps.block) : null;
+    await publishStop({ stopped });
     throw cause;
   }
   if (raw === null) return "マネーフォワード MEのログイン状態が無いため見送り（アクセスしていません）";

@@ -78,7 +78,7 @@ Xcode でビルドして iPhone / iPad へ入れ直します。Mac mini で直�
 ### バージョン（`MARKETING_VERSION`）の同期
 
 `MARKETING_VERSION` は AIDE のバージョン（ルートの `package.json`）と常に同じ値にします。
-リリースのバンプPR（`release-develop-to-main.yml` の `bump-command`）が `scripts/sync-version.mjs` を呼んで
+リリースのバンプPR（`.github/workflows/release-flow-version.yml` の `bump-command`）が `scripts/sync-version.mjs` を呼んで
 自動で揃えるので、手では書き換えません。ずれていると CI（`check-consistency.mjs`）が止めます。
 
 ### Linux（subpc）でできる確認

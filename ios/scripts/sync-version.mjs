@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // XcodeプロジェクトのMARKETING_VERSIONを、ルートのpackage.jsonのversionに合わせる（#525）。
-// release-develop-to-main.yml のバンプPR作成時（bump-command）から自動で呼ばれ、developへ
-// マージされた時点で常に一致させる。カレントディレクトリに依存せず動く。
+// release-flow-version.yml の版上げ（bump-command）から自動で呼ばれ、リリースのコミットで
+// 常に一致させる。カレントディレクトリに依存せず動く。
 //
 //   node ios/scripts/sync-version.mjs
 

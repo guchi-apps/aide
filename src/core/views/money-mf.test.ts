@@ -46,3 +46,22 @@ test("停止すると未取得でも stopped を返し、置き直して取得�
   assert.deepEqual((await readCache(MF_STOP_CACHE_KEY))?.data, { stopped: null });
   assert.equal((await buildMfSummary()).stopped, null);
 });
+
+test("置き直した後の回が停止以外で失敗しても、stopped は残らない", async () => {
+  const state = join(dir, "storage-state-retry.json");
+  await writeFile(state, "{}");
+  const block = createZaimReloginBlock(state, { fileName: "stopped-retry.json" });
+  const failing = (stderr: string) => ({
+    block,
+    exec: async () => {
+      throw Object.assign(new Error("Command failed"), { stderr });
+    },
+  });
+
+  await assert.rejects(runMfSync(failing("MF_STOP: ログインが切れています\n")), /MF_STOPPED/);
+  assert.ok((await buildMfSummary()).stopped);
+
+  await writeFile(state, '{"cookies":[]}');
+  await assert.rejects(runMfSync(failing("Error: net::ERR_CONNECTION_RESET\n")), /ERR_CONNECTION_RESET/);
+  assert.equal((await buildMfSummary()).stopped, null);
+});
