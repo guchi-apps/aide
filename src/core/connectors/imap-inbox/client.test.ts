@@ -483,3 +483,85 @@ describe("parseMime", () => {
     assert.equal(decodeMimeWords("=?UTF-8?Q?a_b?= =?UTF-8?Q?c?="), "a bc");
   });
 });
+
+describe("同時接続の上限とログインのやり直し（#1127）", () => {
+  const id = encodeMessageId("INBOX", 7, 10);
+  const timing = { slotWaitMs: 1_000, loginRetryMs: 0 };
+  // 枠はアカウントごとにプロセスで共有するので、テストごとに別のアカウントにする。
+  const account = (user: string): ImapCredentials => ({ ...credentials, user });
+
+  async function open(user: string, createSession: () => ImapSession, over: Partial<typeof timing> = {}) {
+    const inbox = await ImapInbox.connect({ credentials: account(user), createSession, timing: { ...timing, ...over } });
+    assert.ok(inbox.ok);
+    return inbox.value;
+  }
+
+  it("何件も同時にアーカイブしても、開く接続は4本まで。すべて成功する", async () => {
+    let now = 0;
+    let max = 0;
+    const inbox = await open("many@example.com", () => {
+      const { session } = fakeSession();
+      return {
+        ...session,
+        async connect() {
+          max = Math.max(max, ++now);
+          await new Promise((resolve) => setTimeout(resolve, 2));
+        },
+        async logout() {
+          now--;
+        },
+      };
+    });
+    const results = await Promise.all(Array.from({ length: 50 }, () => inbox.archive(id)));
+    assert.ok(results.every((r) => r.ok));
+    assert.equal(max, 4);
+    assert.equal(now, 0);
+  });
+
+  it("空きを待ちきれなければ failed。空いた後はまた使える", async () => {
+    let finish = () => {};
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    const inbox = await open("slow@example.com", () => ({ ...fakeSession().session, connect: () => gate }), { slotWaitMs: 5 });
+    const running = Array.from({ length: 4 }, () => inbox.archive(id));
+    const refused = await inbox.archive(id);
+    assert.equal(!refused.ok && refused.kind, "failed");
+    finish();
+    assert.ok((await Promise.all(running)).every((r) => r.ok));
+    assert.ok((await inbox.archive(id)).ok);
+  });
+
+  it("本文の取得が並んでいても、一覧と操作を先に通す", async () => {
+    const order: string[] = [];
+    const inbox = await open("order@example.com", () => fakeSession().session);
+    const gets = Array.from({ length: 20 }, () => inbox.get(id).then(() => order.push("get")));
+    await Promise.all([...gets, inbox.archive(id).then(() => order.push("archive"))]);
+    assert.ok(order.indexOf("archive") < 10, `archive は ${order.indexOf("archive")} 番目`);
+  });
+
+  it("混雑の断りは1回だけやり直し、続けば failed", async () => {
+    const busy = { authenticationFailed: true, serverResponseCode: "ALERT", response: "Too many simultaneous connections." };
+    let n = 0;
+    const once = await open("busy1@example.com", () => fakeSession(n++ === 0 ? { connectError: busy } : {}).session);
+    assert.ok((await once.archive(id)).ok);
+    assert.equal(n, 2);
+
+    n = 0;
+    const always = await open("busy2@example.com", () => (n++, fakeSession({ connectError: busy }).session));
+    const result = await always.archive(id);
+    assert.equal(!result.ok && result.kind, "failed");
+    assert.equal(n, 2);
+  });
+
+  it("パスワードの誤りは繰り返さず unauthorized", async () => {
+    for (const error of [
+      { authenticationFailed: true, serverResponseCode: "AUTHENTICATIONFAILED", response: "Invalid credentials" },
+      { authenticationFailed: true, serverResponseCode: "ALERT", response: "Application-specific password required" },
+    ]) {
+      let n = 0;
+      const inbox = await open("wrong@example.com", () => (n++, fakeSession({ connectError: error }).session));
+      const result = await inbox.archive(id);
+      assert.equal(!result.ok && result.kind, "unauthorized");
+      assert.equal(n, 1);
+    }
+  });
+});

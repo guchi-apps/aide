@@ -1,4 +1,5 @@
-import { fetchAccessToken, type GmailCredentials } from "../image-mail/gmail.ts";
+import { fetchAccessToken, type GmailCredentials, type TokenOutcome } from "../image-mail/gmail.ts";
+import { Slots } from "../mail-slots.ts";
 import {
   describeAttachment,
   findAttachmentPart,
@@ -157,30 +158,123 @@ export interface MailInbox {
   archive(id: string): Promise<GmailResult<void>>;
 }
 
+/** 混雑で断られたときの待ち（ミリ秒）。要素の数だけやり直す（#1127）。 */
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
+/** つないでからこの時間を過ぎたら、もうやり直さない。Morrowの待ち時間（25秒）に収めるため。 */
+const RETRY_WINDOW_MS = 10_000;
+/** Gmail APIへ同時に出す数の上限（要求をまたいで数える）と、空きを待つ上限。 */
+const MAX_CONCURRENT_REQUESTS = 10;
+const SLOT_WAIT_MS = 12_000;
+/** アクセストークンは、期限のこの時間前に取り直す。 */
+const TOKEN_MARGIN_MS = 5 * 60_000;
+
+/**
+ * リフレッシュトークン1つぶんの、使い回すログイン情報（#1127）。**メモリにだけ持つ**（`data/`・ログには書かない）。
+ * 操作のたびにトークンと持ち主を取り直すと、続けてアーカイブしたときにGmailの呼び出しが膨らむため。
+ */
+export interface GmailSession {
+  accessToken: string | null;
+  expiresAt: number;
+  /** 持ち主のメールアドレス。トークンを取り直したら確かめ直す。 */
+  owner: string | null;
+  /** 取得中のトークン。同時に来た呼び出しは相乗りする。 */
+  pending: Promise<TokenOutcome> | null;
+  slots: Slots;
+}
+
+const sharedSessions = new Map<string, GmailSession>();
+
 export interface GmailInboxDeps {
   fetchImpl?: typeof fetch;
   credentials?: GmailCredentials | null;
+  /** 使い回すログイン情報の置き場（テスト用）。`fetchImpl` を差し替えたときは、省略すると使い回さない。 */
+  sessions?: Map<string, GmailSession>;
+  /** やり直しまでの待ち（テスト用）。 */
+  sleep?: (ms: number) => Promise<void>;
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
+function sessionFor(sessions: Map<string, GmailSession>, credentials: GmailCredentials): GmailSession {
+  const key = `${credentials.clientId}\n${credentials.refreshToken}`;
+  let session = sessions.get(key);
+  if (!session) {
+    session = { accessToken: null, expiresAt: 0, owner: null, pending: null, slots: new Slots(MAX_CONCURRENT_REQUESTS) };
+    sessions.set(key, session);
+  }
+  return session;
+}
+
+/** 使えるトークンがあればそれを、無ければ取り直して返す。 */
+async function accessTokenFor(
+  session: GmailSession,
+  credentials: GmailCredentials,
+  fetchImpl: typeof fetch,
+): Promise<TokenOutcome> {
+  if (session.accessToken && Date.now() < session.expiresAt) {
+    return { ok: true, accessToken: session.accessToken, expiresInSec: (session.expiresAt - Date.now()) / 1000 };
+  }
+  session.pending ??= fetchAccessToken(credentials, fetchImpl)
+    .then((token) => {
+      session.owner = null;
+      session.accessToken = token.ok ? token.accessToken : null;
+      session.expiresAt = token.ok ? Date.now() + token.expiresInSec * 1000 - TOKEN_MARGIN_MS : 0;
+      return token;
+    })
+    .finally(() => {
+      session.pending = null;
+    });
+  return session.pending;
+}
+
+/** Gmailのエラー応答。`reason` は機械向けの短い語（`rateLimitExceeded` など）で、ログに出してよい。 */
+interface GmailApiError {
+  message: string;
+  reason: string;
+}
+
+async function readApiError(response: Response): Promise<GmailApiError> {
   try {
-    const parsed = JSON.parse(await response.text()) as { error?: { message?: unknown } };
+    const parsed = JSON.parse(await response.text()) as {
+      error?: { message?: unknown; status?: unknown; errors?: { reason?: unknown }[] };
+    };
     const message = parsed.error?.message;
-    return typeof message === "string" && message ? `: ${message.slice(0, 200)}` : "";
+    const reason = parsed.error?.errors?.[0]?.reason ?? parsed.error?.status;
+    return {
+      message: typeof message === "string" ? message.slice(0, 200) : "",
+      reason: typeof reason === "string" && /^[A-Za-z_]{1,40}$/.test(reason) ? reason : "",
+    };
   } catch {
-    return "";
+    return { message: "", reason: "" };
   }
 }
 
-/** 1リクエスト（画面の1回の表示・1回の操作）の間だけ使うクライアント。アクセストークンはその間だけ持つ。 */
+/** 混雑による断りか。Gmailは権限不足と同じ403でも返すので、理由で見分ける（#1127）。 */
+function isRateLimited(status: number, reason: string): boolean {
+  if (status === 429) return true;
+  return status === 403 && ["rateLimitExceeded", "userRateLimitExceeded", "RESOURCE_EXHAUSTED"].includes(reason);
+}
+
+/** 1リクエスト（画面の1回の表示・1回の操作）の間だけ使うクライアント。ログイン情報は `GmailSession` で使い回す。 */
 export class GmailInbox implements MailInbox {
   readonly kind = "gmail" as const;
   readonly supportsLabels = true;
   private readonly fetchImpl: typeof fetch;
-  private readonly accessToken: string;
+  private readonly credentials: GmailCredentials;
+  private readonly session: GmailSession;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly retryUntil = Date.now() + RETRY_WINDOW_MS;
+  private accessToken: string;
 
-  private constructor(fetchImpl: typeof fetch, accessToken: string) {
+  private constructor(
+    fetchImpl: typeof fetch,
+    credentials: GmailCredentials,
+    session: GmailSession,
+    sleep: (ms: number) => Promise<void>,
+    accessToken: string,
+  ) {
     this.fetchImpl = fetchImpl;
+    this.credentials = credentials;
+    this.session = session;
+    this.sleep = sleep;
     this.accessToken = accessToken;
   }
 
@@ -190,49 +284,91 @@ export class GmailInbox implements MailInbox {
       return { ok: false, kind: "unconfigured", reason: "Gmailの読み取り用の資格情報が設定されていません" };
     }
     const fetchImpl = deps.fetchImpl ?? fetch;
-    const token = await fetchAccessToken(credentials, fetchImpl);
+    const session = sessionFor(deps.sessions ?? (deps.fetchImpl ? new Map() : sharedSessions), credentials);
+    const token = await accessTokenFor(session, credentials, fetchImpl);
     if (!token.ok) return { ok: false, kind: token.kind, reason: token.reason };
-    return { ok: true, value: new GmailInbox(fetchImpl, token.accessToken) };
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    return { ok: true, value: new GmailInbox(fetchImpl, credentials, session, sleep, token.accessToken) };
   }
 
+  /** 1回呼ぶ。混雑の断りは待ってから、期限前に無効になったトークンは取り直してから、やり直す（#1127）。 */
   private async request<T>(
     path: string,
     init: { method?: string; body?: unknown; withDetail?: boolean } = {},
   ): Promise<GmailResult<T>> {
+    let renewed = false;
+    for (let attempt = 0; ; ) {
+      const used = this.accessToken;
+      const release = await this.session.slots.acquire(SLOT_WAIT_MS);
+      if (!release) return { ok: false, kind: "failed", reason: "Gmail APIの空きを待ちきれませんでした" };
+      // やり直しを待つ間は枠を空けておく。
+      const { result, rateLimited, tokenRejected } = await this.requestOnce<T>(path, init, used).finally(release);
+      if (tokenRejected && !renewed) {
+        renewed = true;
+        // 並んで走る別の呼び出しが先に取り直していれば、捨てずにそれを使う。
+        if (this.session.accessToken === used) this.session.accessToken = null;
+        const token = await accessTokenFor(this.session, this.credentials, this.fetchImpl);
+        if (!token.ok) return { ok: false, kind: token.kind, reason: token.reason };
+        this.accessToken = token.accessToken;
+        continue;
+      }
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (!rateLimited || delay === undefined || Date.now() + delay > this.retryUntil) return result;
+      attempt++;
+      // 同時に断られた呼び出しが、また同時に送り直さないようにずらす。
+      await this.sleep(delay * (0.75 + Math.random() * 0.5));
+    }
+  }
+
+  private async requestOnce<T>(
+    path: string,
+    init: { method?: string; body?: unknown; withDetail?: boolean },
+    accessToken: string,
+  ): Promise<{ result: GmailResult<T>; rateLimited?: boolean; tokenRejected?: boolean }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const response = await this.fetchImpl(`${API}${path}`, {
         method: init.method ?? "GET",
         headers: {
-          authorization: `Bearer ${this.accessToken}`,
+          authorization: `Bearer ${accessToken}`,
           ...(init.body === undefined ? {} : { "content-type": "application/json" }),
         },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: controller.signal,
       });
       if (!response.ok) {
-        const kind: GmailFailureKind =
-          response.status === 401 || response.status === 403
+        const error = await readApiError(response);
+        const rateLimited = isRateLimited(response.status, error.reason);
+        const kind: GmailFailureKind = rateLimited
+          ? "failed"
+          : response.status === 401 || response.status === 403
             ? "unauthorized"
             : response.status === 404
               ? "not_found"
               : "failed";
         // 失敗の理由（Pub/Subの権限不足など）が要る呼び出しだけ、Googleが返したメッセージを添える。
         // 本文はメールの内容を含まないエラー応答なので、ログに残してよい。
-        const detail = init.withDetail ? await readErrorMessage(response) : "";
-        return { ok: false, kind, reason: `Gmail APIがエラーを返しました（${response.status}）${detail}` };
+        const detail = init.withDetail && error.message ? `: ${error.message}` : "";
+        const code = error.reason ? `${response.status} ${error.reason}` : String(response.status);
+        return {
+          result: { ok: false, kind, reason: `Gmail APIがエラーを返しました（${code}）${detail}` },
+          rateLimited,
+          tokenRejected: response.status === 401,
+        };
       }
       // batchModify は本文の無い 204 を返す。
-      if (response.status === 204) return { ok: true, value: undefined as T };
+      if (response.status === 204) return { result: { ok: true, value: undefined as T } };
       const text = await response.text();
-      return { ok: true, value: (text ? JSON.parse(text) : undefined) as T };
+      return { result: { ok: true, value: (text ? JSON.parse(text) : undefined) as T } };
     } catch (cause) {
       const aborted = cause instanceof Error && cause.name === "AbortError";
       return {
-        ok: false,
-        kind: "failed",
-        reason: aborted ? "Gmail APIがタイムアウトしました" : "Gmail APIへ接続できませんでした",
+        result: {
+          ok: false,
+          kind: "failed",
+          reason: aborted ? "Gmail APIがタイムアウトしました" : "Gmail APIへ接続できませんでした",
+        },
       };
     } finally {
       clearTimeout(timeout);
@@ -241,12 +377,14 @@ export class GmailInbox implements MailInbox {
 
   /** 認可したGmailアカウントのメールアドレス。持ち主のメールアドレスとして応答に載せ、Morrow側で本人かを照合するのに使う。 */
   async profileEmail(): Promise<GmailResult<string>> {
+    if (this.session.owner && this.session.accessToken === this.accessToken) return { ok: true, value: this.session.owner };
     const result = await this.request<{ emailAddress?: string }>("/profile");
     if (!result.ok) return result;
     const email = result.value?.emailAddress;
     if (typeof email !== "string" || !email) {
       return { ok: false, kind: "failed", reason: "Gmailのプロフィール応答が不正です" };
     }
+    if (this.session.accessToken === this.accessToken) this.session.owner = email;
     return { ok: true, value: email };
   }
 
