@@ -1,5 +1,4 @@
 import { getSharedToken } from "../issue-deck/shared-tokens.ts";
-import type { SekisoPrinterSnapshot } from "../sekiso/types.ts";
 import type { MyRoomSnapshot } from "./types.ts";
 
 /**
@@ -90,13 +89,4 @@ async function getInternal<T>(config: MyRoomConfig, path: string): Promise<T> {
  */
 export async function fetchRoomState(config: MyRoomConfig): Promise<MyRoomSnapshot> {
   return getInternal<MyRoomSnapshot>(config, "/api/internal/room-state");
-}
-
-/**
- * クラシオの3Dプリンターの状態を1回で取得する。**使うのは `printer-watch`（停止・エラーの通知）だけ。**
- * `get_printer_status` は sekiso を読む（#1112）。sekiso が通知を引き継いだら、通知ごと消す。
- * 同じ `AIDE_MYROOM_TOKEN`（読み取り専用の内部API）で通る（guchi-apps/aide#378・myroom#428）。
- */
-export async function fetchPrinterState(config: MyRoomConfig): Promise<SekisoPrinterSnapshot> {
-  return getInternal<SekisoPrinterSnapshot>(config, "/api/internal/bambu/printer");
 }
