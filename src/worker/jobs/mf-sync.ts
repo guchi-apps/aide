@@ -1,0 +1,75 @@
+import { type MfFetchDeps, fetchMoneyForward } from "../../core/connectors/moneyforward/fetch.ts";
+import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfRange } from "../../core/connectors/moneyforward/parse.ts";
+import type { MfMoneyEntry, MfMoneyList, MfRawScrapeResult } from "../../core/connectors/moneyforward/types.ts";
+import { publish } from "../sink.ts";
+
+/** キャッシュのキー。参照側（ビュー）と受け口（`api/ingest.ts`）と共有する。 */
+export const MF_CACHE_KEY = "mf-snapshot";
+export const MF_MONEY_CACHE_KEY = "mf-money-snapshot";
+
+/** `YYYY-MM-DD` の期間から、その月の呼び名（終わりの日の `YYYYMM`）。 */
+const monthOf = (date: string): string => date.slice(0, 7).replace("-", "");
+
+/** 当月が読めなければ例外。前月だけの失敗は `failedMonths` に残す。 */
+export function buildMfMoneyList(raw: MfRawScrapeResult): MfMoneyList {
+  const [current, previous] = raw.months;
+  if (!current) throw new Error("当月の明細がありません");
+  const entries: MfMoneyEntry[] = buildMfEntries(current);
+  const ranges = [parseMfRange(current.range)];
+  const previousStart = new Date(`${ranges[0]!.from}T00:00:00Z`);
+  previousStart.setUTCDate(previousStart.getUTCDate() - 1);
+  const previousMonth = monthOf(previousStart.toISOString().slice(0, 10));
+
+  let failure = raw.previousError;
+  if (previous) {
+    try {
+      const range = parseMfRange(previous.range);
+      if (range.to >= ranges[0]!.from) throw new Error("前月へ切り替わっていません");
+      entries.unshift(...buildMfEntries(previous));
+      ranges.unshift(range);
+    } catch (cause) {
+      failure = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  return {
+    entries,
+    months: coveredMonths(ranges),
+    requestedMonths: [previousMonth, monthOf(ranges.at(-1)!.to)],
+    failedMonths: ranges.length < 2 ? [{ month: previousMonth, reason: failure ?? "読めませんでした" }] : [],
+  };
+}
+
+/**
+ * マネーフォワード MEの残高と明細を巡回してキャッシュへ送る。
+ *
+ * **残高と明細は別々に組み立てる。** 片方が読めなくても、読めた方は送ってからジョブを失敗にする
+ * （読めなかった方は前回のキャッシュが残り、欠けた一覧で上書きしない）。
+ */
+export async function runMfSync(deps?: MfFetchDeps): Promise<string> {
+  const raw = await fetchMoneyForward(deps);
+  if (raw === null) return "マネーフォワード MEのログイン状態が無いため見送り（アクセスしていません）";
+
+  const failures: string[] = [];
+  const messages: string[] = [];
+  try {
+    const snapshot = buildMfSnapshot(raw.balances, new Date());
+    await publish(MF_CACHE_KEY, "mf", snapshot);
+    messages.push(
+      `残高 ${snapshot.balances.length}・銘柄 ${snapshot.holdings.length}・ポイント ${snapshot.points.length} 件` +
+        (snapshot.unavailable.length > 0 ? "（負債は画面で伏せられていて含まれない）" : ""),
+    );
+  } catch (cause) {
+    failures.push(`残高: ${cause instanceof Error ? cause.message : cause}`);
+  }
+  try {
+    const list = buildMfMoneyList(raw);
+    await publish(MF_MONEY_CACHE_KEY, "mf-money", list);
+    messages.push(`明細 ${list.entries.length} 件${list.failedMonths.length > 0 ? "（前月は読めなかった）" : ""}`);
+  } catch (cause) {
+    failures.push(`明細: ${cause instanceof Error ? cause.message : cause}`);
+  }
+
+  if (failures.length > 0) throw new Error(failures.join(" / "));
+  return `マネーフォワード MEから${messages.join("、")}を取得した`;
+}

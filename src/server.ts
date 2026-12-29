@@ -6,7 +6,13 @@ import { handleIngest } from "./api/ingest.ts";
 import { handleKakitoriUsage } from "./api/kakitori-usage.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
 import { handleTextMailSend } from "./api/text-mail.ts";
-import { handleEtcTransactions, handleMoneySummary, handleMoneyTransactions } from "./api/read.ts";
+import {
+  handleEtcTransactions,
+  handleMfSummary,
+  handleMfTransactions,
+  handleMoneySummary,
+  handleMoneyTransactions,
+} from "./api/read.ts";
 import { DEV_AUTH_DISABLED_CLIENT_ID } from "./mcp/types.ts";
 import { handleLocation } from "./api/location.ts";
 import { handleWorkReports } from "./api/work-reports.ts";
@@ -233,6 +239,15 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   // Zaim Web版の家計簿明細一覧（公式APIが返さない自動連携明細を含む）を読む口（#244）。
   if (path === "/api/money/transactions") {
     await handleMoneyTransactions(req, res);
+    return;
+  }
+  // マネーフォワード MEの残高と明細（#1113）。Zaimの口とは別に置き、既存の口は変えない。
+  if (path === "/api/money/mf/summary") {
+    await handleMfSummary(req, res);
+    return;
+  }
+  if (path === "/api/money/mf/transactions") {
+    await handleMfTransactions(req, res);
     return;
   }
   // car-care向け。ETC利用照会の口座の明細だけを、専用トークンで返す（#1068）。

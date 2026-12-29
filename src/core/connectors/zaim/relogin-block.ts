@@ -36,9 +36,19 @@ export interface ZaimReloginBlock {
   record(snapshot: StateFingerprint | null): Promise<void>;
 }
 
+/** 同じ仕組みを別の取得元（マネーフォワード ME）でも使うための差し替え。既定はZaim。 */
+export interface ReloginBlockOptions {
+  fileName?: string;
+  logPrefix?: string;
+  subject?: string;
+}
+
 /** 記録はログイン状態のファイルと同じ場所（既定は `data/zaim/`）に置く。 */
-export function createZaimReloginBlock(statePath: string = resolveStatePath()): ZaimReloginBlock {
-  const blockPath = resolve(dirname(statePath), "auto-relogin-failed.json");
+export function createZaimReloginBlock(
+  statePath: string = resolveStatePath(),
+  { fileName = "auto-relogin-failed.json", logPrefix = "[zaim]", subject = "自動再ログイン" }: ReloginBlockOptions = {},
+): ZaimReloginBlock {
+  const blockPath = resolve(dirname(statePath), fileName);
 
   async function snapshot(): Promise<StateFingerprint | null> {
     try {
@@ -79,7 +89,7 @@ export function createZaimReloginBlock(statePath: string = resolveStatePath()): 
       if (unchanged) return true;
 
       await rm(blockPath, { force: true });
-      console.log("[zaim] ログイン状態が置き直されたため、自動再ログインの見送りを解除しました");
+      console.log(`${logPrefix} ログイン状態が置き直されたため、${subject}の見送りを解除しました`);
       return false;
     },
     async record(storageState) {
@@ -91,7 +101,7 @@ export function createZaimReloginBlock(statePath: string = resolveStatePath()): 
         await rename(tmp, blockPath);
       } catch (cause) {
         console.error(
-          `[zaim] 自動再ログインの失敗を記録できませんでした: ${cause instanceof Error ? cause.message : cause}`,
+          `${logPrefix} ${subject}の失敗を記録できませんでした: ${cause instanceof Error ? cause.message : cause}`,
         );
       }
     },
