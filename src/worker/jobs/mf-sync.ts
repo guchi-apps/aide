@@ -2,6 +2,7 @@ import { type MfFetchDeps, defaultMfFetchDeps, fetchMoneyForward, readMfStop } f
 import { isMfStopped } from "../../core/connectors/moneyforward/errors.ts";
 import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfRange } from "../../core/connectors/moneyforward/parse.ts";
 import type { MfMoneyEntry, MfMoneyList, MfRawScrapeResult, MfStopState } from "../../core/connectors/moneyforward/types.ts";
+import { jstToday } from "../../core/connectors/moneyforward/scripts/period.mjs";
 import { publish } from "../sink.ts";
 
 /** キャッシュのキー。参照側（ビュー）と受け口（`api/ingest.ts`）と共有する。 */
@@ -26,21 +27,24 @@ async function publishStop(state: MfStopState): Promise<boolean> {
 /** `YYYY-MM-DD` の期間から、その月の呼び名（終わりの日の `YYYYMM`）。 */
 const monthOf = (date: string): string => date.slice(0, 7).replace("-", "");
 
-/** 当月が読めなければ例外。前月だけの失敗は `failedMonths` に残す。 */
-export function buildMfMoneyList(raw: MfRawScrapeResult): MfMoneyList {
+/** JSTの当月が読めなければ例外。前月だけの失敗は `failedMonths` に残す。 */
+export function buildMfMoneyList(raw: MfRawScrapeResult, now: Date = new Date()): MfMoneyList {
   const [current, previous] = raw.months;
-  if (!current) throw new Error("当月の明細がありません");
-  const entries: MfMoneyEntry[] = buildMfEntries(current);
+  if (!current) throw new Error(raw.currentError ?? "当月の明細がありません");
   const ranges = [parseMfRange(current.range)];
+  const today = jstToday(now);
+  if (today < ranges[0]!.from || today > ranges[0]!.to) throw new Error("当月の明細が表示されていません");
+  const entries: MfMoneyEntry[] = buildMfEntries(current);
   const previousStart = new Date(`${ranges[0]!.from}T00:00:00Z`);
   previousStart.setUTCDate(previousStart.getUTCDate() - 1);
-  const previousMonth = monthOf(previousStart.toISOString().slice(0, 10));
+  const previousEnd = previousStart.toISOString().slice(0, 10);
+  const previousMonth = monthOf(previousEnd);
 
   let failure = raw.previousError;
   if (previous) {
     try {
       const range = parseMfRange(previous.range);
-      if (range.to >= ranges[0]!.from) throw new Error("前月へ切り替わっていません");
+      if (range.to !== previousEnd) throw new Error("前月へ切り替わっていません");
       entries.unshift(...buildMfEntries(previous));
       ranges.unshift(range);
     } catch (cause) {

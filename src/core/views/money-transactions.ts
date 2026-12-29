@@ -9,7 +9,7 @@ import { ZAIM_MONEY_CACHE_KEY } from "../../worker/jobs/zaim-money-sync.ts";
 /** これを超えたら鮮度が怪しいとみなす。`zaim-money-sync` と同じ間隔（1日2回）に合わせている。 */
 export const STALE_AFTER_MINUTES = 60 * 18;
 
-export interface MoneyTransactionsView {
+export interface MoneyTransactionsView<Entry = MoneyTransactionEntry> {
   /** キャッシュが空（まだ一度も巡回していない）なら true。 */
   empty: boolean;
   fetchedAt: string | null;
@@ -31,7 +31,7 @@ export interface MoneyTransactionsView {
    * `months` もこの範囲に**月まるごと**入る月だけに絞ってある（範囲外の明細を「消えた」と誤判定させないため）。
    */
   range?: MoneyTransactionsRange;
-  entries: MoneyTransactionEntry[];
+  entries: Entry[];
   note: string;
 }
 

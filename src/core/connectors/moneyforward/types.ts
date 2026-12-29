@@ -38,6 +38,8 @@ export interface MfRawCashflowRow {
   amount: string;
   account: string;
   transferAccount: string | null;
+  /** 口座のセルの補足表示（「連携名 名義の区分 カード名」）。振替の行と、無い行は空。 */
+  accountTitle: string;
   category: string;
   genre: string;
   memo: string;
@@ -51,8 +53,9 @@ export interface MfRawCashflow {
 
 export interface MfRawScrapeResult {
   balances: MfRawBalances;
-  /** 当月、前月の順。前月を読めなければ当月だけ。 */
+  /** 当月、前月の順。前月を読めなければ当月だけ、当月を表示できなければ空。 */
   months: MfRawCashflow[];
+  currentError: string | null;
   previousError: string | null;
 }
 
@@ -102,7 +105,11 @@ export interface MfSnapshot {
   unavailable: "liabilities"[];
 }
 
-export type MfMoneyEntry = ZaimMoneyEntry & {
+export type MfMoneyEntry = Omit<ZaimMoneyEntry, "id"> & {
+  /** MEの明細ID。19桁あり数値では桁落ちするため文字列。 */
+  id: string;
+  /** 口座の内訳（名義の区分とカード名）。読めなければ空。 */
+  accountDetail: string;
   /** MEで「計算対象」から外れている行だけに付く。 */
   excluded?: true;
 };

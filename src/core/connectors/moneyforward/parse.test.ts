@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildMfMoneyList } from "../../../worker/jobs/mf-sync.ts";
-import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfLastUpdatedAt } from "./parse.ts";
+import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfAccountDetail, parseMfLastUpdatedAt } from "./parse.ts";
+import { jstToday, moveToCurrentPeriod } from "./scripts/period.mjs";
 import type { MfRawBalances, MfRawCashflow, MfRawCashflowRow, MfRawTable } from "./types.ts";
 
 // すべて架空の値
@@ -82,6 +83,7 @@ const row = (over: Partial<MfRawCashflowRow>): MfRawCashflowRow => ({
   amount: "-1,200",
   account: "架空銀行",
   transferAccount: null,
+  accountTitle: "",
   category: "食費",
   genre: "食料品",
   memo: "",
@@ -101,9 +103,9 @@ test("支出・収入・振替を mode と口座で表し、金額は正の数�
   assert.deepEqual(
     entries.map((e) => [e.id, e.date, e.amount, e.mode, e.account, e.toAccount]),
     [
-      [1, "2026-12-05", 1200, "payment", "架空銀行", ""],
-      [2, "2026-12-05", 5000, "income", "", "架空銀行"],
-      [3, "2026-12-05", 1200, "transfer", "架空銀行", "架空カード"],
+      ["1", "2026-12-05", 1200, "payment", "架空銀行", ""],
+      ["2", "2026-12-05", 5000, "income", "", "架空銀行"],
+      ["3", "2026-12-05", 1200, "transfer", "架空銀行", "架空カード"],
     ],
   );
   assert.equal(entries[2]!.excluded, true);
@@ -117,12 +119,68 @@ test("暦月は全日を読めたものだけを数える", () => {
   assert.deepEqual(coveredMonths([{ from: "2026-10-25", to: "2026-11-24" }, { from: "2026-11-25", to: "2026-12-24" }]), ["202611"]);
 });
 
+const scraped = (months: MfRawCashflow[], previousError: string | null = null) => ({
+  balances: balances(),
+  months,
+  currentError: null,
+  previousError,
+});
+
+test("当月でない表示と、隣り合わない前月は当月・前月として扱わない", () => {
+  const november = month("2026/11/1 - 2026/11/30");
+  const october = month("2026/10/1 - 2026/10/31");
+  const december = month("2026/12/1 - 2026/12/31");
+  // JSTでは 12/1 になった直後
+  const now = new Date("2026-11-30T15:30:00Z");
+  assert.throws(() => buildMfMoneyList(scraped([november, october]), now), /当月/);
+  assert.deepEqual(buildMfMoneyList(scraped([december, november]), now).months, ["202611", "202612"]);
+  assert.deepEqual(buildMfMoneyList(scraped([december, october]), now).months, ["202612"]);
+  assert.throws(() => buildMfMoneyList({ ...scraped([]), currentError: "表示できない" }, now), /表示できない/);
+});
+
+test("前月・翌々月が表示された状態からでも当月まで動かし、動かなければ例外にする", async () => {
+  const ranges = ["2026/10/1 - 2026/10/31", "2026/11/1 - 2026/11/30", "2026/12/1 - 2026/12/31", "2027/1/1 - 2027/1/31"];
+  const moves: string[] = [];
+  const step = async (direction: "prev" | "next", before: MfRawCashflow) => {
+    moves.push(direction);
+    return month(ranges[ranges.indexOf(before.range) + (direction === "next" ? 1 : -1)]!);
+  };
+  for (const [start, expected] of [[0, ["next", "next"]], [1, ["next"]], [2, []], [3, ["prev"]]] as const) {
+    moves.length = 0;
+    const current = await moveToCurrentPeriod(month(ranges[start]!), "2026-12-29", step);
+    assert.equal(current.range, ranges[2]);
+    assert.deepEqual(moves, expected);
+  }
+  await assert.rejects(moveToCurrentPeriod(month(ranges[1]!), "2026-12-29", async (_, before) => before), /当月/);
+  assert.equal(jstToday(new Date("2026-12-31T15:00:00Z")), "2027-01-01");
+});
+
+test("明細のIDは19桁でも桁を落とさない", () => {
+  const [entry] = buildMfEntries(month("2026/12/1 - 2026/12/31", row({ id: "js-transaction-1234567890123456789" })));
+  assert.equal(entry!.id, "1234567890123456789");
+});
+
+test("口座の補足表示からカードの内訳を取り込み、想定外の形と番号は空にする", () => {
+  assert.equal(parseMfAccountDetail("架空カード 本人 架空ゴールド", "架空カード"), "本人 架空ゴールド");
+  for (const title of ["", "架空カード", "架空カード 架空ゴールド", "別の連携 本人 架空ゴールド", "架空カード 普通 0000000", "架空カード 本人 ****０００", "架空カード 別の口座 からの振替"]) {
+    assert.equal(parseMfAccountDetail(title, "架空カード"), "", title);
+  }
+  const [entry, transfer] = buildMfEntries(
+    month(
+      "2026/12/1 - 2026/12/31",
+      row({ account: "架空カード", accountTitle: "架空カード 家族 架空ゴールド" }),
+      row({ id: "js-transaction-2", account: "架空カード", accountTitle: "架空カード 家族 架空ゴールド", transferAccount: "架空銀行" }),
+    ),
+  );
+  assert.deepEqual([entry!.account, entry!.accountDetail], ["架空カード", "家族 架空ゴールド"]);
+  assert.equal(transfer!.accountDetail, "");
+});
+
 test("前月を読めなければ failedMonths に残し、当月だけを返す", () => {
-  const list = buildMfMoneyList({
-    balances: balances(),
-    months: [month("2027/1/1 - 2027/1/31")],
-    previousError: "切り替わらない",
-  });
+  const list = buildMfMoneyList(
+    scraped([month("2027/1/1 - 2027/1/31")], "切り替わらない"),
+    new Date("2027-01-10T00:00:00Z"),
+  );
   assert.deepEqual(list.months, ["202701"]);
   assert.deepEqual(list.failedMonths, [{ month: "202612", reason: "切り替わらない" }]);
 });
