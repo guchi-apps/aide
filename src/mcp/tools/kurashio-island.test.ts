@@ -45,6 +45,12 @@ test("再送は duplicate をそのまま返し、エラーにしない", async 
   assert.equal(isError, false);
 });
 
+test("消した飾りのキーは id が null の duplicate になる", async () => {
+  const { body, isError } = await call(ARGS, json(200, { status: "duplicate", id: null }));
+  assert.deepEqual(body, { status: "duplicate", id: null });
+  assert.equal(isError, false);
+});
+
 test("422は理由と、直すべき行・上限を返す", async () => {
   const art = ["KKKK", "KKKKKKKKKKKKKKK", "KLK"];
   const { body, isError } = await call({ ...ARGS, art }, json(422, { detail: "art rows must be 1 to 14 characters" }));

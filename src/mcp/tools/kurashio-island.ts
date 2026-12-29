@@ -99,11 +99,11 @@ export function createAddIslandItemTool(deps: KurashioIslandDeps = DEFAULT_DEPS)
       "島に出るのは新しい3つまでで、古いものは一覧に残る。飾りは利用者がクラシオの画面でしまう・消す（このツールに変更・削除の口は無い）。" +
       `\n絵は自分で描く。art は1行＝横1列の文字列の配列で、1文字＝1ドット。幅${MAX_ART_WIDTH}×高さ${MAX_ART_HEIGHT}まで。` +
       `使える文字はこれだけ: ${COLOR_GUIDE}。` +
-      "描き方: 輪郭を K で囲み、中を2〜3色で塗る。余白は . にし、地面に置く絵はいちばん下の行を影 s にする。各行の長さはそろえる。" +
+      "描き方: 輪郭を K で囲み、中を2〜3色で塗る。余白は . にし、地面に置く絵はいちばん下の行を影 s にする。各行の長さはそろえる。透明 . と影 s だけの絵は弾かれる。" +
       `\n例（湯気の立つカップ）: ${JSON.stringify(EXAMPLE_ART)}` +
       "\nafloat（海に浮かべるか）は、釣りや海遊びなど浮かべて自然なものだけ true。迷ったら false。" +
       "\nstatus は created（足した）/ duplicate（同じ idempotencyKey を受付済みで、何も増えていない）/ filled / invalid / not_configured / " +
-      "unauthorized / unsupported / failed / unknown。invalid は何も保存されていないので、reason と problems に従って直し、同じ idempotencyKey で呼び直す。" +
+      "unauthorized / unsupported / failed / unknown。invalid は何も保存されていないので、reason と problems に従って直し、同じ idempotencyKey で呼び直す。created になったあとは、同じキーで送り直しても絵は差し替わらない。" +
       "unknown は同じ idempotencyKey・同じ内容で送り直してよい（二重にはならない）。",
     requiredScopes: KURASHIO_ISLAND_WRITE,
     inputSchema: {
@@ -114,7 +114,7 @@ export function createAddIslandItemTool(deps: KurashioIslandDeps = DEFAULT_DEPS)
           description:
             "この飾り1件を表すキー（半角英数字と . _ : - の64文字まで）。同じ飾りの再送には同じ値、別の飾りには別の値を使う",
         },
-        kind: { type: "string", description: "趣味の種類（半角の小文字・数字・_ - の20文字まで。例: gym, onsen, fishing）" },
+        kind: { type: "string", description: "趣味の種類（半角の小文字・数字・_ - の20文字まで。例: gym, onsen, fishing。温泉は onsen にすると湯気が出る）" },
         name: { type: "string", description: "一覧に出る短い名前（20文字まで。例: ダンベル）" },
         date: { type: "string", description: "体験した日（YYYY-MM-DD・未来は不可）。省略すると今日" },
         art: {
