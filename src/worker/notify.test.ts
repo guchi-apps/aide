@@ -247,6 +247,7 @@ describe("通知の中身", () => {
     // 本文だけ読んでも、手動ログインが要る失敗だと分かること。
     assert.match(embed.description, /自動再ログインも失敗/);
     assert.match(embed.fields.find((f) => f.name === "対応")?.value ?? "", /login\.mjs/);
+    assert.match(embed.fields.find((f) => f.name === "対応")?.value ?? "", /auto-relogin-failed\.json/);
     assert.match(embed.fields.find((f) => f.name === "エラー")?.value ?? "", /ZAIM_SESSION_EXPIRED/);
     assert.match(embed.fields.find((f) => f.name === "連続失敗")?.value ?? "", /4回目/);
   });
@@ -262,6 +263,8 @@ describe("通知の中身", () => {
     assert.match(embed.title, /再ログインが必要/);
     assert.match(embed.description, /失敗し続けます/);
     assert.match(embed.fields.find((f) => f.name === "対応")?.value ?? "", /login\.mjs/);
+    // 自動再ログインを試していない環境には、失敗の記録が無い。
+    assert.doesNotMatch(embed.fields.find((f) => f.name === "対応")?.value ?? "", /auto-relogin-failed/);
   });
 });
 
