@@ -116,3 +116,11 @@ export const JOB_CATALOG = [
 ] as const satisfies readonly JobInfo[];
 
 export type JobName = (typeof JOB_CATALOG)[number]["name"];
+
+/**
+ * 廃止したジョブ名。ホストの `.env` やタイマーには廃止後も名前が残りうるため、
+ * 打ち間違いとは区別して、エラーにせず読み飛ばす（#1148）。
+ */
+export const RETIRED_JOBS: ReadonlySet<string> = new Set([
+  "printer-watch", // #1118
+]);

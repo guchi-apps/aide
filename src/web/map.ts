@@ -211,7 +211,7 @@ export const GROUPS: DestinationGroup[] = [
         what: "worker のホスト（DeskMini／Mac mini）で動くセッション",
         uses: ["list_claude_sessions"],
       },
-      { id: "discord", name: "Discord", dir: "write", what: "ジョブ・プリンターの異常を通知", uses: [] },
+      { id: "discord", name: "Discord", dir: "write", what: "ジョブの異常を通知", uses: [] },
     ],
   },
   {
