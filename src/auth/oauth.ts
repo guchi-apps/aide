@@ -33,6 +33,8 @@ export const KURASHIO_BILLS_WRITE_SCOPE = "kurashio-bills:write";
 /** kurashioの関西電力 時間別kWh（#692）。照会と登録は別の承認単位にする。 */
 export const KURASHIO_ENERGY_READ_SCOPE = "kurashio-energy:read";
 export const KURASHIO_ENERGY_WRITE_SCOPE = "kurashio-energy:write";
+/** kurashioのホームの島の飾り（#1154）。足すだけで、飾りは kurashio の画面でしまう・消せる。 */
+export const KURASHIO_ISLAND_WRITE_SCOPE = "kurashio-island:write";
 /** YoteiFlowの移動（#707）。読戻しと登録は別の承認単位にする。 */
 export const TRAVEL_READ_SCOPE = "travel:read";
 export const TRAVEL_WRITE_SCOPE = "travel:write";
@@ -87,6 +89,7 @@ export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
   WORK_REPORTS_READ_SCOPE,
   KURASHIO_BILLS_READ_SCOPE,
   KURASHIO_ENERGY_READ_SCOPE,
+  KURASHIO_ISLAND_WRITE_SCOPE,
 ]);
 
 /** 付与されたscopeを、道具の可否を判定する形へ展開する。scopeを判定するところは必ずここを通す。 */
@@ -105,6 +108,7 @@ const SUPPORTED_SCOPES = new Set([
   KURASHIO_BILLS_WRITE_SCOPE,
   KURASHIO_ENERGY_READ_SCOPE,
   KURASHIO_ENERGY_WRITE_SCOPE,
+  KURASHIO_ISLAND_WRITE_SCOPE,
   TRAVEL_READ_SCOPE,
   TRAVEL_WRITE_SCOPE,
   LOCATION_READ_SCOPE,

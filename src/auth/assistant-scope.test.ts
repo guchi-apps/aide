@@ -127,6 +127,7 @@ describe("assistant scope（#1022）", () => {
       "data:read",
       "kurashio-bills:read",
       "kurashio-energy:read",
+      "kurashio-island:write",
       "shopping:read",
       "shopping:write",
       "tasks:read",

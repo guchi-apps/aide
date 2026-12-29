@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildMfMoneyList } from "../../../worker/jobs/mf-sync.ts";
-import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfAccountDetail, parseMfLastUpdatedAt } from "./parse.ts";
+import { buildMfEntries, buildMfSnapshot, coveredMonths, parseMfAccountDetail, parseMfLastUpdatedAt, parseMfTransferDetails } from "./parse.ts";
 import { jstToday, moveToCurrentPeriod } from "./scripts/period.mjs";
 import type { MfRawBalances, MfRawCashflow, MfRawCashflowRow, MfRawTable } from "./types.ts";
 
@@ -207,6 +207,27 @@ test("残高の名称にも番号を残さない", () => {
   const raw = balances();
   raw.portfolio.deposits[0]!.rows[0]![0] = { text: "架空口座 - 円普通 0000000", restricted: false };
   assert.equal(buildMfSnapshot(raw, new Date()).balances[0]!.name, "架空口座 - 円普通");
+});
+
+test("名称が番号だけの残高の行は、失敗させずに区分の名前にする", () => {
+  const raw = balances();
+  raw.portfolio.deposits[0]!.rows[0]![0] = { text: "0000000", restricted: false };
+  const liability = raw.liability.tables[0]!.rows[0]!;
+  liability[1] = { text: "XXXX-XXXX-XXXX-0000", restricted: false };
+  const names = () => buildMfSnapshot(raw, new Date()).balances.map((b) => b.name);
+  assert.deepEqual(names(), ["預金", "カード"]);
+  liability[0] = { text: "0000", restricted: false };
+  assert.deepEqual(names(), ["預金", "負債"]);
+  raw.portfolio.deposits[0]!.rows[0]![0] = { text: "", restricted: false };
+  assert.throws(() => buildMfSnapshot(raw, new Date()), /預金の1行目/);
+});
+
+test("番号の無い出金元は、名称の x や1〜2桁の数字の位置で切らない", () => {
+  const detail = (from: string) =>
+    parseMfTransferDetails(`架空銀行 ${from}から架空マネーへの振替`, "架空銀行", "架空マネー")[0];
+  for (const name of ["Box口座", "第2口座 - 円普通", "000 Box口座"]) {
+    assert.equal(detail(name), name.replace("000 ", ""), name);
+  }
 });
 
 test("前月を読めなければ failedMonths に残し、当月だけを返す", () => {

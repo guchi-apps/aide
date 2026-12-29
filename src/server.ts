@@ -447,7 +447,7 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
       res,
       baseUrl,
       access === "disabled"
-        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read", "shopping:read", "shopping:write", "activity:read", "activity:write", "work:read", "data:read"]
+        ? ["tasks:read", "tasks:write", "work-reports:read", "work-reports:write", "kurashio-bills:read", "kurashio-bills:write", "kurashio-energy:read", "kurashio-energy:write", "kurashio-island:write", "travel:read", "travel:write", "location:read", "salary-agent:read", "salary-agent:write", "worker-assignment:write", "mail:read", "shopping:read", "shopping:write", "activity:read", "activity:write", "work:read", "data:read"]
         : (access.scopes ?? []),
       access === "disabled" ? DEV_AUTH_DISABLED_CLIENT_ID : access.clientId,
       access === "disabled" ? null : (access.subject ?? null),

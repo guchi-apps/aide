@@ -89,7 +89,7 @@ export function buildMfSnapshot(raw: MfRawBalances, now: Date): MfSnapshot {
     (row, i) => {
       const account = row["保有金融機関"]!.text;
       return {
-        name: required(stripMfNumbers(row["種類・名称"]!.text), "預金", i),
+        name: balanceName("預金", i, row["種類・名称"]!.text),
         account,
         amount: required(parseMfYen(row["残高"]!.text), "預金", i),
         kind: "deposit",
@@ -174,7 +174,7 @@ export function buildMfSnapshot(raw: MfRawBalances, now: Date): MfSnapshot {
     }
     const account = row["保有金融機関"]!.text;
     liabilities.push({
-      name: required(stripMfNumbers(row["名称・説明"]!.text || row["種類"]!.text), "負債", i),
+      name: balanceName("負債", i, row["名称・説明"]!.text, row["種類"]!.text),
       account,
       // 既存の応答に合わせて負債はマイナス
       amount: -Math.abs(required(amount, "負債", i)),
@@ -197,13 +197,25 @@ export function parseMfRange(text: string): { from: string; to: string } {
 
 const NUMBER_GROUP = /[0-9０-９*＊•●xXｘＸ]+(?:\s*[-‐‑–—−－]\s*[0-9０-９*＊•●xXｘＸ]+)*/g;
 
+/** 番号（支店番号・口座番号・カード番号）とみなす長さか。名称の中の `x` や1〜2桁の数字は当たらない。 */
+const isNumber = (group: string): boolean => group.replace(/[^0-9０-９*＊•●xXｘＸ]/g, "").length >= 3;
+
+/**
+ * 残高の名称。番号を除いて残る最初の候補を使い、どれも番号だけなら区分の名前にする
+ * （1行のために残高全体の取得を失敗させない）。画面の欄が空の行は読めていないので例外。
+ */
+function balanceName(label: string, index: number, ...texts: string[]): string {
+  required(texts.find((text) => text !== "") ?? null, label, index);
+  return texts.map(stripMfNumbers).find((name) => name !== "") ?? label;
+}
+
 /**
  * 支店番号・口座番号・カード番号（伏せ字を含む）を取り除く。3文字以上の数字の並びが対象で、
  * 名称の中の1〜2桁は残す。**MEの画面の文字列は、応答へ出す前に必ずここを通す。**
  */
 export function stripMfNumbers(text: string): string {
   return text
-    .replace(NUMBER_GROUP, (group) => (group.replace(/[^0-9０-９*＊•●xXｘＸ]/g, "").length >= 3 ? " " : group))
+    .replace(NUMBER_GROUP, (group) => (isNumber(group) ? " " : group))
     .replace(/[(（]\s*[)）]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[\s\-‐－]+|[\s\-‐－]+$/g, "");
@@ -245,7 +257,8 @@ export function parseMfTransferDetails(title: string, account: string, toAccount
   if (at < 0) return ["", ""];
   // 2つの補足表示の間に区切りの文字が挟まるため、出金元は区切りの手前（番号があれば番号まで）で切る
   const head = rest.slice(0, at).replace(/\s*から$/, "");
-  const last = [...head.matchAll(NUMBER_GROUP)].at(-1);
+  // 先頭の番号は支店番号で、後ろに口座の名称が続くので切る位置にしない
+  const last = [...head.matchAll(NUMBER_GROUP)].filter((m) => m.index > 0 && isNumber(m[0])).at(-1);
   const source = last ? head.slice(0, last.index + last[0].length) : head;
   return [toDetail(source), toDetail(rest.slice(at + to.length + 1))];
 }

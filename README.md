@@ -71,6 +71,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `import_weekly_industry_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
 | `import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
 | `import_hourly_power_usage`（#692） | 利用者が取得した関西電力（はぴeみる電）の時間別kWhの、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（書込専用。他の読み取り用・書込用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
+| `add_island_item`（#1154） | 会話で出た趣味や体験を、kurashioのホームの島の飾りとして1件足す | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_ISLAND_WRITE_API_KEY`（書込専用。他の読み取り用・操作用・書込用とは別。環境変数フォールバックなし）とOAuth `kurashio-island:write` | 作成のみ（下記） |
 
 #### アプリ連携画面からのIssue起案は条件1の例外（#355）
 
@@ -518,6 +519,20 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 - **条件1**: kurashio の既存の書き込み口は画面の手動CSV取込（ログイン必須・上書き型）だけで、無人の取得スクリプトから安全に入れる経路は他に無い
 - **条件2**: 書込専用の共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（kurashio#823）。月次請求の書込トークンでは通らない。OAuth scope も `kurashio-energy:write` を照会（`kurashio-energy:read`）と分けた
 - **条件3**: kurashio の取込APIは**既存の値を書き換えない**。1時間でも既存と違えば `conflict` で何も書かず、訂正は本人が画面の手動取込で行う。AIDEは登録後に照会で読み戻し、送った全時間が一致したときだけ `created` を返す
+
+#### kurashioの島の飾りの追加は3条件を満たす（#1154）
+
+- **条件1**: 飾りを足す口は kurashio の内部API（kurashio#956）だけで、kurashio の画面にも他のMCPにも無い
+- **条件2**: 書込専用の共有トークン `MYROOM_INTERNAL_ISLAND_WRITE_API_KEY`。OAuth scope は `kurashio-island:write`。
+  画面でしまう・消せる取り消せる書き込みなので、まとめた権限 `assistant` に含める
+- **条件3**: 足すだけで、既存の飾りを変える・消す口は無い。`idempotencyKey` が同じ再送は `duplicate` で増えない
+  （絵の無い立て札へ絵を1回埋める `filled` は kurashio の仕様だが、AIDE は絵を必須にするため起こさない）
+- **会話の文は渡さない。** 送るのは種類・短い名前・日付・絵・海に浮かべるか・冪等キーだけ
+- 絵の大きさ（幅14×高さ10）と使える文字は kurashio の `backend/island_items.py` の写しを
+  `src/core/connectors/myroom/island-items.ts` に持つ。**kurashio で変えたらこちらも直す**（判定するのは kurashio で、
+  写しは説明文と422の直し方にだけ使う）
+- **リリース順:** kurashio#956 を先に本番へ出し、共有トークンを登録する（kurashio#965）。未反映は `unsupported`、
+  未登録は `not_configured` を返すだけで何も書かない
 
 #### 同じキーの再送は上書きになる（aide-bot・Research Desk。条件3の例外）
 
@@ -3905,7 +3920,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 
 | 扱い | scope |
 |---|---|
-| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
+| 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` `kurashio-island:write` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
 | 含めない（開発運用系） | `worker-assignment:write` |
