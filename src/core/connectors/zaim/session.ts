@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { ZAIM_AUTO_RELOGIN_FAILED } from "./errors.ts";
+import { ZAIM_AUTO_RELOGIN_FAILED, ZAIM_SESSION_EXPIRED } from "./errors.ts";
+import { type ZaimReloginBlock, createZaimReloginBlock } from "./relogin-block.ts";
 import { isRetriableZaimFailure, readZaimCredentials, retryDelayMs } from "./retry.ts";
 
 const execFileAsync = promisify(execFile);
@@ -83,6 +84,8 @@ export interface ZaimScriptDeps {
   exec(script: string, options: ZaimScriptOptions): Promise<{ stdout: string }>;
   sleep(ms: number): Promise<void>;
   now(): number;
+  /** 自動再ログインの失敗の持ち越し（#1108）。省略すると持ち越さない（テスト向け）。 */
+  reloginBlock?: ZaimReloginBlock;
 }
 
 const defaultDeps: ZaimScriptDeps = {
@@ -100,6 +103,7 @@ const defaultDeps: ZaimScriptDeps = {
   now() {
     return Date.now();
   },
+  reloginBlock: createZaimReloginBlock(),
 };
 
 function messageOf(cause: unknown): string {
@@ -118,6 +122,16 @@ function withAutoReloginFailed(cause: unknown): Error {
 }
 
 /**
+ * 前の実行の自動再ログインが失敗しているので、Zaimへアクセスせずに見送るときのエラー。
+ * 失効と自動失敗の両方のマーカーを持たせ、呼び出し側と通知には手動ログインが要る失敗として扱わせる。
+ */
+function reloginBlockedError(): Error {
+  return new Error(
+    `Error: ${ZAIM_SESSION_EXPIRED}: 自動再ログインが失敗しているため、Zaimへのアクセスを見送りました\n${ZAIM_AUTO_RELOGIN_FAILED}`,
+  );
+}
+
+/**
  * Zaimのスクリプトを子プロセスで実行する。失敗の種類ごとに回復を試みる。
  *
  * 1. **一時的な失敗**（ネットワーク断・タイムアウト等）は間を空けて再試行する。
@@ -132,6 +146,8 @@ function withAutoReloginFailed(cause: unknown): Error {
  *    （#191。資格情報が無いだけの環境と、自動でも直らない状態は別物）。
  * 4. `options.totalTimeout` を渡した場合、やり直しは**その残り時間に収まるときだけ**行う。
  *    収まらなければ、やり直さずに元の失敗を投げる（`MIN_ATTEMPT_TIMEOUT_MS` を参照）。
+ * 5. 自動再ログインが失敗したら記録し、ログイン状態が置き直されるまで、以降の実行は
+ *    **Zaimへアクセスせずに**失敗させる（#1108。`relogin-block.ts`）。
  *
  * 資格情報の値はここでは読まない（設定の有無だけを見る）。実際の値は子プロセスへ
  * 環境変数として渡り、ログにも例外にも出ない。
@@ -154,7 +170,11 @@ export async function runZaimScript(
     return Math.min(options.timeout, remaining);
   }
 
+  const block = deps.reloginBlock;
+
   for (;;) {
+    if (await block?.isBlocked()) throw reloginBlockedError();
+
     try {
       const { stdout } = await deps.exec(script, { ...options, timeout: attemptTimeout });
       return stdout;
@@ -164,7 +184,10 @@ export async function runZaimScript(
       if (!isRetriableZaimFailure(message)) {
         // セッション失効。再試行しても同じ結果になるので、再ログインだけを試す。
         // 再ログイン後にまた失効した場合は自動では直らないため、マーカーを付けて投げる。
-        if (reloginAttempted) throw withAutoReloginFailed(cause);
+        if (reloginAttempted) {
+          await block?.record(await block.snapshot());
+          throw withAutoReloginFailed(cause);
+        }
         reloginAttempted = true;
 
         // 資格情報が無い環境では自動再ログインを試していない。マーカーを付けずに投げ、
@@ -173,12 +196,17 @@ export async function runZaimScript(
 
         const around = options.aroundAutoLogin ?? ((run) => run());
         await around(async () => {
+          // ロックを待つ間に、ほかの実行が再ログインに失敗していることがある。
+          if (await block?.isBlocked()) throw reloginBlockedError();
+          // 試している間に人がログイン状態を置き直しても解除できるよう、試す前に控える。
+          const snapshot = (await block?.snapshot()) ?? null;
           try {
             await deps.exec(AUTO_LOGIN_SCRIPT, { timeout: AUTO_LOGIN_TIMEOUT_MS });
           } catch (loginCause) {
             // 自動再ログインの失敗理由はログに残すが、投げるのは元の失効エラー（にマーカーを
             // 足したもの）。丸ごと差し替えると通知が「セッション失効」として分類されなくなる。
             console.error(`[zaim] 自動再ログインに失敗しました: ${messageOf(loginCause)}`);
+            await block?.record(snapshot);
             throw withAutoReloginFailed(cause);
           }
         });

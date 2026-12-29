@@ -779,7 +779,7 @@ Morrowの側が変わってもAIDEのテストでは気づけない。
 ### 改名と旧名（#927）
 
 2026-11に全ツールを接頭辞の無い「動作_対象」へ改名した（例: `aide_schedule` → `list_events`、
-`asset_manager_subscriptions` → `list_subscriptions`、`issue_deck_claim_fix` → `claim_fix`）。
+`asset_manager_subscriptions` → `list_subscriptions`、`issue_deck_upload_image` → `upload_issue_image`）。
 **旧名は一覧（`tools/list`）には出さず、呼び出し（`tools/call`）だけ今の道具へ通す。**
 一覧へ並べると同じ道具が2つずつ出て、ツールの選択が曖昧になるため。scope・annotations は今の道具のものが効く。
 呼ばれた旧名はアクセスの記録にそのまま残るので、**旧名が呼ばれなくなったのを確かめてから `RENAMED_TOOLS` ごと消す。**
@@ -1156,6 +1156,8 @@ Claudeに聞くことになる。
 
 Zaimは残高取得の公式APIが無いため、Playwrightで画面を巡回して取得する。**AIDEが存在する理由そのもの**にあたるコネクタ（公式MCPも公式APIも無い領域）。
 
+取得元をMoneytreeへ移せるかの検討（自動取得は不可。Zaimを続けると決めた）は [docs/moneytree-migration.md](docs/moneytree-migration.md)（#1109）。
+
 ```
 src/core/connectors/zaim/
   parse.ts       生テキスト → 数値化（純粋関数。テストはここに集中する）
@@ -1230,6 +1232,12 @@ Zaimは未ログインでもHTTPエラーを返さず、SSO（`id.kufu.jp`）の
 - **CAPTCHAや追加認証を突破しにいかない方針は変えていない。** `auto-login.mjs` は追加認証を検知したら素直に失敗し、呼び出し側は元の `ZAIM_SESSION_EXPIRED` を投げ直す。通知は従来どおり「手動ログインが必要」として届く
 - 自動再ログインは**1回きり**。ログインし直しても失効するなら（資格情報が古い等）諦める。ログインと失効を往復させないため
 - 資格情報の値は `session.ts` では読まない（設定の有無だけを見る）。子プロセスへ環境変数として渡し、ログ・通知・例外メッセージには出さない
+
+#### 再ログインに失敗したら、手で直すまで見送る
+
+自動再ログインが失敗したら（再ログイン後もまだ失効する場合を含む）、`data/zaim/auto-relogin-failed.json`（ログイン状態のファイルと同じ場所）へ記録する（#1108）。記録がある間の実行は、**セッション延長・巡回・受け口の操作のどれもZaimへアクセスせずに**失効エラーで終わる。以前は定期実行のたびに失敗するログインを繰り返していた（#1093）。通知は「手動ログインが必要」の扱いで、ジョブごとに6時間に1回までに抑えられる。
+
+**ログイン状態のファイルを置き直せば、次の実行で自動的に解除される**（`login.mjs` の実行でも、`scp` での置き換えでもよい）。資格情報（`ZAIM_PASSWORD` など）を直して自動再ログインをもう一度試させたいときは、記録のファイルを消す。通信断で再ログインが失敗した場合も見送りになる。
 
 値の正は1Passwordに置くが、**実行時に1Password CLIは呼ばない**（#1）。worker が動くサブPCの `.env` へ人が転記する。VPS側には要らない（VPSはキャッシュを読むだけ）。
 
@@ -3889,7 +3897,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 | 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
-| 含めない（開発運用系） | `review-agent:read` `review-agent:write` `worker-assignment:write` |
+| 含めない（開発運用系） | `worker-assignment:write` |
 
 - **新しい権限を足すときは、`assistant` に含めるかを1つずつ決める**（迷うものは含めない）。一覧を変えると `assistant-scope.test.ts` が落ちるので、そこも直す
 - `travel:write` には移動メモの置き換え・消去（`replace_travel_note`。取り消せない）も含まれる
