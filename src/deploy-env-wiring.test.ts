@@ -232,4 +232,11 @@ describe("本番の.envへの配線（deploy.yml）", () => {
     // `"`・`\` ・改行を止める検査の対象に入っている（値は `|` とカンマ区切りで、これらを含まない）。
     assert.match(sendStep, /for name in [^\n]*\bAIDE_DATA_APPS\b/);
   });
+
+  it("配布をやめた AIDE_BOT_* は空で上書きして、本番の .env に値を残さない（#1183）", () => {
+    // gateは送った変数の追加・更新だけを行い行を消さないので、行を外すだけだと古い値が残り続ける。
+    for (const name of ["AIDE_BOT_URL", "AIDE_BOT_TOKEN", "AIDE_BOT_EMAIL"]) {
+      assert.ok(sentLines.includes(`${name}=`), `${name}= を空でgateへ送ります`);
+    }
+  });
 });
