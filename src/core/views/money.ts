@@ -430,7 +430,7 @@ export function summarizeFixedCosts(snapshot: AssetManagerSubscriptionsSnapshot)
  * `buildMoneySummary()` を通すとZaimのキャッシュまで読むことになり、問いと関係ない。
  */
 export async function loadFixedCosts(): Promise<FixedCostsView> {
-  const config = await readAssetManagerConfig();
+  const config = await readAssetManagerConfig("read");
   if (!config) return fixedCostsNotConfigured();
 
   try {

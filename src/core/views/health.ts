@@ -341,7 +341,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       key: "asset-manager",
       label: "Asset Manager",
       side: "server",
-      configured: (await readAssetManagerConfig()) !== null,
+      configured: (await readAssetManagerConfig("read")) !== null,
       probeable: true,
       note: "月額固定費の取得元（get_fixed_costs）と、サブスクの読み書き・請求メールの取り込み先（list_subscriptions ほか Asset Manager向けのツール）。",
     },

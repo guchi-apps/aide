@@ -471,10 +471,11 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
    **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
    `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` は Asset Manager 側で `POST /api/zaim/sync`・
    `POST /api/receipts/import`・`GET /api/subscriptions` のどれも同じ `ZAIM_SYNC_SECRET` で照合される。
-   AIDE側は取り込みと同じ値で読む（新しい設定を持たない）。**条件2が避けたいのは「取得用の
-   トークンに書き込み権限を足す」こと**で、ここは向きが逆——書き込み用の資格情報へ読みの用途が
-   加わっただけで、読み取りツール（GETのみ）から書き込みの口は増えない。だから満たしたままと
-   判断する。読み取り専用のトークンを分ける案は、Asset Manager 側の変更が要るため採っていない
+   AIDEは操作ごとの共有トークンで呼び分ける（#1169）。`GET` は `ASSET_MANAGER_AIDE_READ_SECRET`、
+   `POST`・`PATCH`（取り込みを含む）は `ASSET_MANAGER_AIDE_WRITE_SECRET`。どちらも issue-deck の
+   共有トークンAPIだけから取り、環境変数は持たない。移行中は、値が取れないか401なら従来の
+   `ASSET_MANAGER_ZAIM_SYNC_SECRET`（`AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`）で呼び、
+   `[asset-manager]` で始まるログを残す。受け口の対応表は asset-manager の `docs/automation-auth.md`
 
 条件3は宛先ごとに違うので、次に分ける。
 
@@ -1788,7 +1789,7 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 | 環境変数 | 未設定のとき | 設定したとき |
 |---|---|---|
 | `AIDE_ASSET_MANAGER_URL` | `https://asset.gucchii.com` | そのURLへ問い合わせる |
-| `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` | 取得を試みず「未設定」を返す | `Authorization: Bearer` で認証する |
+| `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` | 共有トークン（`ASSET_MANAGER_AIDE_READ_SECRET`・`ASSET_MANAGER_AIDE_WRITE_SECRET`）も取れなければ、取得を試みず「未設定」を返す | 移行中の従来の値。操作ごとの値が取れないか401のときだけ `Authorization: Bearer` に使う（#1169） |
 
 シークレットは Asset Manager 側の `ZAIM_SYNC_SECRET` と**同じ値**で、**認証情報として扱う**。
 取得に失敗しても Zaim 由来の残高・保有銘柄は従来どおり返す。失敗の理由はHTTPステータスと例外の
