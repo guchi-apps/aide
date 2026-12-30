@@ -1,8 +1,8 @@
 // マネーフォワード MEの残高・明細を読み、生の文字列をJSONで標準出力へ出す。
 // 画面の操作は「前月へ」「翌月へ」とグループの選び直しだけで、口座の更新ボタンは押さない。
 // グループの作成・編集・削除もしない。ブラウザの偽装はしない。
-import { chmod, rename, stat, writeFile } from "node:fs/promises"
-import { dirname } from "node:path"
+import { chmod, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { loadPlaywright } from "../../zaim/scripts/playwright-loader.mjs"
 import {
     extractAccounts,
@@ -21,6 +21,11 @@ const STATE = resolveMfStatePath()
 const PAUSE_MS = Number(process.env.MF_PAUSE_MS ?? 3000)
 /** グループの選択欄の「グループ選択なし」（全口座）の値。 */
 const ALL_GROUPS = "0"
+/**
+ * 戻す先のグループの控え。途中で打ち切られても次の巡回で戻せるように、切り替える前に残し、
+ * 戻し終えたら消す。中身はグループの識別子だけ。
+ */
+const PENDING_GROUP = join(dirname(STATE), "pending-group")
 
 class Stop extends Error {}
 
@@ -63,12 +68,30 @@ async function selectGroup(page, value) {
     if (status >= 400) throw new Error(`グループを選び直せませんでした (HTTP ${status})`)
 }
 
+/** 戻せていない選択。控えが無ければ null。 */
+async function readPendingGroup() {
+    try {
+        return (await readFile(PENDING_GROUP, "utf8")) || null
+    } catch (error) {
+        if (error.code === "ENOENT") return null
+        throw error
+    }
+}
+
 /** 読む前の選択へ戻す。読んでいる間に別の端末で選び直されていたら、そのままにする。 */
 async function restoreGroup(page, original) {
     if (original === ALL_GROUPS) return
     try {
         await open(page, "/accounts")
-        if ((await currentGroup(page)) === ALL_GROUPS) await selectGroup(page, original)
+        if ((await currentGroup(page)) === ALL_GROUPS) {
+            // MEで削除されたグループは戻しようがないので、控えも消す
+            const exists = await page
+                .locator("#group_id_hash option")
+                .evaluateAll((options, value) => options.some((option) => option.value === value), original)
+            if (exists) await selectGroup(page, original)
+            else console.error(`${WARN_MARKER} 元のグループが見つからないため、全口座のままにします`)
+        }
+        await rm(PENDING_GROUP, { force: true })
     } catch (error) {
         if (error instanceof Stop) throw error
         // 読めた内容は正しいので失敗にはしない
@@ -172,10 +195,13 @@ async function main() {
         const context = await browser.newContext({ locale: "ja-JP", timezoneId: "Asia/Tokyo", storageState: STATE })
         const page = await context.newPage()
         await open(page, "/accounts")
-        const original = await currentGroup(page)
+        const shown = await currentGroup(page)
+        // 全口座のままで控えがあれば、前の巡回が戻せていない
+        const original = (shown === ALL_GROUPS && (await readPendingGroup())) || shown
+        if (original !== ALL_GROUPS) await writeFile(PENDING_GROUP, original, { mode: 0o600 })
         let result
         try {
-            if (original !== ALL_GROUPS) await selectGroup(page, ALL_GROUPS)
+            if (shown !== ALL_GROUPS) await selectGroup(page, ALL_GROUPS)
             result = await readAll(page)
         } catch (error) {
             // 停止すべき状態なら、戻すためのアクセスもしない
