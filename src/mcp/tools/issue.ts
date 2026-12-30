@@ -1,5 +1,6 @@
 import { readGitHubWriteConfig } from "../../core/connectors/github/index.ts";
 import { createIssue, DEFAULT_LABELS } from "../../core/connectors/github/write.ts";
+import { DEV_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool } from "../types.ts";
 
 /**
@@ -23,6 +24,7 @@ import type { Tool } from "../types.ts";
  */
 export const createIssueTool: Tool = {
   name: "create_issue",
+  requiredScopes: [DEV_WRITE_SCOPE],
   description:
     "guchi-apps のリポジトリに GitHub の Issue を新規作成する。**書き込みを伴うツール。**" +
     "「Issueにしておいて」「起票して」「あとで対応したいので残しておいて」と明示的に頼まれたときだけ呼ぶ。" +

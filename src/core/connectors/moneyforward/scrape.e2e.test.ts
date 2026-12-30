@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -105,7 +105,13 @@ function renderGroup(group: FakeGroup): string {
   );
 }
 
-async function run(status: (path: string) => number, group: FakeGroup = { selected: "0", changes: [] }) {
+const stateDir = () => mkdtemp(join(tmpdir(), "mf-e2e-"));
+
+async function run(
+  status: (path: string) => number,
+  group: FakeGroup = { selected: "0", changes: [] },
+  dir?: string,
+) {
   const server = createServer((req, res) => {
     if (req.url === "/groups/change_group") {
       let body = "";
@@ -124,7 +130,7 @@ async function run(status: (path: string) => number, group: FakeGroup = { select
     res.writeHead(code, { "content-type": "text/html; charset=utf-8" }).end(html && html + renderGroup(group));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const state = join(await mkdtemp(join(tmpdir(), "mf-e2e-")), "storage-state.json");
+  const state = join(dir ?? (await stateDir()), "storage-state.json");
   await writeFile(state, JSON.stringify({ cookies: [], origins: [] }), { mode: 0o644 });
   try {
     const { stdout } = await promisify(execFile)(
@@ -183,4 +189,27 @@ test("グループの選択欄が無ければ失敗する", { skip: !available }
   await assert.rejects(run(() => 200, { selected: "0", changes: [], missing: true }), (error: { stderr: string }) =>
     /全口座の表示かを確かめられません/.test(error.stderr),
   );
+});
+
+test("戻せないまま終わった選択は、次の巡回で戻して控えを消す", { skip: !available }, async () => {
+  const dir = await stateDir();
+  const pending = join(dir, "pending-group");
+  const group: FakeGroup = { selected: "架空1", changes: [] };
+  // 停止を検知した回は戻すためのアクセスをしない
+  await assert.rejects(run((path) => (path === "/bs/portfolio" ? 403 : 200), group, dir));
+  assert.equal(group.selected, "0");
+  assert.equal(await readFile(pending, "utf8"), "架空1");
+
+  await run(() => 200, group, dir);
+  assert.deepEqual(group.changes, ["0", "架空1"]);
+  await assert.rejects(stat(pending), { code: "ENOENT" });
+});
+
+test("控えたグループが無くなっていたら、全口座のままにして控えを消す", { skip: !available }, async () => {
+  const dir = await stateDir();
+  await writeFile(join(dir, "pending-group"), "削除済み");
+  const group: FakeGroup = { selected: "0", changes: [] };
+  await run(() => 200, group, dir);
+  assert.deepEqual(group.changes, []);
+  await assert.rejects(stat(join(dir, "pending-group")), { code: "ENOENT" });
 });

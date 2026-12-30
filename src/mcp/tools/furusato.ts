@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { MONEY_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 import { callAssetManager, writeAssetManager } from "./asset-manager.ts";
 
@@ -167,6 +168,7 @@ function findSameDonations(donations: unknown, payload: Record<string, unknown>)
 
 export const createFurusatoDonationTool: Tool = {
   name: "create_furusato_donation",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Asset Managerへふるさと納税の寄付を1件登録する書き込みツール。既存の寄付の編集・削除はできない（誤登録は Asset Manager の画面 /furusato で直す）。" +
     "実行すると寄付が記録され残り枠が減るため、自治体・金額・受領日などの内容を利用者に確認してから呼ぶ。" +

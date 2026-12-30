@@ -6,6 +6,7 @@ import {
   RESEARCH_DESK_INFORMATION_TYPES,
 } from "../../core/connectors/research-desk/index.ts";
 import { RESEARCH_DESK_BUSINESSES, businessIds, describeBusinessIds, describeBusinesses } from "../../core/connectors/research-desk/businesses.ts";
+import { RESEARCH_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 const articleSchema = {
@@ -61,6 +62,7 @@ function output(payload: unknown): ToolResult {
 
 export const researchDeskImportWeeklyReportTool: Tool = {
   name: "import_weekly_industry_report",
+  requiredScopes: [RESEARCH_WRITE_SCOPE],
   description:
     `ChatGPTが検索・選定・要約した${describeBusinesses(RESEARCH_DESK_BUSINESSES)}の業界情報を、` +
     "Research Deskへ登録します。**明示的に登録を依頼されたときだけ呼ぶ書き込みツール**" +

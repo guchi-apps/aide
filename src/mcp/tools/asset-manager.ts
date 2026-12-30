@@ -1,4 +1,5 @@
-import { readAssetManagerConfig } from "../../core/connectors/asset-manager/index.ts";
+import { fetchAssetManager, readAssetManagerConfig } from "../../core/connectors/asset-manager/index.ts";
+import { MONEY_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -312,8 +313,8 @@ async function responseBody(response: Response): Promise<unknown> {
 /**
  * Asset Manager のサーバー間APIを呼ぶ共通の経路（取り込みも読み取りも同じ）。
  *
- * 認証は `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` のBearer、宛先は `AIDE_ASSET_MANAGER_URL`。
- * 向こうでは `POST /api/receipts/import`・`GET /api/subscriptions` とも同じ `ZAIM_SYNC_SECRET` で照合される。
+ * 認証はBearerで、`GET` は読み取り用・それ以外は書き込み用の値を使う（#1169。`fetchAssetManager`）。
+ * 宛先は `AIDE_ASSET_MANAGER_URL`。
  * シークレットはMCPの入力・出力・ログへ出さない。未設定・タイムアウト・接続失敗は状態として返し（`isError` にしない）、
  * 2xx以外だけ `httpFailure` で `isError: true` にする。
  *
@@ -324,17 +325,16 @@ export async function callAssetManager(
   path: string,
   request: { method: "GET" | "POST" | "PATCH"; body?: unknown; onNoResponse?: () => void },
 ): Promise<ToolResult> {
-  const config = await readAssetManagerConfig();
+  const config = await readAssetManagerConfig(request.method === "GET" ? "read" : "write");
   if (!config) return invalid("未設定（Asset Manager連携用の認証情報がありません）");
 
-  const endpoint = `${config.baseUrl}${path}`;
-  const headers: Record<string, string> = { Authorization: `Bearer ${config.secret}`, Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json" };
   if (request.body !== undefined) headers["Content-Type"] = "application/json";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchAssetManager(config, path, {
       method: request.method,
       headers,
       ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
@@ -391,6 +391,7 @@ const UNKNOWN_OUTCOME_NOTE =
 
 export const assetManagerImportPaymentTool: Tool = {
   name: "import_payment",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Gmailから抽出した請求情報をAsset Managerへ取り込む。Asset Managerが" +
     "重複判定・信頼度判定・反映待ち登録を行う。" +
@@ -647,6 +648,7 @@ export const assetManagerSubscriptionsTool: Tool = {
 /** サブスクと初回料金を新規登録する（#346。Asset Manager 側は asset-manager#502）。 */
 export const assetManagerCreateSubscriptionTool: Tool = {
   name: "create_subscription",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Asset Managerへサブスクと最初の料金を新規登録する書き込みツール。既存のサブスク・料金は変更も削除もできない。" +
     "登録前に list_subscriptions の paymentMethod で支払い方法の名前を確認し、paymentMethodName にはその名前を正確に指定する。" +
@@ -716,6 +718,7 @@ export const assetManagerCreateSubscriptionTool: Tool = {
 /** 既存サブスクへ料金改定の履歴を追加する（#346。Asset Manager 側は asset-manager#502）。 */
 export const assetManagerAddSubscriptionPriceTool: Tool = {
   name: "add_subscription_price",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Asset Managerの既存サブスクへ、プラン変更・値上げ・値下げ後の料金を履歴として追加する書き込みツール。" +
     "既存料金を上書きしない。プラン変更のときは新しいプラン名を planName に入れる（変更理由は memo）。対象は list_subscriptions の id で指定し、適用開始日 effectiveFrom を必ず指定する。" +
@@ -1015,6 +1018,7 @@ const TARGET_PROPERTIES = {
 
 export const assetManagerUpdateSubscriptionTool: Tool = {
   name: "update_subscription",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Asset Managerの既存サブスク（契約）の項目を編集する書き込みツール。**指定した項目だけを変更し、未指定の項目と料金・支払方法の履歴は保持する。**" +
     "編集できるのは名前・支払方法・ラベル・メモ・開始日・終了日・自動更新・解約予定（cancelPlanned）。削除と料金の上書きはできない。" +
@@ -1056,6 +1060,7 @@ export const assetManagerUpdateSubscriptionTool: Tool = {
 
 export const assetManagerRecordSubscriptionCancellationTool: Tool = {
   name: "record_subscription_cancellation",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "Asset Managerの契約へ、解約の記録を残す書き込みツール。**台帳の記録だけで、事業者サイトでの解約手続きそのものは行わない**" +
     "（「解約した」ではなく「解約手続き済みと記録した」と報告する）。" +
@@ -1163,6 +1168,7 @@ const CONFIRM_CARD_WITHDRAWAL_FIELDS = ["cardId", "cardName", "paymentDate", "am
  */
 export const assetManagerConfirmCardWithdrawalTool: Tool = {
   name: "confirm_card_withdrawal",
+  requiredScopes: [MONEY_WRITE_SCOPE],
   description:
     "カード会社のメールに書かれた確定の引き落とし額で、Asset Managerのカード引き落とし見込みを上書きする書き込みツール。" +
     "先に list_card_withdrawals で見込みと食い違っていることを確かめ、利用者の承認を得てから呼ぶ。" +
