@@ -397,7 +397,7 @@ describe("loadFixedCosts", () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
     const fetchMock = mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/subscriptions");
-      assert.equal((init?.headers as Record<string, string>)["authorization"], "Bearer secret-value");
+      assert.equal((init?.headers as Record<string, string>)["Authorization"], "Bearer secret-value");
       return new Response(JSON.stringify(snapshot()), { status: 200 });
     });
 

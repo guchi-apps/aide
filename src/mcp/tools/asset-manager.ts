@@ -1,4 +1,4 @@
-import { readAssetManagerConfig } from "../../core/connectors/asset-manager/index.ts";
+import { fetchAssetManager, readAssetManagerConfig } from "../../core/connectors/asset-manager/index.ts";
 import { MONEY_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
@@ -313,8 +313,8 @@ async function responseBody(response: Response): Promise<unknown> {
 /**
  * Asset Manager のサーバー間APIを呼ぶ共通の経路（取り込みも読み取りも同じ）。
  *
- * 認証は `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` のBearer、宛先は `AIDE_ASSET_MANAGER_URL`。
- * 向こうでは `POST /api/receipts/import`・`GET /api/subscriptions` とも同じ `ZAIM_SYNC_SECRET` で照合される。
+ * 認証はBearerで、`GET` は読み取り用・それ以外は書き込み用の値を使う（#1169。`fetchAssetManager`）。
+ * 宛先は `AIDE_ASSET_MANAGER_URL`。
  * シークレットはMCPの入力・出力・ログへ出さない。未設定・タイムアウト・接続失敗は状態として返し（`isError` にしない）、
  * 2xx以外だけ `httpFailure` で `isError: true` にする。
  *
@@ -325,17 +325,16 @@ export async function callAssetManager(
   path: string,
   request: { method: "GET" | "POST" | "PATCH"; body?: unknown; onNoResponse?: () => void },
 ): Promise<ToolResult> {
-  const config = await readAssetManagerConfig();
+  const config = await readAssetManagerConfig(request.method === "GET" ? "read" : "write");
   if (!config) return invalid("未設定（Asset Manager連携用の認証情報がありません）");
 
-  const endpoint = `${config.baseUrl}${path}`;
-  const headers: Record<string, string> = { Authorization: `Bearer ${config.secret}`, Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json" };
   if (request.body !== undefined) headers["Content-Type"] = "application/json";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchAssetManager(config, path, {
       method: request.method,
       headers,
       ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
