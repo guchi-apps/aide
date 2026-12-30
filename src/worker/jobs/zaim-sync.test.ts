@@ -18,16 +18,10 @@ describe("その日の最後の巡回かの判定", () => {
     assert.equal(isFinalSyncOfDay(new Date("2026-08-16T13:30:00.000Z")), true);
   });
 
-  it("0:30・6:30・12:30・18:30 JST の巡回では判定しない", () => {
-    for (const utc of ["15:30", "21:30", "03:30", "09:30"]) {
-      assert.equal(isFinalSyncOfDay(new Date(`2026-08-16T${utc}:00.000Z`)), false, utc);
-    }
-  });
-
-  it("11:30 JST の巡回では判定しない", () => {
-    // UTC 02:30 は JST 11:30（同じタイマーの昼の1回）。ここで判定すると、前夜に
+  it("10:30 JST の巡回では判定しない", () => {
+    // UTC 01:30 は JST 10:30（同じタイマーの午前の1回）。ここで判定すると、前夜に
     // 更新できた口座まで「更新できなかった」になり、夜の実行で復旧が届く。
-    assert.equal(isFinalSyncOfDay(new Date("2026-08-16T02:30:00.000Z")), false);
+    assert.equal(isFinalSyncOfDay(new Date("2026-08-16T01:30:00.000Z")), false);
   });
 
   it("巡回が長引いて時刻がずれても、夜の実行は判定側のまま", () => {

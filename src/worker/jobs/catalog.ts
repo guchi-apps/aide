@@ -38,9 +38,9 @@ export const JOB_CATALOG = [
       "Zaimの連携口座を一括更新する（「データを更新する」を押す）。押すまで各金融機関から" +
       "再取得されないため、これを先に走らせないと巡回しても古い残高が記録される。" +
       "反映まで5〜15分、遅い口座では約35分かかるので、巡回の60分前に置く。",
-    interval: "1日5回（23:30 / 5:30 / 11:30 / 17:30 / 21:30 JST）",
-    // 最長6時間おきなので、1回飛んだ時点で気づけるよう12時間（6時間×2）＋実行のずれと再試行のぶんを見て13時間。
-    staleAfterMinutes: 13 * 60,
+    interval: "1日2回（9:30 / 21:30 JST）",
+    // 12時間おきなので、1回飛んだ時点で気づけるよう12時間＋実行のずれと再試行のぶんを見て18時間（zaim の巡回2つも同じ）。
+    staleAfterMinutes: 18 * 60,
   },
   {
     name: "zaim-sync",
@@ -48,8 +48,8 @@ export const JOB_CATALOG = [
       "Zaimを巡回して残高・保有銘柄を取得し、キャッシュを更新する。Playwrightを使うため重い。" +
       "その日の最終データを確定させるため、zaim-refresh の完了を見込んだ時刻に置く。" +
       "その日の最後の1回（22:30）では、当日の更新が入らなかった連携口座も判定して通知する。",
-    interval: "1日5回（0:30 / 6:30 / 12:30 / 18:30 / 22:30 JST）",
-    staleAfterMinutes: 13 * 60,
+    interval: "1日2回（10:30 / 22:30 JST）",
+    staleAfterMinutes: 18 * 60,
   },
   {
     name: "zaim-keep-alive",
@@ -66,8 +66,8 @@ export const JOB_CATALOG = [
     description:
       "Zaim Web版の家計簿明細一覧（当月＋先月ぶん、JST）を巡回し、キャッシュを更新する。公式APIが返さない" +
       "自動連携明細（スマートレシート等）もこの経路なら読める。Playwrightを使うため重い。",
-    interval: "1日5回（0:30 / 6:30 / 12:30 / 18:30 / 22:30 JST）",
-    staleAfterMinutes: 13 * 60,
+    interval: "1日2回（10:30 / 22:30 JST）",
+    staleAfterMinutes: 18 * 60,
   },
   {
     name: "weather-sync",
@@ -110,7 +110,7 @@ export const JOB_CATALOG = [
       "マネーフォワード MEの残高・保有銘柄・ポイント・負債・口座の最終更新と、当月と前月の明細を読み、キャッシュを更新する。" +
       "手でログインした状態が置かれたホストだけがアクセスする。遮断・CAPTCHA・ログイン切れを検知したら、" +
       "ログイン状態が置き直されるまで停止する。",
-    interval: "1日2回（8:10 / 20:10 JST）",
+    interval: "1日2回（10:10 / 22:10 JST）",
     staleAfterMinutes: 18 * 60,
   },
 ] as const satisfies readonly JobInfo[];
