@@ -3,6 +3,7 @@ import {
   normalizeDeleteEventInput,
   readDaySpanWriteConfig,
 } from "../../core/connectors/dayspan/write.ts";
+import { EVENTS_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -24,6 +25,7 @@ function json(payload: unknown): ToolResult {
 
 export const deleteEventTool: Tool = {
   name: "delete_event",
+  requiredScopes: [EVENTS_WRITE_SCOPE],
   description:
     "既存の予定を1件削除する（Googleカレンダー・DaySpan経由）。**書き込みを伴うツール。この経路から元に戻せない。**" +
     "「予定を消して」「キャンセルして」と明示的に頼まれたときだけ呼ぶ。" +

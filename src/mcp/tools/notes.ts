@@ -11,6 +11,7 @@ import {
   readDaySpanWriteConfig,
   writeDaySpanEventNote,
 } from "../../core/connectors/dayspan/write.ts";
+import { EVENTS_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -75,6 +76,7 @@ function eventWriteTool(mode: Mode): Tool {
   const name = `${mode}_event_note`;
   return {
     name,
+    requiredScopes: [EVENTS_WRITE_SCOPE],
     description:
       (mode === "append" ? "予定のメモ（説明欄）へ追記する。" : "予定のメモ（説明欄）を置き換える・消す。") +
       COMMON +

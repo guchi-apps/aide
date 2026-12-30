@@ -378,7 +378,7 @@ guchi-apps/asset-manager#300 で実測）。ログイン状態（storage state�
 - **追記と置き換えは別の道具。** 利用側（Morrow）は道具の名前で自動実行か確認かを分けるため、引数では分けない。同じ理由で `update_event` は `description` を受けない
 - **追記の結合はYoteiFlow側。** AIDEで読んで書き戻さない。追記に冪等キーは無く、再送すると2回足されるので、結果不明（`executed: "unknown"`）では読み直してから再送する
 - 書き込みの応答は保存後の `note` と直前の `previousNote`。移動の上限は2000字、予定は8000字
-- 認可は移動の書き込みがOAuth `travel:write`（読むのは `get_travel` と `travel:read`）。予定側は `update_event` と同じでscopeの指定なし。鍵は読み取り（`get_event_note`）も含めて `AIDE_DAYSPAN_WRITE_TOKEN`
+- 認可は移動の書き込みがOAuth `travel:write`（読むのは `get_travel` と `travel:read`）。予定側の書き込みは `update_event` と同じOAuth `events:write`（読むのはscopeの指定なし）。鍵は読み取り（`get_event_note`）も含めて `AIDE_DAYSPAN_WRITE_TOKEN`
 - メモはログへ出さない
 - **リリース順**: YoteiFlow → AIDE → Morrow。YoteiFlowの `main` に無いと本番で失敗する
 
@@ -3929,6 +3929,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 | 扱い | scope |
 |---|---|
 | 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` `kurashio-island:write` |
+| 含める（書き込み・操作。下記） | `events:write` `home:control` `money:write` `notifications:write` `research:write` `dev:write` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
 | 含めない（開発運用系） | `worker-assignment:write` |
@@ -3937,6 +3938,21 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 - `travel:write` には移動メモの置き換え・消去（`replace_travel_note`。取り消せない）も含まれる
 - `shopping:write` には買い物リストの項目の削除（`delete_shopping_item`。区分 `irreversible`）も含まれる。Notionの画面で戻せて、届くのは固定の買い物リストの行だけなので、専用のscopeに分けていない（[固定の買い物リストは狭い例外](#固定の買い物リストは狭い例外926)）
 - このAIDEが本番へ出る前は、`assistant` は知らないscopeとして黙って捨てられる。呼び出し側が要求を切り替えるのは反映の後
+
+### 書き込み・操作の権限（#1155）
+
+書き込みや機器の操作をする道具は、必ずいずれかのscopeを要求する（`src/mcp/catalog.test.ts` が検査する。道具を足すときに `requiredScopes` を忘れるとテストが落ちる）。読み取りだけの接続は、書き込みのscopeを要求しないことで作れる。
+
+| scope | 対象 |
+|---|---|
+| `events:write` | 予定の作成・変更・削除、予定メモの追記・置き換え |
+| `home:control` | エアコンと部屋のボタンの操作 |
+| `money:write` | 支出の取り込み、サブスク・カード引き落とし・寄付の登録と更新 |
+| `notifications:write` | 通知・タスク候補・日次まとめ |
+| `research:write` | 週次の業界レポートの取り込み |
+| `dev:write` | Issueの起票と画像のアップロード |
+
+この6つは、区分（取り消せるか）によらず `assistant` に含める。`assistant` を持つ接続はそのまま使え、持たない接続は繋ぎ直すまで書き込みを断られる。
 
 ### トークンの更新の記録（#1059）
 
@@ -3949,6 +3965,8 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 ```bash
 rm data/auth/oauth-state.json   # 全トークンを即時失効
 ```
+
+削除は再起動なしで効く（ファイルが消えた・差し替えられたことを見て読み直し、メモリの内容は書き戻さない。#1155）。
 
 有効期限はアクセストークン30日・リフレッシュトークン180日と長い。個人利用で再認証の手間を避けるためで、上記の失効手段があることが前提。リフレッシュはローテーションする（使ったリフレッシュトークンは無効化する）。リフレッシュトークンの期限（`refreshExpiresAt`）はアクセストークンの期限（`expiresAt`）とは別に持ち、アクセストークンが切れた後も180日までは更新できる。保存済みの状態から落とすのは、リフレッシュトークンの期限も過ぎたものだけ。
 

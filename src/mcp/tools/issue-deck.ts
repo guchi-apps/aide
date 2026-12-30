@@ -4,6 +4,7 @@ import {
   uploadImage,
   validateImage,
 } from "../../core/connectors/issue-deck/upload.ts";
+import { DEV_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 function result(payload: unknown, isError = false): ToolResult {
@@ -21,6 +22,7 @@ function result(payload: unknown, isError = false): ToolResult {
  */
 export const issueDeckUploadImageTool: Tool = {
   name: "upload_issue_image",
+  requiredScopes: [DEV_WRITE_SCOPE],
   description:
     "画像を1枚 IssueDeck の画像置き場へアップロードし、Issue本文に貼れる画像URLを返す。**書き込みを伴うツール。**" +
     "「この画像をIssueDeckに添付して」「生成した画像をIssueに使いたい」と明示的に頼まれたときだけ呼ぶ。" +

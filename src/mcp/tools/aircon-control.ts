@@ -13,6 +13,7 @@ import {
 } from "../../core/connectors/myroom/aircon-control.ts";
 import type { AirconCommand, AirconState } from "../../core/connectors/myroom/aircon-control.ts";
 import { normalizeName, readMyRoomControlConfig } from "../../core/connectors/myroom/control.ts";
+import { HOME_CONTROL_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -69,6 +70,7 @@ function matchesCommand(state: AirconState, command: AirconCommand): boolean {
 
 export const airconControlTool: Tool = {
   name: "control_aircon",
+  requiredScopes: [HOME_CONTROL_SCOPE],
   description:
     "エアコンの電源・運転モード・設定温度・風量を変更する（myroom 経由で白くまくんへ運転指示を送る）。" +
     "**実際に部屋のエアコンを操作するツール。**" +

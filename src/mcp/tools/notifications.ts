@@ -3,6 +3,7 @@ import {
   normalizeNoticeInput,
   type AideBotNoticeKind,
 } from "../../core/connectors/aide-bot/index.ts";
+import { NOTIFICATIONS_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 const noticeProperties = {
@@ -21,6 +22,7 @@ function definition(name: string, description: string): Tool {
   const kind = name === "create_notification" ? "schedule" : name === "create_task_candidate" ? "task" : "daily-brief";
   return {
     name,
+    requiredScopes: [NOTIFICATIONS_WRITE_SCOPE],
     description: `${description} 明示的に登録を依頼されたときだけ呼ぶ書き込みツール。` +
       "登録先の利用者はAIDEの接続設定から決まり、引数にメールアドレスを指定しない。" +
       "同じ用件には毎回同じ dedupeKey を使うこと。",

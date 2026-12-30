@@ -65,6 +65,16 @@ export const WORK_READ_SCOPE = "work:read";
  */
 export const DATA_READ_SCOPE = "data:read";
 /**
+ * 書き込み・操作の権限（#1155）。**書き込みや機器の操作をする道具は必ずいずれかのscopeを要求する**
+ * （`catalog.test.ts` が検査する）。読み取りだけの接続は、これらを要求しないことで作れる。
+ */
+export const EVENTS_WRITE_SCOPE = "events:write";
+export const HOME_CONTROL_SCOPE = "home:control";
+export const MONEY_WRITE_SCOPE = "money:write";
+export const NOTIFICATIONS_WRITE_SCOPE = "notifications:write";
+export const RESEARCH_WRITE_SCOPE = "research:write";
+export const DEV_WRITE_SCOPE = "dev:write";
+/**
  * まとめた権限（#1022）。権限を足すたびに呼び出し側の接続を認可し直さずに済むようにする。
  * **トークンには `assistant` のまま載せ、展開した結果は保存しない**（判定のたびに `expandScopes` を通すので、
  * 下の一覧へ後から足した権限は認可済みの接続にも効く）。
@@ -74,6 +84,8 @@ export const ASSISTANT_SCOPE = "assistant";
  * `assistant` に含める権限。足すのは、読み取りと取り消せる書き込みが原則。
  * 本人確認を伴う・敏感な読み取り（`mail:read`・`location:read`・給与）、取り消せない操作（台帳への登録など）、
  * 開発運用系は入れない。**ここへ足すと認可済みの接続にもそのまま効く**。
+ * ただし #1155 で追加した書き込み・操作の権限は、もともと `assistant` の接続が使えていた道具のためのものなので、
+ * 区分によらず入れている（繋ぎ直さずに使い続けられるようにする）。
  */
 export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
   TASK_READ_SCOPE,
@@ -90,6 +102,12 @@ export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
   KURASHIO_BILLS_READ_SCOPE,
   KURASHIO_ENERGY_READ_SCOPE,
   KURASHIO_ISLAND_WRITE_SCOPE,
+  EVENTS_WRITE_SCOPE,
+  HOME_CONTROL_SCOPE,
+  MONEY_WRITE_SCOPE,
+  NOTIFICATIONS_WRITE_SCOPE,
+  RESEARCH_WRITE_SCOPE,
+  DEV_WRITE_SCOPE,
 ]);
 
 /** 付与されたscopeを、道具の可否を判定する形へ展開する。scopeを判定するところは必ずここを通す。 */
@@ -122,6 +140,12 @@ const SUPPORTED_SCOPES = new Set([
   ACTIVITY_WRITE_SCOPE,
   WORK_READ_SCOPE,
   DATA_READ_SCOPE,
+  EVENTS_WRITE_SCOPE,
+  HOME_CONTROL_SCOPE,
+  MONEY_WRITE_SCOPE,
+  NOTIFICATIONS_WRITE_SCOPE,
+  RESEARCH_WRITE_SCOPE,
+  DEV_WRITE_SCOPE,
 ]);
 
 /**

@@ -163,7 +163,7 @@ describe("MCPツールの登録簿", () => {
     assert.deepEqual(registry.get("set_worker_assignment")?.requiredScopes, ["worker-assignment:write"]);
     assert.equal(registry.get("get_worker_assignment")?.requiredScopes, undefined);
     // 既存の支出・サブスクのツールには給与の権限を持ち込まない。
-    assert.equal(registry.get("import_payment")?.requiredScopes, undefined);
+    assert.deepEqual(registry.get("import_payment")?.requiredScopes, ["money:write"]);
   });
 
   it("kurashioの時間別kWhの照会と登録はOAuth scopeでも分離する", () => {
@@ -186,6 +186,37 @@ describe("MCPツールの登録簿", () => {
     const search = tool("search_mail").inputSchema;
     assert.deepEqual(search["required"], ["query"]);
     assert.deepEqual(tool("get_mail").inputSchema["required"], ["ids"]);
+  });
+
+  it("書き込み・操作の道具は、すべてOAuth scopeを要求する（#1155）", () => {
+    const registry = buildToolRegistry();
+    const open = NAMES.filter(
+      (name) => TOOL_PROFILES[name]!.access !== "read" && !registry.get(name)!.requiredScopes?.length,
+    );
+    assert.deepEqual(open, []);
+  });
+
+  it("機器の操作・予定・お金・起票・知らせは、用途ごとのscopeに分ける（#1155）", () => {
+    const registry = buildToolRegistry();
+    const expected: Record<string, string[]> = {
+      "home:control": ["control_aircon", "press_room_button"],
+      "events:write": ["create_event", "update_event", "delete_event", "append_event_note", "replace_event_note"],
+      "money:write": [
+        "import_payment",
+        "create_subscription",
+        "add_subscription_price",
+        "update_subscription",
+        "record_subscription_cancellation",
+        "confirm_card_withdrawal",
+        "create_furusato_donation",
+      ],
+      "notifications:write": ["create_notification", "create_task_candidate", "save_daily_brief"],
+      "research:write": ["import_weekly_industry_report"],
+      "dev:write": ["create_issue", "upload_issue_image"],
+    };
+    for (const [scope, names] of Object.entries(expected)) {
+      for (const name of names) assert.deepEqual(registry.get(name)?.requiredScopes, [scope], name);
+    }
   });
 
   it("分けた相手を説明文で名指ししている", () => {
