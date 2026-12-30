@@ -71,7 +71,6 @@ export const DATA_READ_SCOPE = "data:read";
 export const EVENTS_WRITE_SCOPE = "events:write";
 export const HOME_CONTROL_SCOPE = "home:control";
 export const MONEY_WRITE_SCOPE = "money:write";
-export const NOTIFICATIONS_WRITE_SCOPE = "notifications:write";
 export const RESEARCH_WRITE_SCOPE = "research:write";
 export const DEV_WRITE_SCOPE = "dev:write";
 /**
@@ -105,7 +104,6 @@ export const ASSISTANT_INCLUDED_SCOPES = new Set<string>([
   EVENTS_WRITE_SCOPE,
   HOME_CONTROL_SCOPE,
   MONEY_WRITE_SCOPE,
-  NOTIFICATIONS_WRITE_SCOPE,
   RESEARCH_WRITE_SCOPE,
   DEV_WRITE_SCOPE,
 ]);
@@ -143,7 +141,6 @@ export const SUPPORTED_SCOPES: ReadonlySet<string> = new Set([
   EVENTS_WRITE_SCOPE,
   HOME_CONTROL_SCOPE,
   MONEY_WRITE_SCOPE,
-  NOTIFICATIONS_WRITE_SCOPE,
   RESEARCH_WRITE_SCOPE,
   DEV_WRITE_SCOPE,
 ]);

@@ -93,9 +93,9 @@
 | `asset_manager_update_subscription` | 契約の編集 | C G B | **書** | Asset Manager API | Asset Manager | 3.0KB | 小 | 維持 |
 | `asset_manager_record_subscription_cancellation` | 解約情報の記録 | C G B | **書** | Asset Manager API | Asset Manager | 2.0KB | 小 | 維持 |
 | `aide_research_desk_import_weekly_report` | 業界情報の登録 | G | **書** | Research Desk内部API | Research Desk | 5.1KB | 小 | 維持（G専用の定期タスク。ChatGPTが繋げるのはAIDEだけ） |
-| `aide_create_notification` | aide-botへ通知登録 | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 維持（G専用） |
-| `aide_create_task_candidate` | aide-botへタスク候補 | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 維持（G専用） |
-| `aide_save_daily_brief` | aide-botへ日次ブリーフ | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 維持（G専用） |
+| `aide_create_notification` | aide-botへ通知登録 | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 削除済み（#1178） |
+| `aide_create_task_candidate` | aide-botへタスク候補 | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 削除済み（#1178） |
+| `aide_save_daily_brief` | aide-botへ日次ブリーフ | G | **書** | aide-bot API | aide-bot | 1.3KB | 小 | 削除済み（#1178） |
 | `aide_report_work` | dotの作業報告を保存 | C | **書** | なし | `data/work-reports.json` | 約2.5KB | 小 | 新規（#609）。scope `work-reports:write`。[docs/work-reports.md](work-reports.md) |
 | `aide_work_reports` | 保存済みの作業報告を読む | C | 読 | `/api/work-reports` | `data/work-reports.json` | 約1.0KB | 小〜中（上限50件） | 新規（#609）。scope `work-reports:read` |
 

@@ -210,7 +210,6 @@ describe("MCPツールの登録簿", () => {
         "confirm_card_withdrawal",
         "create_furusato_donation",
       ],
-      "notifications:write": ["create_notification", "create_task_candidate", "save_daily_brief"],
       "research:write": ["import_weekly_industry_report"],
       "dev:write": ["create_issue", "upload_issue_image"],
     };

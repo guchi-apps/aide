@@ -132,7 +132,6 @@ describe("assistant scope（#1022）", () => {
       "kurashio-energy:read",
       "kurashio-island:write",
       "money:write",
-      "notifications:write",
       "research:write",
       "shopping:read",
       "shopping:write",
@@ -169,7 +168,7 @@ describe("assistant scope（#1022）", () => {
   it("書き込み・操作の道具は、scopeの無い接続・読み取りだけの接続から呼べず、assistant からは呼べる（#1155）", async () => {
     const registry = buildToolRegistry();
     const readOnlyScopes = [...ASSISTANT_INCLUDED_SCOPES].filter((s) => s.endsWith(":read"));
-    for (const name of ["control_aircon", "press_room_button", "create_event", "delete_event", "import_payment", "create_issue", "create_notification", "import_weekly_industry_report"]) {
+    for (const name of ["control_aircon", "press_room_button", "create_event", "delete_event", "import_payment", "create_issue", "import_weekly_industry_report"]) {
       const tool = registry.get(name)!;
       assert.equal(await call(tool, []), false, name);
       assert.equal(await call(tool, readOnlyScopes), false, name);
