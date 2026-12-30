@@ -3,6 +3,8 @@
  * 置き直されるまでMEへ触らない**（`../fetch.ts`）。
  */
 export const STOP_MARKER = "MF_STOP:"
+/** 取得は成功したが知らせておくことがある行の印。 */
+export const WARN_MARKER = "MF_WARN:"
 
 /** 止める理由を返す。当てはまらなければ null。 */
 export function detectStop({ status, path, expectedPath, captcha }) {

@@ -25,6 +25,7 @@ function balances(): MfRawBalances {
           ["架空ファンド", "20", "400円", "架空証券"],
         ),
       ],
+      pensions: [],
       points: [
         table(["名称", "ポイント・マイル数", "現在の価値", "保有金融機関"], ["架空ポイント", "50pt", "50円", "架空カード"]),
       ],
@@ -237,4 +238,27 @@ test("前月を読めなければ failedMonths に残し、当月だけを返す
   );
   assert.deepEqual(list.months, ["202701"]);
   assert.deepEqual(list.failedMonths, [{ month: "202612", reason: "切り替わらない" }]);
+});
+
+test("他グループの目印は、付いていても同じ内訳になる", () => {
+  assert.equal(parseMfAccountDetail("架空銀行 架空口座A 0000000(他グループ)", "架空銀行"), "架空口座A");
+  assert.deepEqual(
+    parseMfTransferDetails("架空銀行 架空口座A 0000000から架空カード 架空ゴールド(他グループ)への振替", "架空銀行", "架空カード"),
+    ["架空口座A", "架空ゴールド"],
+  );
+  assert.deepEqual(
+    parseMfTransferDetails("架空銀行 架空口座A (他グループ)からの振替", "架空銀行", "架空マネー"),
+    ["架空口座A", ""],
+  );
+});
+
+test("年金は口座を空にした銘柄として足し、資産の内訳の照合に含める", () => {
+  const raw = balances();
+  raw.portfolio.breakdown.push("700円");
+  raw.portfolio.pensions = [table(["名称", "取得価額", "現在価値", "評価損益"], ["架空年金", "600円", "700円", "100円"])];
+  const pension = buildMfSnapshot(raw, new Date("2026-12-29T00:00:00Z")).holdings.at(-1)!;
+  assert.deepEqual(
+    [pension.account, pension.name, pension.amount, pension.profit, pension.lastUpdatedAt],
+    ["", "架空年金", 700, 100, null],
+  );
 });

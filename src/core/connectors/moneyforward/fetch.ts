@@ -4,14 +4,14 @@ import { promisify } from "node:util";
 import { createZaimReloginBlock, type ZaimReloginBlock } from "../zaim/relogin-block.ts";
 import { MF_STOPPED, MfStopDetectedError } from "./errors.ts";
 import { resolveMfStatePath } from "./scripts/paths.mjs";
-import { STOP_MARKER } from "./scripts/stop.mjs";
+import { STOP_MARKER, WARN_MARKER } from "./scripts/stop.mjs";
 import type { MfRawScrapeResult, MfStop } from "./types.ts";
 
 const SCRIPT = fileURLToPath(new URL("./scripts/scrape.mjs", import.meta.url));
 const TIMEOUT_MS = 5 * 60 * 1000;
 
 export interface MfFetchDeps {
-  exec(): Promise<{ stdout: string }>;
+  exec(): Promise<{ stdout: string; stderr?: string }>;
   /** 停止の持ち越し。ログイン状態のファイルが置き直されるまで解除しない（#1108 と同じ）。 */
   block: ZaimReloginBlock;
 }
@@ -51,7 +51,9 @@ export async function fetchMoneyForward(deps: MfFetchDeps = defaultMfFetchDeps()
   if (snapshot === null) return null;
 
   try {
-    return JSON.parse((await deps.exec()).stdout) as MfRawScrapeResult;
+    const { stdout, stderr = "" } = await deps.exec();
+    for (const line of stderr.split("\n")) if (line.startsWith(WARN_MARKER)) console.warn(`[mf] ${line}`);
+    return JSON.parse(stdout) as MfRawScrapeResult;
   } catch (cause) {
     const stderr = (cause as { stderr?: string }).stderr ?? "";
     const lines = stderr.split("\n");
