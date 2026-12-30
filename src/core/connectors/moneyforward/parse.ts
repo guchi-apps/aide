@@ -120,6 +120,22 @@ export function buildMfSnapshot(raw: MfRawBalances, now: Date): MfSnapshot {
       };
     }),
   );
+  // 年金には保有金融機関の列が無いので、口座は空にする。暗号資産は預金と同じ形の表で、預金に入る
+  records(portfolio.pensions, "年金", ["名称", "現在価値"]).forEach((row, i) => {
+    holdings.push({
+      account: "",
+      name: balanceName("年金", i, row["名称"]!.text),
+      amount: required(parseMfYen(row["現在価値"]!.text), "年金", i),
+      occurrence: 0,
+      occurrenceCount: 0,
+      lastUpdatedAt: null,
+      quantity: null,
+      unitCost: null,
+      price: null,
+      profit: parseQuantity((row["評価損益"]?.text ?? "").replace(/円/g, "")),
+      acquiredOn: row["取得日"]?.text || null,
+    });
+  });
   // 同じ口座の同名の銘柄は、表示順の番号で区別する（Zaimと同じ）
   const counts = new Map<string, number>();
   const holdingKey = (h: MfHolding) => `${toMatchKey(h.account)} ${toMatchKey(h.name)}`;
@@ -229,6 +245,12 @@ const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
  */
 const toDetail = (text: string): string => stripMfNumbers(text).replace(/^\S*本人\S*(\s+|$)/, "");
 
+/**
+ * グループを選んでいる間、MEはグループ外の口座の補足表示へ「(他グループ)」を付ける。
+ * 全口座の表示で読むが、付いていても同じ口座が同じ文字列になるように落とす。
+ */
+const fromTitle = (title: string): string => squash(title.replace(/\s*[(（]\s*他グループ\s*[)）]/g, ""));
+
 /** `title` の先頭の連携名を落とした残り。連携名で始まらなければ空。 */
 function afterName(title: string, name: string): string {
   return name !== "" && title.startsWith(`${name} `) ? title.slice(name.length + 1) : "";
@@ -236,7 +258,7 @@ function afterName(title: string, name: string): string {
 
 /** 補足表示（「連携名 口座の名称や名義の区分・カード名 番号」）から、口座の内訳を取り出す。想定外の形は空。 */
 export function parseMfAccountDetail(title: string, account: string): string {
-  const full = squash(title);
+  const full = fromTitle(title);
   return full.endsWith("振替") ? "" : toDetail(afterName(full, squash(account)));
 }
 
@@ -246,7 +268,7 @@ export function parseMfAccountDetail(title: string, account: string): string {
  * 「出金元の補足表示からの振替」。読めない側は空。
  */
 export function parseMfTransferDetails(title: string, account: string, toAccount: string): [string, string] {
-  const matched = /^(.*?)(への|からの)振替$/.exec(squash(title));
+  const matched = /^(.*?)(への|からの)振替$/.exec(fromTitle(title));
   if (!matched) return ["", ""];
   const rest = afterName(matched[1]!, squash(account));
   if (matched[2] === "からの") return [toDetail(rest), ""];

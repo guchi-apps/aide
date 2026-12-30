@@ -1,5 +1,6 @@
 // マネーフォワード MEの残高・明細を読み、生の文字列をJSONで標準出力へ出す。
-// 画面の操作は「前月へ」「翌月へ」だけで、口座の更新ボタンは押さない。ブラウザの偽装はしない。
+// 画面の操作は「前月へ」「翌月へ」とグループの選び直しだけで、口座の更新ボタンは押さない。
+// グループの作成・編集・削除もしない。ブラウザの偽装はしない。
 import { chmod, rename, stat, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { loadPlaywright } from "../../zaim/scripts/playwright-loader.mjs"
@@ -12,12 +13,14 @@ import {
 } from "./extract.mjs"
 import { resolveMfStatePath } from "./paths.mjs"
 import { jstToday, moveToCurrentPeriod } from "./period.mjs"
-import { detectStop, STOP_MARKER } from "./stop.mjs"
+import { detectStop, STOP_MARKER, WARN_MARKER } from "./stop.mjs"
 
 const BASE = process.env.MF_BASE_URL ?? "https://moneyforward.com"
 const STATE = resolveMfStatePath()
 /** 画面と画面の間を空ける時間。 */
 const PAUSE_MS = Number(process.env.MF_PAUSE_MS ?? 3000)
+/** グループの選択欄の「グループ選択なし」（全口座）の値。 */
+const ALL_GROUPS = "0"
 
 class Stop extends Error {}
 
@@ -34,20 +37,61 @@ async function open(page, path) {
     await assertAllowed(page, response?.status(), path)
 }
 
+/** 選んでいるグループ。**MEはグループの口座しか表示せず、選択はアカウント側に保存される。** */
+async function currentGroup(page) {
+    const value = await page.evaluate(() => document.querySelector("#group_id_hash")?.value ?? null)
+    if (value === null) throw new Error("グループの選択欄がなく、全口座の表示かを確かめられません")
+    return value
+}
+
+/** 開いたうえで全口座の表示かを確かめる。絞り込まれた一覧は読まない。 */
+async function openAll(page, path) {
+    await open(page, path)
+    if ((await currentGroup(page)) !== ALL_GROUPS) throw new Error(`${path} が全口座の表示になっていません`)
+}
+
+async function selectGroup(page, value) {
+    await page.waitForTimeout(PAUSE_MS)
+    const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/groups/change_group"), { timeout: 30_000 }),
+        page.waitForNavigation({ waitUntil: "load", timeout: 30_000 }),
+        page.locator("#group_id_hash").selectOption(value),
+    ])
+    const status = response.status()
+    const reason = detectStop({ status, path: "", expectedPath: "", captcha: false })
+    if (reason) throw new Stop(reason)
+    if (status >= 400) throw new Error(`グループを選び直せませんでした (HTTP ${status})`)
+}
+
+/** 読む前の選択へ戻す。読んでいる間に別の端末で選び直されていたら、そのままにする。 */
+async function restoreGroup(page, original) {
+    if (original === ALL_GROUPS) return
+    try {
+        await open(page, "/accounts")
+        if ((await currentGroup(page)) === ALL_GROUPS) await selectGroup(page, original)
+    } catch (error) {
+        if (error instanceof Stop) throw error
+        // 読めた内容は正しいので失敗にはしない
+        console.error(`${WARN_MARKER} グループの選択を元へ戻せませんでした: ${error.message.split("\n")[0]}`)
+    }
+}
+
 async function readBalances(page) {
-    await open(page, "/accounts")
+    await openAll(page, "/accounts")
     const accounts = await page.evaluate(extractAccounts)
 
-    await open(page, "/bs/portfolio")
+    await openAll(page, "/bs/portfolio")
     const portfolio = {
         breakdown: await page.evaluate(extractAssetBreakdown),
         deposits: await page.evaluate(extractTables, "table.table-depo"),
         stocks: await page.evaluate(extractTables, "table.table-eq"),
         funds: await page.evaluate(extractTables, "table.table-mf"),
-        points: await page.evaluate(extractTables, "table.table-pns"),
+        // 年金とポイントは表のクラスが同じなので、区画で分ける
+        pensions: await page.evaluate(extractTables, "#portfolio_det_pns table"),
+        points: await page.evaluate(extractTables, "#portfolio_det_po table"),
     }
 
-    await open(page, "/bs/liability")
+    await openAll(page, "/bs/liability")
     const liability = {
         found: await page.evaluate(hasLiabilitySection),
         tables: await page.evaluate(extractTables, "table.table-det"),
@@ -75,6 +119,39 @@ async function showMonth(page, direction, before) {
     return page.evaluate(extractCashflow)
 }
 
+/** 残高と当月・前月の明細を読む。 */
+async function readAll(page) {
+    const result = { balances: await readBalances(page), months: [], currentError: null, previousError: null }
+    // 明細を読めなくても残高は送れるように、失敗は理由にして返す
+    const failureOf = (error) => {
+        if (error instanceof Stop) throw error
+        return error.message.split("\n")[0]
+    }
+
+    await openAll(page, "/cf")
+    const shown = await page.evaluate(extractCashflow)
+    if (!shown) throw new Error("/cf に明細の表がありません")
+    try {
+        const current = await moveToCurrentPeriod(shown, jstToday(), (direction, from) =>
+            showMonth(page, direction, from),
+        )
+        result.months.push(current)
+        try {
+            const previous = await showMonth(page, "prev", current)
+            if (!previous) throw new Error("前月の明細の表がありません")
+            result.months.push(previous)
+        } catch (error) {
+            result.previousError = failureOf(error)
+        }
+    } catch (error) {
+        result.currentError = failureOf(error)
+    }
+
+    // 明細の月送りは画面を開き直さないため、途中で別の端末がグループを選ぶと絞り込まれる。最後に確かめる
+    await openAll(page, "/accounts")
+    return result
+}
+
 /** 更新されたCookieを引き継ぐ。実行中に置き直されていたら上書きしない。 */
 async function writeBack(context, before) {
     const now = await stat(STATE)
@@ -94,31 +171,18 @@ async function main() {
     try {
         const context = await browser.newContext({ locale: "ja-JP", timezoneId: "Asia/Tokyo", storageState: STATE })
         const page = await context.newPage()
-        const result = { balances: await readBalances(page), months: [], currentError: null, previousError: null }
-        // 明細を読めなくても残高は送れるように、失敗は理由にして返す
-        const failureOf = (error) => {
-            if (error instanceof Stop) throw error
-            return error.message.split("\n")[0]
-        }
-
-        await open(page, "/cf")
-        const shown = await page.evaluate(extractCashflow)
-        if (!shown) throw new Error("/cf に明細の表がありません")
+        await open(page, "/accounts")
+        const original = await currentGroup(page)
+        let result
         try {
-            const current = await moveToCurrentPeriod(shown, jstToday(), (direction, from) =>
-                showMonth(page, direction, from),
-            )
-            result.months.push(current)
-            try {
-                const previous = await showMonth(page, "prev", current)
-                if (!previous) throw new Error("前月の明細の表がありません")
-                result.months.push(previous)
-            } catch (error) {
-                result.previousError = failureOf(error)
-            }
+            if (original !== ALL_GROUPS) await selectGroup(page, ALL_GROUPS)
+            result = await readAll(page)
         } catch (error) {
-            result.currentError = failureOf(error)
+            // 停止すべき状態なら、戻すためのアクセスもしない
+            if (!(error instanceof Stop)) await restoreGroup(page, original)
+            throw error
         }
+        await restoreGroup(page, original)
 
         await writeBack(context, before)
         process.stdout.write(JSON.stringify(result))
