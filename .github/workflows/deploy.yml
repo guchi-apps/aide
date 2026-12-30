@@ -253,6 +253,11 @@ jobs:
             printf '%s\n' "AIDE_AUTH_PASSWORD=${AIDE_AUTH_PASSWORD}"
             printf '%s\n' "AIDE_BASE_URL=${AIDE_BASE_URL}"
             printf '%s\n' "AIDE_ASSET_MANAGER_URL=${AIDE_ASSET_MANAGER_URL:-https://asset.gucchii.com}"
+            # 配布をやめた値（#1178）。gateは行を削除しないため、空で上書きして本番の .env から
+            # 値を消す（#1183）。GitHubの登録は削除済みなので、値は参照せず固定の空にする。
+            printf '%s\n' "AIDE_BOT_URL="
+            printf '%s\n' "AIDE_BOT_TOKEN="
+            printf '%s\n' "AIDE_BOT_EMAIL="
             printf '%s\n' "AIDE_RESEARCH_DESK_URL=${AIDE_RESEARCH_DESK_URL:-}"
             printf '%s\n' "AIDE_ISSUE_DECK_URL=${AIDE_ISSUE_DECK_URL:-}"
             printf '%s\n' "AIDE_IOS_TEAM_ID=${AIDE_IOS_TEAM_ID:-}"
