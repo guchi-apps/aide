@@ -42,7 +42,7 @@ ChatGPT定期タスクは、Gmailから抽出した明細を `import_payment` �
 
 # ChatGPTのスケジュールからResearch Deskへ週報を登録する
 
-エクステリア事業・ロッカー事業・AI関連の業界情報は、ChatGPTの定期タスクが**毎日20:00（Asia/Tokyo）**に直近7日分を
+登録簿にある各事業の業界情報は、ChatGPTの定期タスクが**毎日20:00（Asia/Tokyo）**に直近7日分を
 検索・選定・要約し、AIDE経由でResearch Deskへ登録する（#211 / #226 / guchi-apps/research-desk#31 /
 guchi-apps/research-desk#43）。**週へ集約するのはResearch Desk側**（日曜始まり）で、AIDEは1回の
 呼び出しを中継するだけ。
@@ -73,8 +73,7 @@ ChatGPT定期タスク → AIDE（import_weekly_industry_report）
 日時はISO 8601形式で指定する。記事は**1回あたり全体で1〜15件、1事業あたり5件まで**（#226・#744。
 全体は6件→10件→15件と広げた。**以前の件数の呼び出しはそのまま通る**）。
 
-記事の必須項目は `business`（現在の登録は `EXTERIOR` = エクステリア事業（宅配・ポスト） / `LOCKER` = ロッカー事業 / `AI` = AI関連（Gemini・Copilot）。旧 `DELIVERY` はwork-relay側の#362で `EXTERIOR` へ移行済みで、AIDEは受け付けない。
-増やし方は下の「対象の事業を増やす」）、`informationType`、
+記事の必須項目は `business`（指定できる値は下の「対象の事業を増やす」の登録簿にある `id`）、`informationType`、
 `title`、`url`、`sourceName`。任意で `publisher`、`isPrimarySource`、`publishedAt`、`occurredAt`、
 `summary`、`content`、`implications`（商品企画・全体設計への示唆）、`importance`、`targetCompany`、
 `targetProduct`、`extractedMetrics`、`keywords`、`tags`、`periodScope`（`IN_SCOPE` /
@@ -141,9 +140,9 @@ Research Desk側で項目が増えてもそのまま届く。
 
 ## ChatGPT定期タスクの指示例
 
-（事業を増やしたときは、下の事業名と件数配分を登録簿に合わせて書き換える）
+（`<事業の一覧>` は、下の「対象の事業を増やす」の登録簿にある事業名に置き換える。事業を増やしたときは件数配分も書き換える）
 
-「エクステリア事業（宅配・ポスト）・ロッカー事業・AI関連（Gemini・Copilot）の業界情報を直近7日から探し、事業ごとに5件まで（合計15件まで）選ぶ。AI関連は、GeminiやCopilotなどの新機能・料金・提供開始・業務利用の事例を観点にする。7日で
+「<事業の一覧>の業界情報を直近7日から探し、事業ごとに5件まで（合計15件まで）選ぶ。7日で
 足りなければ30日まで広げ、その記事の `periodScope` を `PAST_30_DAYS_SUPPLEMENT` にする。各記事に
 タイトル・URL・情報源・発表元（`publisher`）・対象製品（`targetProduct`）・発表日（`occurredAt`）・
 要約・商品企画への示唆・重要度・キーワードを付け、設置台数や金額などの数字が分かるものは
@@ -155,7 +154,7 @@ Research Desk側で項目が増えてもそのまま届く。
 2. 同じ内容をもう一度送り、`insertedCount` が増えず `duplicateCount` が増えることを確認する。
 3. 同じ発表を**別のURL**で、`publisher` と `targetProduct` を揃えて送り、`mergedCount` が増えて
    画面の記事が増えないことを確認する。
-4. エクステリア事業・ロッカー事業・AI関連を混ぜて送り、`businessCounts` が分かれて返り、画面でも分かれて見えることを確認する。
+4. 複数の事業を混ぜて送り、`businessCounts` が分かれて返り、画面でも分かれて見えることを確認する。
 
 ---
 
