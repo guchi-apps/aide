@@ -25,6 +25,7 @@ export interface MfRawBalances {
     deposits: MfRawTable[];
     stocks: MfRawTable[];
     funds: MfRawTable[];
+    pensions: MfRawTable[];
     points: MfRawTable[];
   };
   liability: { found: boolean; tables: MfRawTable[] };
