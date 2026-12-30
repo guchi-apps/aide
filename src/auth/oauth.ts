@@ -116,7 +116,7 @@ export function expandScopes(scopes: readonly string[]): string[] {
   return [...new Set([...scopes, ...ASSISTANT_INCLUDED_SCOPES])];
 }
 
-const SUPPORTED_SCOPES = new Set([
+export const SUPPORTED_SCOPES: ReadonlySet<string> = new Set([
   ASSISTANT_SCOPE,
   TASK_READ_SCOPE,
   TASK_WRITE_SCOPE,

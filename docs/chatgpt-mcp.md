@@ -223,3 +223,22 @@ ChatGPT / Claude → AIDE（upload_issue_image）→ IssueDeck（POST /api/issue
 IssueDeck側が、`POST /api/issues/images` でこのシークレットのBearer認証を受け付ける版を `main` へ
 出してから、AIDEを出す。先にAIDEだけ出すと、ツールは `HTTP 401` を返す。
 IssueDeckの画像の配信（GET）は認証が要り、URLだけでは他人に読まれない。
+
+---
+
+# 書き込みに要る権限（scope）
+
+書き込みの道具は、接続に用途ごとのscopeが無いと断られる（#1155）。読み取りだけの接続には要らない。
+
+| 使う道具 | 要るscope |
+| --- | --- |
+| `import_payment` | `money:write` |
+| `import_weekly_industry_report` | `research:write` |
+| `upload_issue_image` / `create_issue` | `dev:write` |
+
+ほかの道具のscopeは、READMEの「書き込み・操作の権限」にある。まとめた権限 `assistant` を持つ接続は、上のすべてを使える。
+
+定期タスクを動かす前に、同じ接続で `get_connection_permissions` を呼び、使うscopeの `checks` が `true` かを確かめる。
+`false` なら繋ぎ直して、もう一度確かめる。AIDEは、認可の要求でクライアントが指定したscopeだけを付けるため、
+**scopeを指定せずに認可するクライアントは、繋ぎ直すだけではscopeが付かない**。その場合は、クライアントの
+接続設定で `assistant`（または上の個別のscope）を要求するようにする。
