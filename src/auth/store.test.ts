@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, it } from "node:test";
@@ -41,6 +41,19 @@ describe("OAuth状態の保存", () => {
 
   after(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it("状態ファイルを消すと、再起動せずに全トークンが失効し、書き戻されない（#1155）", async () => {
+    await store.addToken(token(1));
+    assert.ok(await store.findToken("access-1"));
+
+    await rm(statePath);
+    assert.equal(await store.findToken("access-1"), null);
+    assert.equal(await store.consumeRefreshToken("refresh-1"), null);
+
+    await store.addToken(token(2));
+    assert.deepEqual((await readState()).tokens.map((t) => t.token), ["access-2"]);
+    assert.equal(await store.findToken("access-1"), null);
   });
 
   it("同時に発行したトークンがすべて残る", async () => {
@@ -104,11 +117,13 @@ describe("OAuth状態の保存", () => {
 
   it("保存が失敗しても、後続の更新は止まらない", async () => {
     await store.addToken(token(0));
-    // 状態ファイルのある場所をディレクトリにすると、rename が失敗する。
-    await rm(statePath, { force: true });
-    await mkdir(statePath);
-    await assert.rejects(store.addToken(token(1)));
-    await rm(statePath, { recursive: true, force: true });
+    // 状態ファイルのある場所を書き込み不可にすると、一時ファイルを作れずに失敗する。
+    await chmod(dir, 0o500);
+    try {
+      await assert.rejects(store.addToken(token(1)));
+    } finally {
+      await chmod(dir, 0o700);
+    }
 
     await store.addToken(token(2));
 

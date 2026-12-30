@@ -3,6 +3,7 @@ import {
   readDaySpanWriteConfig,
   updateDaySpanEvent,
 } from "../../core/connectors/dayspan/write.ts";
+import { EVENTS_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -25,6 +26,7 @@ function json(payload: unknown): ToolResult {
 
 export const updateEventTool: Tool = {
   name: "update_event",
+  requiredScopes: [EVENTS_WRITE_SCOPE],
   description:
     "既存の予定を1件変更する（タイトル・日付・時刻・場所・仮/確定）。**書き込みを伴うツール。**" +
     "**メモ（説明欄）はここでは変えない。** 追記は append_event_note、置き換え・消去は replace_event_note。" +

@@ -4,6 +4,7 @@ import {
   pressRoomButton,
   readMyRoomControlConfig,
 } from "../../core/connectors/myroom/control.ts";
+import { HOME_CONTROL_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -71,6 +72,7 @@ export const roomButtonsTool: Tool = {
 
 export const roomPressTool: Tool = {
   name: "press_room_button",
+  requiredScopes: [HOME_CONTROL_SCOPE],
   description:
     "部屋の照明などのボタンを1つ押す（myroom 経由で Nature Remo から赤外線を送る）。" +
     "**実際に部屋の機器を操作するツール。**" +

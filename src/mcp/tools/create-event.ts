@@ -4,6 +4,7 @@ import {
   readDaySpanWriteConfig,
 } from "../../core/connectors/dayspan/write.ts";
 import { createEventIdempotency, readEventIdempotencyKey } from "../../core/connectors/dayspan/event-idempotency.ts";
+import { EVENTS_WRITE_SCOPE } from "../../auth/oauth.ts";
 import type { Tool, ToolResult } from "../types.ts";
 
 /**
@@ -31,6 +32,7 @@ function json(payload: unknown): ToolResult {
 
 export const createEventTool: Tool = {
   name: "create_event",
+  requiredScopes: [EVENTS_WRITE_SCOPE],
   description:
     "予定を1件、Googleカレンダー（DaySpan経由）へ新規作成する。" +
     "**書き込みを伴うツール。**" +
