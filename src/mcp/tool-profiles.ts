@@ -109,9 +109,6 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
 
   search_mail: { area: "メール・知らせ", access: "read" },
   get_mail: { area: "メール・知らせ", access: "read" },
-  create_notification: { area: "メール・知らせ", access: "irreversible" },
-  create_task_candidate: { area: "メール・知らせ", access: "irreversible" },
-  save_daily_brief: { area: "メール・知らせ", access: "irreversible" },
   import_weekly_industry_report: { area: "メール・知らせ", access: "irreversible" },
 
   get_host_status: { area: "開発・運用", access: "read" },
@@ -192,9 +189,6 @@ export const RENAMED_TOOLS: Record<string, string> = {
   aide_printer_status: "get_printer_status",
   aide_mail_search: "search_mail",
   aide_mail_get: "get_mail",
-  aide_create_notification: "create_notification",
-  aide_create_task_candidate: "create_task_candidate",
-  aide_save_daily_brief: "save_daily_brief",
   aide_research_desk_import_weekly_report: "import_weekly_industry_report",
   aide_host_status: "get_host_status",
   aide_uptime_monitors: "list_uptime_monitors",

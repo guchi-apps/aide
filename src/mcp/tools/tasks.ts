@@ -223,7 +223,7 @@ export const getTaskTool: Tool = {
 export const createTaskTool: Tool = {
   name: "create_task",
   requiredScopes: TASK_WRITE,
-  description: "固定タスクDBへ正式なタスクをYoteiFlow経由で作成する書き込みツール。明示的に「タスクとして作成して」と依頼されたときだけ使う。idempotencyKey は再送時も同じ値を必ず使う。タイムアウトや result_unknown では新しいキーに変えず、同じキーで再照会・再送する。Morrow候補を作る create_task_candidate とは異なる。",
+  description: "固定タスクDBへ正式なタスクをYoteiFlow経由で作成する書き込みツール。明示的に「タスクとして作成して」と依頼されたときだけ使う。idempotencyKey は再送時も同じ値を必ず使う。タイムアウトや result_unknown では新しいキーに変えず、同じキーで再照会・再送する。",
   inputSchema: {
     type: "object",
     properties: {
