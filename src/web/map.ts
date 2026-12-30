@@ -234,13 +234,6 @@ export const GROUPS: DestinationGroup[] = [
         ],
       },
       {
-        id: "aide-bot",
-        name: "Morrow",
-        dir: "write",
-        what: "通知・タスク候補・日次ブリーフ",
-        uses: ["create_notification", "create_task_candidate", "save_daily_brief"],
-      },
-      {
         id: "research-desk",
         name: "ワークリレー",
         dir: "write",

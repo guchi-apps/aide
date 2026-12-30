@@ -12,11 +12,6 @@ import { issueDeckUploadImageTool } from "./tools/issue-deck.ts";
 import { issueDeckItemsTool, issueDeckSummaryTool } from "./tools/issue-deck-summary.ts";
 import { createIssueTool } from "./tools/issue.ts";
 import { balancesTool, fixedCostsTool } from "./tools/money.ts";
-import {
-  createNotificationTool,
-  createTaskCandidateTool,
-  saveDailyBriefTool,
-} from "./tools/notifications.ts";
 import { hostStatusTool, serviceQuotasTool, uptimeMonitorsTool } from "./tools/ops.ts";
 import { connectionPermissionsTool } from "./tools/connection-permissions.ts";
 import { currentLocationTool } from "./tools/location.ts";
@@ -199,9 +194,6 @@ export function buildToolRegistry(): ToolRegistry {
   registry.register(getFurusatoStatusTool);
   registry.register(createFurusatoDonationTool);
   registry.register(researchDeskImportWeeklyReportTool);
-  registry.register(createNotificationTool);
-  registry.register(createTaskCandidateTool);
-  registry.register(saveDailyBriefTool);
   // dotの作業報告（#609）。読み取りと書き込みは別ツール・別scope。通知・タスク候補の登録では代用しない。
   registry.register(reportWorkTool);
   registry.register(workReportsTool);

@@ -67,7 +67,6 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `create_subscription` / `add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（取り込み・サブスクの読み取りと共用。下記） | 作成のみ（下記） |
 | `update_subscription` / `record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
 | `create_furusato_donation`（#987。残り枠の `get_furusato_status` は読み取り） | 利用者が会話で確認した、Asset Managerへのふるさと納税の寄付1件の登録 | 満たす（ふるさと納税を記録できるのは Asset Manager の画面だけで、チャットから登録する口は他に無い） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの登録と共用。下記） | 作成のみ（編集・削除の口なし。誤登録は Asset Manager の画面で消す） |
-| `create_notification` / `create_task_candidate` / `save_daily_brief`（aide#205） | ChatGPTのスケジュールからaide-botへの通知・タスク候補・日次ブリーフの登録 | 満たす（下記） | `AIDE_BOT_TOKEN`（aide-botの `NOTICE_INGEST_TOKEN`。登録専用で、読み取り用は無い） | **例外**（下記。同じ `dedupeKey` は上書き） |
 | `import_weekly_industry_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
 | `import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
 | `import_hourly_power_usage`（#692） | 利用者が取得した関西電力（はぴeみる電）の時間別kWhの、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（書込専用。他の読み取り用・書込用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
@@ -453,19 +452,19 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 誤操作の防ぎ方は[エアコンの操作](#エアコンの操作aide316)。**この例外を前例として使わない。**
 状態を変える書き込みを次に持ち込むときは、この節を根拠にせずIssueで改めて決める。
 
-#### ChatGPTのスケジュールからの取り込みは条件1・2を満たす（#199・aide#205・aide#211）
+#### ChatGPTのスケジュールからの取り込みは条件1・2を満たす（#199・aide#211）
 
-`import_payment`・aide-bot向けの3ツール・`import_weekly_industry_report` は、
+`import_payment`・`import_weekly_industry_report` は、
 どれも**呼び出し元がChatGPTのスケジュール**で、宛先の受け口はそれぞれ別のアプリにある。
 **例外を根拠にしていない**（Zaimの例外〔aide#37〕も前例にしていない）。
 
 1. **他のどこからも塞がっている経路。** ChatGPTが繋げるのはAIDEの `/mcp` だけで、宛先アプリの
-   サーバー間シークレットをChatGPTへ渡す経路は無い。Asset Manager・aide-bot の受け口はBearer
+   サーバー間シークレットをChatGPTへ渡す経路は無い。Asset Manager の受け口はBearer
    シークレットで守られたサーバー間APIで、ChatGPTから繋げるMCPサーバーではない。Research Desk は
    独立MCPを持っていたが、ChatGPT側のMCP認証運用と合わず、接続先を増やさないためにAIDEを共通窓口へ
    寄せた（`docs/chatgpt-mcp.md`）。今は他に届く経路が無い
-2. **読み取りとは別の資格情報。** aide-bot・Research Desk は、AIDEが**そこから何も読み取っていない**
-   （`AIDE_BOT_*`・`AIDE_RESEARCH_DESK_*` は取り込みのコネクタからしか参照しない）。「取得用のトークンに
+2. **読み取りとは別の資格情報。** Research Desk は、AIDEが**そこから何も読み取っていない**
+   （`AIDE_RESEARCH_DESK_*` は取り込みのコネクタからしか参照しない）。「取得用のトークンに
    書き込み権限を足した」形にはならず、各シークレットはこの登録専用。サーバー側の値はAIDEの環境変数に
    だけあり、MCPの引数・応答・ログへは出さない。
    **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
@@ -487,7 +486,7 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
   〔`pendingReview`〕にするかの判定はAsset Manager側）
 - **Asset Managerのサブスク登録・料金追加も「作成のみ」を満たす。** サブスクは初回料金と一緒に新規作成するだけで、既存契約の編集・削除は持たない。料金改定は既存料金を上書きせず、適用開始日付きの `SubscriptionPrice` を履歴として1件追加する。重複する適用開始日は Asset Manager 側が拒否する
 - **Asset Managerの契約編集・解約記録は条件3の例外**（#642）。理由と権限範囲は下の「Asset Managerの契約を編集・解約記録する（MCP）」。
-- **aide-bot向け3ツールとResearch Deskへの登録は条件3の例外**（下記）
+- **Research Deskへの登録は条件3の例外**（下記）
 
 #### kurashioへの月次請求の登録は3条件を満たす（#678）
 
@@ -535,20 +534,19 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 - **リリース順:** kurashio#956 を先に本番へ出し、共有トークンを登録する（kurashio#965）。未反映は `unsupported`、
   未登録は `not_configured` を返すだけで何も書かない
 
-#### 同じキーの再送は上書きになる（aide-bot・Research Desk。条件3の例外）
+#### 同じキーの再送は上書きになる（Research Desk。条件3の例外）
 
-aide-bot向けの3ツールと `import_weekly_industry_report` は、**厳密には「作成だけ」ではない。**
-どちらも既存の登録を上書きする。
+`import_weekly_industry_report` は、**厳密には「作成だけ」ではない。**
+既存の登録を上書きする。
 
-- aide-bot: `(source, kind, dedupeKey)` が同じお知らせは、新しく積まず**上書きされる**
 - Research Desk: 同じURL、または発表主体・対象製品・発表日・種別・主要数値から同一と判定された記事は、
   新規作成されず**既存記事へ統合・上書きされる**（`mergedCount`。判定はResearch Desk側）
 
-例外にした理由は、ChatGPTのスケジュールが**同じ用件を何度も再送する**前提だから。日次実行で毎回
-新規作成にすると通知や記事が積み上がるため、宛先側の冪等性（重複させない・続報で更新する）に
+例外にした理由は、ChatGPTのスケジュールが**同じ用件を何度も再送する**前提だから。定期実行で毎回
+新規作成にすると記事が積み上がるため、宛先側の冪等性（重複させない・続報で更新する）に
 任せている。3条件が避けたいのは**取り返しのつかない変更**で、その懸念は次の範囲に収まっている。
 
-- 上書きされるのは**同じ識別キーで登録済みの内容だけ**。他のお知らせ・他の記事は変えられない
+- 上書きされるのは**同じ識別キーで登録済みの内容だけ**。他の記事は変えられない
 - **削除・既読化・状態の変更は持たない。** 入れられるのは内容そのもので、送り直せば差し替えられる
 - 上書きの判定（重複・統合）はAIDEではなく宛先側が持つ。AIDEは入力の形を検証して渡すだけ
 
@@ -821,11 +819,7 @@ Morrowの側が変わってもAIDEのテストでは気づけない。
 `scheduledPriceChanges`。`includeHistory: true` で全部）。`get_balances` は当日でない口座を名前だけの
 `staleAccountNames` で返す（HTTPの `staleAccounts` は不変）。ツールの応答JSONは整形せず返す。
 
-ChatGPTスケジュール向け3ツールは、サーバー側の `AIDE_BOT_URL`、`AIDE_BOT_TOKEN`、
-`AIDE_BOT_EMAIL` を使って aide-bot の `POST /api/notices` へ登録する。メールアドレスや認証トークンは
-MCPの引数・応答・ログへ出さない。詳しい設定と手動確認は [docs/chatgpt-mcp.md](docs/chatgpt-mcp.md) を参照。
-
-`import_weekly_industry_report` も同じ考え方で、`AIDE_RESEARCH_DESK_URL` と
+`import_weekly_industry_report` は、`AIDE_RESEARCH_DESK_URL` と
 `AIDE_RESEARCH_DESK_TOKEN` を使って Research Desk の **AIDE専用内部API**
 （`POST /api/internal/weekly-report`）へ中継する。ChatGPTはAIDEの接続認証だけを使い、
 Research Desk側の認証情報には触れない。**重複判定・同一イベントの統合更新・実行履歴・冪等性は
@@ -2726,8 +2720,8 @@ worker が定期実行して `data/cache/` に書き、MCPサーバーとAPIは�
 ### ジョブの実行
 
 ```bash
-npm run worker zaim-refresh     # 連携口座を一括更新（押して最大45分待つ、1日5回想定）
-npm run worker zaim-sync        # 巡回してキャッシュ更新（重い、1日5回想定）
+npm run worker zaim-refresh     # 連携口座を一括更新（押して最大45分待つ、1日2回想定）
+npm run worker zaim-sync        # 巡回してキャッシュ更新（重い、1日2回想定）
 npm run worker zaim-keep-alive  # セッション延長のみ（軽い、30分ごと想定）
 npm run worker weather-sync     # 天気予報を取得（軽い、1時間ごと想定）
 npm run worker claude-sessions-sync  # Claude Codeのセッションを収集（軽い、2分ごと想定）
@@ -2759,8 +2753,8 @@ Zaimの認証Cookieは**約2時間**で失効し、アクセスのたびにそ�
 | ジョブ | 間隔 | 最悪間隔 | 理由 |
 |---|---|---|---|
 | `zaim-keep-alive` | 30分ごと（揺らぎ2分） | 32分 | 有効期間2時間に対し、**3回続けて失敗しても間に合う**余裕を取る |
-| `zaim-refresh` | 1日5回 23:30 / 5:30 / 11:30 / 17:30 / 21:30 JST | — | 押してから反映まで5〜15分、遅い口座は約35分かかる。24時までにその日の最終データを確定させるための逆算 |
-| `zaim-sync` | 1日5回 0:30 / 6:30 / 12:30 / 18:30 / 22:30 JST | — | `zaim-refresh` の完了を見込んだ時刻に置き、22:30の回で**その日のうちに**当日の値を確定させる |
+| `zaim-refresh` | 1日2回 9:30 / 21:30 JST | — | 押してから反映まで5〜15分、遅い口座は約35分かかる。24時までにその日の最終データを確定させるための逆算 |
+| `zaim-sync` | 1日2回 10:30 / 22:30 JST | — | `zaim-refresh` の完了を見込んだ時刻に置き、22:30の回で**その日のうちに**当日の値を確定させる |
 
 「最悪間隔」は `RandomizedDelaySec` を含めた実際の空き時間。**`zaim-keep-alive` はここを2時間より十分短く保つことが要件**で、毎時（最悪1時間5分）では1回失敗しただけで超えていた（#63）。Zaimの2つは巡回そのものが目的なので、この制約は掛からない。
 
@@ -2781,6 +2775,8 @@ Zaimの認証Cookieは**約2時間**で失効し、アクセスのたびにそ�
 **巡回を 11:30 / 23:30 へ5分早めた（#278）。** 押下（10:30 / 22:30）は動かしていないため、間隔は65分→60分に縮まる。反映に最も時間がかかる口座（SBI証券など）でも約35分であり、60分の間隔でも十分な余裕が残るため実害はない。
 
 **巡回を1日5回（0:30・6:30・12:30・18:30・22:30）、押下をその60分前（23:30・5:30・11:30・17:30・21:30）にした（#953）。** asset-manager が Zaim の評価額・明細を 1:00・7:00・13:00・19:00・23:00 に取り込む（asset-manager#1730）ため、取り込みが読む巡回結果をその30分前に揃える。押下と巡回の60分の間隔は動かしておらず、反映が最も遅い口座（約35分）への余裕はそのまま。キャッシュの最大経過は6時間になり、`staleAfterMinutes` は18時間→13時間へ詰めた。更新漏れの判定は引き続き最後の22:30の回だけで行う（`isFinalSyncOfDay` の20時の境目が22:30だけを拾う）。
+
+**巡回を1日2回（10:30・22:30）、押下をその60分前（9:30・21:30）にした（#1172）。** asset-manager の定時取り込みが 11:00・23:00 の1日2回になった（asset-manager#2169）ため、取り込みの30分前に巡回を揃える。押下と巡回の60分の間隔は動かしていない。キャッシュの最大経過は約12時間になり、`staleAfterMinutes` は13時間→18時間へ戻した（残高・明細を「古い」とみなす18時間は変えていない）。`mf-sync` も 10:10・22:10 にした。更新漏れの判定は22:30の回だけで行う。
 
 あわせて**更新漏れの判定を押下側（`zaim-refresh`）から巡回側（`zaim-sync`）へ移した**。押した直後には反映の遅い口座がまだ進んでおらず、押下側で判定すると「更新できない口座」と「反映が遅いだけの口座」を区別できないため（判定の境目である20時はそのまま流用している）。
 
@@ -3076,7 +3072,7 @@ Playwrightで読むため、公式APIに現れない明細もここでは取得�
 | エンドポイント | `GET /api/money/transactions` |
 | 返す内容 | 今日を含むZaimの月＋前月ぶんの明細一覧（`buildMoneyTransactions()`） |
 | 認証 | `Authorization: Bearer $AIDE_READ_SECRET`（`/api/money/summary` と同じ値） |
-| 取得ジョブ | `zaim-money-sync`（1日5回。実体は `src/core/connectors/zaim/money-list.ts`） |
+| 取得ジョブ | `zaim-money-sync`（1日2回。実体は `src/core/connectors/zaim/money-list.ts`） |
 
 ```bash
 curl -s -H "Authorization: Bearer $AIDE_READ_SECRET" http://127.0.0.1:3114/api/money/transactions
@@ -3256,7 +3252,7 @@ asset-managerの家計簿（guchi-apps/asset-manager#814）が支出・収入・
 - 取引ごとにidで読むため、同日同店舗の別取引・Amazonの別注文は混ざらず、再巡回しても商品は重複しない
 - **Zaimの画面に無い情報は `null`**（推測しない）: 数量・単価・値引き額・税額。税金・値引き・割引・配送料は
   独立した行（値引きは負の金額）として入る。Amazonの長い商品名はZaim側で省略されている
-- **既存キャッシュの更新**: キャッシュは `zaim-money-sync`（1日5回）が丸ごと書き直すため、デプロイ後の
+- **既存キャッシュの更新**: キャッシュは `zaim-money-sync`（1日2回）が丸ごと書き直すため、デプロイ後の
   次の巡回で全明細が内訳つきになる。すぐ反映したいときはサブPCで `node src/worker/run.ts zaim-money-sync`
   を実行し、asset-managerで再取得する（`itemsStatus` の無い行は旧キャッシュ）
 - 編集画面を子明細を持つ取引の数だけ開くため、巡回は一覧だけの頃より長くかかる（スクリプトの
@@ -3264,7 +3260,7 @@ asset-managerの家計簿（guchi-apps/asset-manager#814）が支出・収入・
 
 #### 商品内訳の手動再取得（`POST /api/zaim/receipt-detail/refresh`・#600）
 
-`GET /api/money/transactions` は定期巡回（0:30 / 6:30 / 12:30 / 18:30 / 22:30）のキャッシュで、最大約6時間古い。
+`GET /api/money/transactions` は定期巡回（10:30 / 22:30）のキャッシュで、最大約12時間古い。
 asset-manager の「元の取引から再取得」のように**押した時点の最新**が要るときは、対象の1取引だけ
 Zaimから読み直させる。**読むだけで、Zaimの取引の登録・更新・削除も連携口座の更新もしない。**
 
@@ -3930,7 +3926,7 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 | 扱い | scope |
 |---|---|
 | 含める（読み取り・取り消せる書き込み） | `tasks:read` `tasks:write` `travel:read` `travel:write` `shopping:read` `shopping:write` `activity:read` `activity:write` `work:read` `data:read` `work-reports:read` `kurashio-bills:read` `kurashio-energy:read` `kurashio-island:write` |
-| 含める（書き込み・操作。下記） | `events:write` `home:control` `money:write` `notifications:write` `research:write` `dev:write` |
+| 含める（書き込み・操作。下記） | `events:write` `home:control` `money:write` `research:write` `dev:write` |
 | 含めない（敏感な読み取り） | `mail:read` `location:read` `salary-agent:read` |
 | 含めない（取り消せない操作） | `salary-agent:write` `kurashio-bills:write` `kurashio-energy:write` `work-reports:write` |
 | 含めない（開発運用系） | `worker-assignment:write` |
@@ -3949,11 +3945,10 @@ ClaudeアプリからリモートMCPサーバーへ接続するための OAuth 2
 | `events:write` | 予定の作成・変更・削除、予定メモの追記・置き換え |
 | `home:control` | エアコンと部屋のボタンの操作 |
 | `money:write` | 支出の取り込み、サブスク・カード引き落とし・寄付の登録と更新 |
-| `notifications:write` | 通知・タスク候補・日次まとめ |
 | `research:write` | 週次の業界レポートの取り込み |
 | `dev:write` | Issueの起票と画像のアップロード |
 
-この6つは、区分（取り消せるか）によらず `assistant` に含める。`assistant` を持つ接続はそのまま使え、持たない接続は繋ぎ直すまで書き込みを断られる。
+この5つは、区分（取り消せるか）によらず `assistant` に含める。`assistant` を持つ接続はそのまま使え、持たない接続は繋ぎ直すまで書き込みを断られる。
 
 ### トークンの更新の記録（#1059）
 

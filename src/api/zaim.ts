@@ -436,7 +436,7 @@ export async function handleZaimWebMemoEdit(req: IncomingMessage, res: ServerRes
  * `POST /api/zaim/receipt-detail/refresh` / `GET /api/zaim/receipt-detail/refresh/<jobId>`（#600）
  *
  * **対象の1取引の商品内訳（スマートレシート・Amazon等）をZaimから最新取得する。** `GET /api/money/transactions`
- * は定期巡回（11:30 / 23:30）のキャッシュを返すので、最大約12時間古い。こちらは依頼した時点のZaimを読む。
+ * は定期巡回（10:30 / 22:30）のキャッシュを返すので、最大約12時間古い。こちらは依頼した時点のZaimを読む。
  * **読むだけで、Zaimの取引の登録・更新・削除はしない。**
  *
  * 取得はPlaywrightで数十秒かかるため、**非同期**にしている。
@@ -524,7 +524,7 @@ export async function handleZaimReceiptRefresh(
  * `POST /api/zaim/money-list/refresh` / `GET /api/zaim/money-list/refresh/<jobId>`（#863）
  *
  * **Zaimの明細一覧をその場で取り直して、`GET /api/money/transactions` のキャッシュを更新する。**
- * 定期巡回（11:30 / 23:30）を待たずに、巡回後にZaimで増えた明細を反映できる。巡回と同じ範囲
+ * 定期巡回（10:30 / 22:30）を待たずに、巡回後にZaimで増えた明細を反映できる。巡回と同じ範囲
  * （今日を含むZaimの月＋前月）を読む。**読むだけで、Zaimの取引の登録・更新・削除はしない。**
  *
  * 形は商品内訳の手動再取得（`handleZaimReceiptRefresh`）と同じ非同期:
