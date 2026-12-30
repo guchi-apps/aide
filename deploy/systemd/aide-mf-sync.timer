@@ -1,9 +1,9 @@
 [Unit]
-Description=AIDE: マネーフォワード MEの巡回（1日2回・8:10/20:10 JST）
+Description=AIDE: マネーフォワード MEの巡回（1日2回・10:10/22:10 JST）
 
 [Timer]
 # subpc のシステムTZは UTC のため、JSTを明示する。頻度は低めにしている（aide#1113）。
-OnCalendar=*-*-* 8,20:10:00 Asia/Tokyo
+OnCalendar=*-*-* 10,22:10:00 Asia/Tokyo
 # Persistent は置かない。止まっていた時間の分をまとめて取り直すためにアクセスを増やさない。
 
 [Install]
