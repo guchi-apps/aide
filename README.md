@@ -3219,6 +3219,10 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 - `months` に載せるのは、明細のある最も古い月の**翌月**から最も新しい月まで（最も古い月は途中からかもしれないため）
 - `fetchedAt`・`stale` はETC利用照会の取得で決まる（36時間で古いとみなす）。**古い間は2026年12月以降の月と明細を
   返さない。** car-care は `stale` でも追加だけは行うため、返すと切り替わる月の旧明細と並んで二重計上になる
+- Zaimのキャッシュが古い間は、Zaimの月（2026年11月以前）を `months` に載せない（明細は返す）。古い内容をもとに
+  car-care が削除しないようにするため。全体の `stale` には含めない（含めると、Zaimの巡回が止まっている間ずっと
+  ETCの新しい明細が届かなくなる）
+- 漏れなく読めた月が1つも無い回は、キャッシュを更新せず見送る（失敗にはしない）
 - 一度も取得していない間は、従来どおりZaimの明細だけを返す
 
 ##### 取得（worker の `etc-sync`）
@@ -3673,6 +3677,9 @@ Gmail APIの取得元はIDが変わらないため探し直さない。
 `GET /api/mail/orders?since=YYYY-MM-DD`（`since` は日本時間の日付で必須。その日の0時以降に受信したもの）。
 認証は `Authorization: Bearer <AIDE_ORDER_MAIL_TOKEN>`（issue-deckの共有トークン。想定される利用元は
 `asset-manager`・`aide`。取れなければ同名の環境変数）。全メールを扱える `AIDE_MAIL_API_TOKEN` はAsset Managerへ渡さない。
+
+**Asset Managerが使い始める前に、issue-deckの設定画面「アプリ間共有トークン」へ `AIDE_ORDER_MAIL_TOKEN` を登録する**
+（値は空欄なら自動生成。利用元は `asset-manager` と `aide`。#1216）。本番の `.env` へは配らないため、未登録のあいだは503。
 
 ```json
 { "ok": true, "partial": false, "messages": [

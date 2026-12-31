@@ -547,9 +547,16 @@ describe("GET /api/money/etc-transactions", () => {
 
   describe("ETC利用照会サービスの明細があるとき", () => {
     const etcId = 2 ** 48 + 1;
-    const seedBoth = async (ageMinutes: number, zaimEntries: Record<string, unknown>[]) => {
+    const seedBoth = async (ageMinutes: number, zaimEntries: Record<string, unknown>[], zaimAgeMinutes = 0) => {
       process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
-      await writeCache(ZAIM_MONEY_CACHE_KEY, "test", { months: ["202611", "202612"], entries: zaimEntries });
+      await writeFile(
+        join(cacheDir, `${ZAIM_MONEY_CACHE_KEY}.json`),
+        JSON.stringify({
+          source: "test",
+          fetchedAt: new Date(Date.now() - zaimAgeMinutes * 60_000).toISOString(),
+          data: { months: ["202611", "202612"], entries: zaimEntries },
+        }),
+      );
       const data = {
         months: ["202612"],
         pending: 0,
@@ -578,6 +585,13 @@ describe("GET /api/money/etc-transactions", () => {
       assert.equal(body.stale, true);
       assert.deepEqual(body.months, ["202611"]);
       assert.deepEqual(body.entries.map((e: { id: number }) => e.id), [1]);
+    });
+
+    it("Zaim側が古いときは、Zaimの月を months に載せない（明細は返し、12月以降は削除の対象にできる）", async () => {
+      const body = await seedBoth(60, zaimRows, 30 * 24 * 60);
+      assert.equal(body.stale, false);
+      assert.deepEqual(body.months, ["202612"]);
+      assert.deepEqual(body.entries.map((e: { id: number }) => e.id), [1, etcId]);
     });
 
     it("idの無いZaimの行がある月は、月ごと外す", async () => {
