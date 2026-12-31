@@ -106,18 +106,19 @@ describe("get_balances の取得元（#1203）", () => {
   });
 
   it("口座名は、どれも他の行の名前に含まれない", () => {
-    const row = (account: string, name: string) => ({
-      account, name, amount: 1, kind: "deposit" as const, lastUpdatedAt: null,
+    const row = (account: string, name: string, amount = 1) => ({
+      account, name, amount, kind: "deposit" as const, lastUpdatedAt: null,
     });
     const names = nameMfBalances([
-      row("架空銀行", "普通"),
-      row("架空銀行", "普通預金"),
+      row("架空銀行", "普通", 12345),
+      row("架空銀行", "普通預金", -50),
       row("架空銀行", "普通"),
       row("別の銀行", "別の銀行 目的別"),
       row("別の銀行", "定期"),
     ]).map((b) => b.name);
     assert.deepEqual(names, [
-      "架空銀行 普通（1/3）", "架空銀行 普通預金（2/3）", "架空銀行 普通（3/3）", "別の銀行 目的別", "別の銀行 定期",
+      "架空銀行 普通（1/3・12,345円）", "架空銀行 普通預金（2/3・-50円）", "架空銀行 普通（3/3・1円）",
+      "別の銀行 目的別", "別の銀行 定期",
     ]);
     const keys = names.map((n) => n.normalize("NFKC").replace(/\s+/g, "").toLowerCase());
     for (const key of keys) assert.equal(keys.filter((k) => k.includes(key) || key.includes(k)).length, 1, key);
