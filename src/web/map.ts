@@ -230,6 +230,7 @@ export const GROUPS: DestinationGroup[] = [
           "/api/mail/messages",
           "/api/mail/messages/<id>",
           "/api/mail/actions",
+          "/api/mail/orders",
           "/api/mail/archive",
         ],
       },

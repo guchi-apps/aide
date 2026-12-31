@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { handleAppVersion } from "./api/app-version.ts";
 import { handleImageMailSend } from "./api/image-mail.ts";
-import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage, handleMailArchive } from "./api/mail.ts";
+import { handleMailApiAction, handleMailApiAttachment, handleMailApiList, handleMailApiMessage, handleMailArchive, handleMailOrders } from "./api/mail.ts";
 import { handleIngest } from "./api/ingest.ts";
 import { handleKakitoriUsage } from "./api/kakitori-usage.ts";
 import { handleNewsMailSend } from "./api/news-mail.ts";
@@ -409,6 +409,13 @@ async function handle(req: Parameters<typeof handleAuthorize>[0], res: Parameter
   // Morrow向けとは別（YOTEIFLOW_MAIL_ARCHIVE_TOKEN）。
   if (path === "/api/mail/archive" && req.method === "POST") {
     await handleMailArchive(req, res);
+    return;
+  }
+
+  // ---- Asset Manager向けの注文確認メールの口（#1213） ----
+  // 読み取り専用。返すのはAmazon・楽天市場の注文確認だけで、鍵も専用（AIDE_ORDER_MAIL_TOKEN）。
+  if (path === "/api/mail/orders" && req.method === "GET") {
+    await handleMailOrders(req, res);
     return;
   }
 

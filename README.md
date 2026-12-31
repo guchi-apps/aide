@@ -52,6 +52,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `POST /api/text-mail/send`（aide#841） | work-relay経由での共有メモのメール送信 | **例外**（週報メールと同じ理由） | Gmail OAuth（共用）＋別トークン | 作成のみ |
 | `POST /api/news-mail/send`（aide#257） | Research Desk経由での業界ニュース週報メール送信 | **例外**（下記） | Gmail OAuth（画像メールと共用）＋別トークン | 作成のみ |
 | `POST /api/mail/actions`（#795） | Morrowのサーバーからの受信メールの整理（既読/未読・アーカイブ・スター・ラベル・ゴミ箱。旧メール画面 #770 の操作を引き継ぐ） | **例外**（下記。#770の延長） | 専用の共有トークン `AIDE_MAIL_API_TOKEN`（issue-deck）＋メール画面と同じ `gmail.modify` / IMAPの資格情報 | **例外**（下記。#770と同じ、元に戻せる操作だけ） |
+| `GET /api/mail/orders`（#1213） | Asset Managerのサーバーからの、Amazon・楽天市場の注文確認メールの読み取り（書き込みは無い） | 読み取りのみ | 専用の共有トークン `AIDE_ORDER_MAIL_TOKEN`（issue-deck）＋メール画面と同じ資格情報 | 読み取りのみ |
 | `POST /api/mail/archive`（#942） | YoteiFlowのサーバーからの、タスク完了時の元メールのアーカイブ | **例外**（下記。#795の延長） | 専用の共有トークン `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`（issue-deck）＋メール画面と同じ資格情報 | **例外**（下記。アーカイブだけ） |
 | `create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
 | `update_event` / `delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
@@ -1835,7 +1836,8 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 空か18時間より古く、MEの方が新しいときだけ切り替わり、応答の `source`（`zaim` / `moneyforward`）で分かる。
 
 - MEの残高は預金の行ごとで、合算しない。口座名は「金融機関名＋名称」。同名の行と、一方が他方を含む行には、全部に
-  「（1/2）」を付ける（Morrowは部分一致がちょうど1件の口座を使うため）
+  「（1/2・12,345円）」を付ける（Morrowは部分一致がちょうど1件の口座を使うため。金額は、名前だけの選択肢で行を見分けるため。
+  残高が変わると名前も変わる）
 - MEの `balances` は証券口座の合計を含まず、負債をマイナスで含む
 - 廃止して `get_ledger_balances` へ寄せないのは、Morrowの引き落とし前の残高確認が口座ごとの最終更新
   （`lastUpdatedAt`）を使うため。`get_ledger_balances` には無い
@@ -3186,14 +3188,13 @@ Zaimと併用する取得元。**Zaimの取得と `/api/money/*` の既存の口
 
 #### ETCの利用明細だけを返す口（`GET /api/money/etc-transactions`・#1068）
 
-car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡さないための口。元データは上と同じ
-`zaim-money-snapshot` キャッシュで、新しい巡回はしない。
+car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡さないための口。キャッシュを読むだけで、取得はしない。
 
 | | |
 |---|---|
 | 認証 | `Authorization: Bearer $AIDE_CARCARE_ETC_TOKEN`（issue-deckの共有トークン。取れなければ同名の環境変数）。`AIDE_READ_SECRET` では通らず、このトークンでは他の読み取り口を読めない |
 | 値の登録 | **本番へ出す前に**、issue-deckの設定画面「アプリ間共有トークン」へ `AIDE_CARCARE_ETC_TOKEN` を登録する（値は空欄なら自動生成。利用元は `aide` と `car-care`）。環境変数は本番へ配らないため、未登録のあいだは503 |
-| 対象 | 口座名に `ETC利用照会` を含む口座からの支払いだけ（`AIDE_ETC_ACCOUNT_NAME` で差し替え可。全角・空白の違いは無視）。カードからの振替と入金は利用ではないので返さない |
+| 対象 | ETCの利用明細だけ。Zaimの月は、口座名に `ETC利用照会` を含む口座からの支払い（`AIDE_ETC_ACCOUNT_NAME` で差し替え可。全角・空白の違いは無視）。カードからの振替と入金は利用ではないので返さない |
 | 期間指定 | `?from=&to=` は上の明細一覧と同じ（`months` は期間に月まるごと入る月だけ）。ETag・gzip は無い |
 | 呼び出し先 | 同じVPS上の `http://127.0.0.1:3114`（`/api/money` は公開URLから遮断している） |
 
@@ -3209,12 +3210,35 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 }
 ```
 
-**区間はZaimの「メモ」欄（明細一覧の `comment`）に入っている**ので、それを `section` としてそのまま返す。
+**Zaimの月の区間は「メモ」欄（明細一覧の `comment`）に入っている**ので、それを `section` としてそのまま返す。
 お店・品目の欄は返さない。
 
-**Zaimをやめたあとは、ETC利用照会サービスから直接取る**（#1203で決定。実装は#1206）。MEにはETC利用照会の口座を
-連携しておらず（2026-12-31に利用者が確認）、MEの対応一覧にも見当たらない。カードの明細からは区間を取れない。
-それまでは、Zaimの巡回が止まっていても最後に取れた明細を200と `stale: true` で返すので、呼び出しは失敗しない。
+**2026年12月以降の月は、ETC利用照会サービスから直接取る**（#1206。MEはETC利用照会の口座に対応しておらず、カードの
+明細からは区間を取れない。#1203）。それより前の月はZaimの明細のまま返す。
+
+- `date` は出口を通った日、`amount` はCSVの「後納料金」（通行料金から還元額を差し引いた請求額）、`section` は
+  `入口－出口`（入口の無い均一料金の区間は出口だけ）。金額がまだ `-` の行は、入るまで返さない
+- `id` は日時と区間から作る。金額は含めないので、あとから確定しても同じ明細の更新になる。Zaimの明細idとは重ならない
+- `months` に載せるのは、明細のある最も古い月の**翌月**から最も新しい月まで（最も古い月は途中からかもしれないため）
+- `fetchedAt`・`stale` はETC利用照会の取得で決まる（36時間で古いとみなす）。**古い間は2026年12月以降の月と明細を
+  返さない。** car-care は `stale` でも追加だけは行うため、返すと切り替わる月の旧明細と並んで二重計上になる
+- 一度も取得していない間は、従来どおりZaimの明細だけを返す
+
+##### 取得（worker の `etc-sync`）
+
+1日1回（11:40 JST）、ログインして「明細CSV」を出力する。使うのは日時・区間・後納料金の列だけで、カード番号と
+車両番号は取得スクリプトの中で捨てる。CSVは保存しない。
+
+- **DeskMini専用。** 認証情報も停止の記録もDeskMiniにしか置かない（両方に置くと、片方で止まってももう片方が
+  アクセスし続ける）。workerの担当がMac miniへ移っている間は取得しない
+- **認証情報**は `~/.config/aide/etc-meisai.env`（権限600。`ETC_MEISAI_USER=` と `ETC_MEISAI_PASSWORD=` の2行。引用符は
+  付けない）に置く。ほかのジョブへ渡さないよう、`.env` には書かない
+- **停止**: ログインの失敗・403・429・CAPTCHA・画面やCSVの変化を検知すると、同じ場所に
+  `etc-meisai-stopped.json` を残して1回だけ通知し、以後はアクセスしない。パスワードを続けて間違えるとロックされる
+  ため、ログインを送ったあとの失敗は通信断でも止める
+- **解除**: ブラウザで自分でログインできることを確かめてから、認証情報のファイルを保存し直す（`touch` でもよい）
+- 画面が変わったときは、`node src/core/connectors/etc-meisai/scripts/probe.mjs` を手で実行すると、画面の部品名と
+  CSVの列・値の形だけを `data/etc-meisai/probe.txt` に記録できる（ログインの送信は1回の実行につき1回）
 
 #### 種別・口座id・子明細id・集計の設定（#759）と、読めなかった月（#760）
 
@@ -3646,6 +3670,29 @@ Gmail APIの取得元はIDが変わらないため探し直さない。
 - **応答**: 成功は `{ ok: true, owner, source, supportsLabels, ... }`。失敗は `{ ok: false, error }` で、
   `error` は `unconfigured`（503）・`not_found`（404）・`too_large`（413。添付のみ）・`unauthorized`・`failed`（取得元の失敗。502）・`invalid_request`（400）
 - **メール本文はAIDEに残さない。** ログに出すのは失敗の種類と理由だけで、件名・差出人・本文・IDは出さない
+
+### Asset Manager向けの注文確認メールの口（#1213）
+
+`GET /api/mail/orders?since=YYYY-MM-DD`（`since` は日本時間の日付で必須。その日の0時以降に受信したもの）。
+認証は `Authorization: Bearer <AIDE_ORDER_MAIL_TOKEN>`（issue-deckの共有トークン。想定される利用元は
+`asset-manager`・`aide`。取れなければ同名の環境変数）。全メールを扱える `AIDE_MAIL_API_TOKEN` はAsset Managerへ渡さない。
+
+```json
+{ "ok": true, "partial": false, "messages": [
+  { "id": "...", "threadId": "...", "from": "...", "subject": "...", "receivedAt": 1767225600000, "text": "...", "html": null }
+] }
+```
+
+- 返すのは次の2種類だけ。差出人のアドレスと件名は、取得元の検索結果に頼らず応答の前にも確かめる
+  （`src/core/connectors/order-mail/`）
+  - `auto-confirm@amazon.co.jp` で、件名が `注文済み` で始まる
+  - `order@rakuten.co.jp` で、件名に `注文内容ご確認` を含む
+- `id` は `/api/mail/messages` と同じ形式。`receivedAt` はエポックミリ秒。本文は切り詰めず、無い方は `null`
+- 対象はアーカイブしたメールを含み、ゴミ箱と迷惑メールは含まない。IMAPは `\All` があればそこを、
+  無ければ迷惑メール・ゴミ箱・下書き・送信済みを除く全フォルダを読む
+- `partial: true` は、候補が500件を超えて打ち切った、または一部のアカウント・本文を読めなかった
+  （IMAPで5MBを超えるメールを含む）とき
+- 401（鍵が無い・違う）・503（鍵が未設定）・400（`since` が不正）・502（取得元が読めない・未設定）
 
 ### YoteiFlow向けのアーカイブ口（#942）
 

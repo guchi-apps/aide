@@ -20,6 +20,11 @@ function fake(kind: "gmail" | "imap", messages: MailSummary[], opts: { fail?: bo
       if (opts.fail) return { ok: false, kind: "failed", reason: "x" };
       return { ok: true, value: { messages, nextPageToken: opts.next ?? null, resultSizeEstimate: messages.length } };
     },
+    async collect() {
+      if (opts.fail) return { ok: false, kind: "failed", reason: "x" };
+      const detail = (m: MailSummary) => ({ ...m, to: "", cc: "", html: null, text: "t", attachments: [], rfcMessageId: null });
+      return { ok: true, value: { messages: messages.map(detail), partial: false } };
+    },
     async get(id) { return { ok: true, value: { ...summary(id, 1), to: "", cc: "", html: null, text: "t", attachments: [], rfcMessageId: null } as MailDetail }; },
     async getAttachment(id, attachmentId) {
       return { ok: true, value: { filename: `${id}:${attachmentId}`, mimeType: "text/plain", size: 1, data: Buffer.from("a") } };
@@ -47,6 +52,29 @@ describe("loadExtraMailAccounts", () => {
     assert.deepEqual(loadExtraMailAccounts(Buffer.from(raw, "utf8").toString("base64url")).map((a) => a.key), ["sub"]);
     assert.deepEqual(loadExtraMailAccounts("{oops"), []);
     assert.deepEqual(loadExtraMailAccounts(undefined), []);
+  });
+});
+
+describe("MultiMailInbox の collect（#1213）", () => {
+  const collect = { senders: ["a@example.com"], sinceMs: 0, max: 10, accept: () => true };
+
+  it("IDにアカウントの鍵を付け、読めないアカウントがあれば partial にする", async () => {
+    const main = fake("gmail", [summary("m1", 100)]);
+    const sub = fake("imap", [summary("s1", 200)]);
+    const members = (a: MailInbox, b: MailInbox) =>
+      new MultiMailInbox([{ info: { key: "main", name: "メイン" }, inbox: a }, { info: { key: "sub", name: "サブ" }, inbox: b }]);
+    const all = await members(main.inbox, sub.inbox).collect(collect);
+    assert.ok(all.ok);
+    assert.equal(all.value.partial, false);
+    assert.deepEqual(all.value.messages.map((m) => m.id), ["sub~s1", "main~m1"]);
+
+    const broken = await members(main.inbox, fake("imap", [], { fail: true }).inbox).collect(collect);
+    assert.ok(broken.ok);
+    assert.equal(broken.value.partial, true);
+    assert.deepEqual(broken.value.messages.map((m) => m.id), ["main~m1"]);
+
+    const down = await members(fake("gmail", [], { fail: true }).inbox, fake("imap", [], { fail: true }).inbox).collect(collect);
+    assert.equal(down.ok, false);
   });
 });
 

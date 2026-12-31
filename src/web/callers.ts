@@ -166,6 +166,7 @@ export const CALLERS: Caller[] = [
     uses: [
       "/api/money/summary",
       "/api/money/transactions",
+      "/api/mail/orders",
       "/api/zaim/payment/web",
       "/api/zaim/payment/web/genre",
       "/api/zaim/payment/web/memo",

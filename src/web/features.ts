@@ -258,12 +258,12 @@ export const ENDPOINTS: FeatureItem[] = [
     name: "/api/money/etc-transactions",
     meta: "GET",
     description:
-      "car-care向けの読み取りAPI。家計簿明細のうち、ETC利用照会の口座からの支払いだけ（明細id・日付・金額・区間）をJSONで返す。ほかの口座の明細は返さない。car-care専用の共有トークンで認証する。",
+      "car-care向けの読み取りAPI。ETCの利用明細だけ（明細id・日付・金額・区間）をJSONで返す。2026年12月以降はETC利用照会サービス、それより前はZaimの明細。car-care専用の共有トークンで認証する。",
     detail: {
       request:
         "GET /api/money/etc-transactions[?from=YYYY-MM-DD&to=YYYY-MM-DD]\nAuthorization: Bearer <AIDE_CARCARE_ETC_TOKEN>",
       success:
-        "200: { empty, fetchedAt, ageMinutes, stale, months, range, entries, note } を返す。entries は { id, date, amount, section } の配列で、section はZaimのメモ欄。",
+        "200: { empty, fetchedAt, ageMinutes, stale, months, range, entries, note } を返す。entries は { id, date, amount, section } の配列で、section は利用区間（入口－出口）。ETC利用照会サービスの取得が36時間より古いと stale が true になり、2026年12月以降の明細は含まない。",
       empty: "まだ一度も巡回していなければ empty: true・entries: [] を返す。取得失敗ではない。",
       errors: [
         "400: from・to が YYYY-MM-DD の実在する日付でない、または from が to より後。",
@@ -361,6 +361,12 @@ export const ENDPOINTS: FeatureItem[] = [
     name: "/api/mail/messages/<id>",
     meta: "GET",
     description: "Morrow向けのメール本文1件（#795）。HTMLは加工せずに返すので、表示側でスクリプトを動かさない枠に閉じ込める。",
+  },
+  {
+    name: "/api/mail/orders",
+    meta: "GET",
+    description:
+      "Asset Manager向けの注文確認メールの読み取り（#1213）。since（日本時間の日付）以降に受信した、Amazonと楽天市場の注文確認メールだけを本文つきで返す。受信トレイから外したものも対象で、ゴミ箱と迷惑メールは読まない。専用の共有トークン（AIDE_ORDER_MAIL_TOKEN）で認証し、本文・件名・差出人はログに出さない。",
   },
   {
     name: "/api/mail/archive",

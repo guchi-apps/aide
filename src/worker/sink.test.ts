@@ -157,6 +157,7 @@ describe("送信が長引いても systemd に止められない", () => {
     ["aide-zaim-sync.service", {}],
     ["aide-zaim-money-sync.service", {}],
     ["aide-mf-sync.service", {}],
+    ["aide-etc-sync.service", {}],
     ["aide-weather-sync.service", WEATHER_PUBLISH],
     ["aide-claude-sessions-sync.service", CLAUDE_SESSIONS_PUBLISH],
   ];

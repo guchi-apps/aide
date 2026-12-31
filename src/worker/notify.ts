@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
+import { ETC_STOPPED, EtcStopDetectedError, isEtcStopped } from "../core/connectors/etc-meisai/errors.ts";
 import { isMfStopped, MF_STOPPED, MfStopDetectedError } from "../core/connectors/moneyforward/errors.ts";
 import { isZaimAutoReloginFailed, isZaimSessionExpired } from "../core/connectors/zaim/errors.ts";
 import { readZaimCredentials } from "../core/connectors/zaim/retry.ts";
@@ -151,12 +152,14 @@ export function summarizeFailure(
     sessionExpiry,
     // 失効は文面（URLや行番号が混ざる）ではなく行き先で束ねる。行き先が変われば署名も変わり、
     // 「自動で直る見込み」から「手動が要る」へ悪化したときは抑制されずに届く。
-    // MEの停止は、止めた回と見送る回を同じ署名にまとめる（通知は1回だけ）
+    // MEとETC利用照会の停止は、止めた回と見送る回を同じ署名にまとめる（通知は1回だけ）
     signature: isMfStopped(raw)
       ? MF_STOPPED
-      : sessionExpiry
-        ? `${SESSION_EXPIRED_SIGNATURE}:${sessionExpiry}`
-        : stripFetchFailureDetail(reason),
+      : isEtcStopped(raw)
+        ? ETC_STOPPED
+        : sessionExpiry
+          ? `${SESSION_EXPIRED_SIGNATURE}:${sessionExpiry}`
+          : stripFetchFailureDetail(reason),
   };
 }
 
@@ -197,9 +200,9 @@ export function decideNotification(
   };
 
   const elapsed = record.notifiedAt ? now.getTime() - new Date(record.notifiedAt).getTime() : null;
-  // MEの停止は手で直すまで続くので、送れたら繰り返さない（送れなかった回は次に送り直す）
+  // MEとETC利用照会の停止は手で直すまで続くので、送れたら繰り返さない（送れなかった回は次に送り直す）
   const shouldNotify =
-    elapsed === null || (signature !== MF_STOPPED && elapsed >= SUPPRESSION_WINDOW_MS);
+    elapsed === null || (signature !== MF_STOPPED && signature !== ETC_STOPPED && elapsed >= SUPPRESSION_WINDOW_MS);
   return { shouldNotify, record };
 }
 
@@ -236,6 +239,11 @@ const RELOGIN_RETRY_ACTION =
 const MF_LOGIN_ACTION =
   "画面のある端末で `node src/core/connectors/moneyforward/scripts/login.mjs` を実行して手でログインし、" +
   "できた `data/mf/storage-state.json` を worker のホストの同じ場所へ置き直す";
+
+/** ETC利用照会の停止の直し方。続けて間違えるとロックされるので、先に人がログインを確かめる。 */
+const ETC_RESUME_ACTION =
+  "ブラウザで ETC利用照会サービスへ自分でログインし、使える状態かを確かめる。直ったら DeskMini の " +
+  "`~/.config/aide/etc-meisai.env` を保存し直す（中身が正しければ `touch ~/.config/aide/etc-meisai.env` でよい）";
 
 /** 失効の行き先ごとの、タイトル・本文・対応欄。`auto-pending` は通知しないので持たない。 */
 const SESSION_EXPIRY_TEXT: Record<
@@ -298,6 +306,20 @@ export function buildFailurePayload(input: {
         {
           title: `🔑 [AIDE] ${job}: マネーフォワード MEの取得を停止しました`,
           description: `${summary.reason}\nログイン状態を置き直すまで、MEへはアクセスしません。`,
+          color: COLOR_FAILURE,
+          fields,
+        },
+      ],
+    };
+  }
+
+  if (summary.signature === ETC_STOPPED) {
+    fields.push({ name: "対応", value: ETC_RESUME_ACTION, inline: false });
+    return {
+      embeds: [
+        {
+          title: `🔑 [AIDE] ${job}: ETC利用照会サービスの取得を停止しました`,
+          description: `${summary.reason}\n認証情報のファイルを保存し直すまで、アクセスしません。`,
           color: COLOR_FAILURE,
           fields,
         },
@@ -477,7 +499,7 @@ export async function notifyJobFailure(job: string, cause: unknown): Promise<voi
     const summary = summarizeFailure(cause);
     const state = await readState();
     // MEの停止を新しく見つけた回は、前の停止の続きにしない（置き直し直後の再停止も知らせる）
-    const previous = cause instanceof MfStopDetectedError ? undefined : state[job];
+    const previous = (cause instanceof MfStopDetectedError || cause instanceof EtcStopDetectedError) ? undefined : state[job];
     const { shouldNotify, record } = decideNotification(previous, summary.signature, now);
 
     // 自動再ログインで直る見込みのセッション失効は、人の対応が要らないので送らない。

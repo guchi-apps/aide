@@ -1,5 +1,7 @@
 import { ImapFlow } from "imapflow";
 import type {
+  CollectQuery,
+  CollectResult,
   GmailFailureKind,
   GmailLabel,
   GmailResult,
@@ -427,6 +429,86 @@ export class ImapInbox implements MailInbox {
         ],
       },
     };
+  }
+
+  /**
+   * 差出人で絞って本文まで集める（#1213）。`\All`（アーカイブを含む全体）があればそこだけ、無ければ
+   * 迷惑メール・ゴミ箱・下書き・送信済みを除く全フォルダを、1つの接続で読む。
+   */
+  async collect(query: CollectQuery): Promise<GmailResult<CollectResult>> {
+    const from = query.senders.map((sender) => ({ from: sender }));
+    // IMAPの `SINCE` は日付単位でサーバーの時刻帯に依るので、1日手前から引いて受信日時で絞り直す。
+    const criteria: Record<string, unknown> = {
+      since: new Date(query.sinceMs - 24 * 60 * 60 * 1000),
+      ...(from.length > 1 ? { or: from } : from[0]),
+    };
+    return this.withSession(async (session) => {
+      const boxes: Special[] = await session.list();
+      const all = boxes.find((b) => b.specialUse === "\\All");
+      const excluded = new Set(["\\Junk", "\\Trash", "\\Drafts", "\\Sent"]);
+      const folders = all
+        ? [all.path]
+        : searchOrder(boxes.filter((b) => !excluded.has(b.specialUse ?? "")));
+      const messages: MailDetail[] = [];
+      const seen = new Set<string>();
+      let partial = false;
+      let examined = 0;
+      for (const folder of folders.length ? folders : ["INBOX"]) {
+        let lock: { release(): void };
+        try {
+          lock = await session.getMailboxLock(folder);
+        } catch (cause) {
+          if (!isFolderRefusal(cause)) throw cause;
+          partial = true;
+          continue;
+        }
+        try {
+          const uidValidity = session.mailbox ? session.mailbox.uidValidity : 0;
+          const found = await session.search(criteria, { uid: true });
+          if (!found) {
+            partial = true;
+            continue;
+          }
+          const uids = [...found].sort((a, b) => b - a);
+          const slice = uids.slice(0, query.max - examined);
+          if (slice.length < uids.length) partial = true;
+          examined += slice.length;
+          if (slice.length === 0) continue;
+          // fetchの繰り返しの中では別の取得を打てないので、候補を先に選ぶ。
+          const candidates: number[] = [];
+          for await (const m of session.fetch(slice.join(","), { uid: true, envelope: true, internalDate: true }, { uid: true })) {
+            const summary = toSummary(this.toApiMessage(folder, uidValidity, m.uid, m.flags, m.internalDate, m.envelope));
+            if (summary.receivedAt !== null && summary.receivedAt >= query.sinceMs && query.accept(summary)) {
+              candidates.push(m.uid);
+            }
+          }
+          for (const uid of candidates) {
+            const m = await session.fetchOne(
+              String(uid),
+              { uid: true, flags: true, size: true, internalDate: true, source: { maxLength: MAX_SOURCE_BYTES } },
+              { uid: true },
+            );
+            // 本文は切り詰めて返さない。読み切れないメールは欠落にする。
+            if (!m || !m.source || (m.size ?? m.source.length) > MAX_SOURCE_BYTES) {
+              partial = true;
+              continue;
+            }
+            const api = this.toApiMessage(folder, uidValidity, uid, m.flags, m.internalDate);
+            api.payload = parseMime(m.source);
+            const detail = toDetail(api);
+            if (detail.rfcMessageId) {
+              if (seen.has(detail.rfcMessageId)) continue;
+              seen.add(detail.rfcMessageId);
+            }
+            messages.push(detail);
+          }
+        } finally {
+          lock.release();
+        }
+      }
+      messages.sort((a, b) => (b.receivedAt ?? 0) - (a.receivedAt ?? 0));
+      return { ok: true, value: { messages, partial } };
+    }, { bulk: true });
   }
 
   /**

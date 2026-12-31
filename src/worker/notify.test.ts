@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { EtcStopDetectedError } from "../core/connectors/etc-meisai/errors.ts";
 import { MfStopDetectedError } from "../core/connectors/moneyforward/errors.ts";
 
 // 本番の data/ を汚さないよう、記録の置き場を一時ディレクトリへ差し替える。
@@ -313,6 +314,15 @@ describe("送信と記録", () => {
     await notifyJobFailure("mf-sync", new Error("MF_STOPPED: 取得を停止中のため、アクセスせずに見送りました"));
     assert.equal(received.length, 1);
     await notifyJobFailure("mf-sync", new MfStopDetectedError("ログインが切れています"));
+    assert.equal(received.length, 2);
+  });
+
+  it("ETC利用照会の停止は1回だけ送り、解除後に再び止まったら送る。解除の方法を添える", async () => {
+    await notifyJobFailure("etc-sync", new EtcStopDetectedError("ログインできませんでした"));
+    await notifyJobFailure("etc-sync", new Error("ETC_STOPPED: 取得を停止中のため、アクセスせずに見送りました"));
+    assert.equal(received.length, 1);
+    assert.match(JSON.stringify(received[0]), /etc-meisai\.env/);
+    await notifyJobFailure("etc-sync", new EtcStopDetectedError("ログインできませんでした"));
     assert.equal(received.length, 2);
   });
 

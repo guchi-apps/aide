@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ const cacheDir = await mkdtemp(join(tmpdir(), "aide-read-test-"));
 process.env["AIDE_CACHE_DIR"] = cacheDir;
 const { handleEtcTransactions, handleMoneySummary, handleMoneyTransactions, readSecret } = await import("./read.ts");
 const { writeCache } = await import("../core/cache/store.ts");
+const { ETC_CACHE_KEY } = await import("../worker/jobs/etc-sync.ts");
 const { ZAIM_CACHE_KEY } = await import("../worker/jobs/zaim-sync.ts");
 const { ZAIM_MONEY_CACHE_KEY } = await import("../worker/jobs/zaim-money-sync.ts");
 const { resetSharedTokenCacheForTest } = await import("../core/connectors/issue-deck/shared-tokens.ts");
@@ -542,6 +543,58 @@ describe("GET /api/money/etc-transactions", () => {
     process.env["AIDE_ETC_ACCOUNT_NAME"] = "  ";
     const blank = await get("/api/money/etc-transactions", ETC_TOKEN);
     assert.deepEqual(JSON.parse(blank.body).entries.map((e: { id: number }) => e.id), [1, 2]);
+  });
+
+  describe("ETC利用照会サービスの明細があるとき", () => {
+    const etcId = 2 ** 48 + 1;
+    const seedBoth = async (ageMinutes: number, zaimEntries: Record<string, unknown>[]) => {
+      process.env["AIDE_CARCARE_ETC_TOKEN"] = ETC_TOKEN;
+      await writeCache(ZAIM_MONEY_CACHE_KEY, "test", { months: ["202611", "202612"], entries: zaimEntries });
+      const data = {
+        months: ["202612"],
+        pending: 0,
+        entries: [{ id: etcId, date: "2026-12-05", amount: 700, section: "架空A－架空B", extra: "x" }],
+      };
+      const fetchedAt = new Date(Date.now() - ageMinutes * 60_000).toISOString();
+      await writeFile(join(cacheDir, `${ETC_CACHE_KEY}.json`), JSON.stringify({ source: "test", fetchedAt, data }));
+      return JSON.parse((await get("/api/money/etc-transactions", ETC_TOKEN)).body);
+    };
+    const zaimRows = [entry({ id: 1, date: "2026-11-02" }), entry({ id: 2, date: "2026-12-05", amount: 700 })];
+    afterEach(() => rm(join(cacheDir, `${ETC_CACHE_KEY}.json`), { force: true }));
+
+    it("12月からはETC利用照会、11月以前はZaimの明細を返す（12月のZaimの明細は混ぜない）", async () => {
+      const body = await seedBoth(60, zaimRows);
+      assert.equal(body.stale, false);
+      assert.deepEqual(body.months, ["202611", "202612"]);
+      assert.deepEqual(body.entries, [
+        { id: 1, date: "2026-11-02", amount: 500, section: "架空入口IC－架空出口IC" },
+        { id: etcId, date: "2026-12-05", amount: 700, section: "架空A－架空B" },
+      ]);
+    });
+
+    it("古い間は12月以降を返さない（旧明細と並んで二重計上になるのを防ぐ）", async () => {
+      assert.equal((await seedBoth(35 * 60, zaimRows)).stale, false);
+      const body = await seedBoth(37 * 60, zaimRows);
+      assert.equal(body.stale, true);
+      assert.deepEqual(body.months, ["202611"]);
+      assert.deepEqual(body.entries.map((e: { id: number }) => e.id), [1]);
+    });
+
+    it("idの無いZaimの行がある月は、月ごと外す", async () => {
+      const body = await seedBoth(60, [...zaimRows, entry({ id: null, date: "2026-11-03" })]);
+      assert.deepEqual(body.months, ["202612"]);
+      assert.deepEqual(body.entries.map((e: { id: number }) => e.id), [etcId]);
+    });
+
+    it("from/to で絞れる", async () => {
+      await seedBoth(60, zaimRows);
+      const read = async (query: string) =>
+        JSON.parse((await get(`/api/money/etc-transactions?${query}`, ETC_TOKEN)).body);
+      const partial = await read("from=2026-12-01&to=2026-12-10");
+      assert.deepEqual(partial.months, []);
+      assert.deepEqual(partial.entries.map((e: { id: number }) => e.id), [etcId]);
+      assert.deepEqual((await read("from=2026-11-01&to=2026-11-30")).entries.map((e: { id: number }) => e.id), [1]);
+    });
   });
 
   it("専用トークンが未設定なら503（AIDE_READ_SECRET があっても開かない）", async () => {
