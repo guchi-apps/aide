@@ -1,10 +1,10 @@
 import { getSharedToken } from "../issue-deck/shared-tokens.ts";
-import { RESEARCH_DESK_BUSINESSES, businessIds, type ResearchDeskBusinessDefinition } from "./businesses.ts";
+import { businessIds, type ResearchDeskBusinessDefinition } from "./businesses.ts";
 
 /**
  * Research Desk の週報登録コネクタ。
  *
- * ChatGPT が検索・要約した事業（エクステリア事業・ロッカー事業・AI関連など。登録簿は `businesses.ts`）の業界情報を、Research Desk の
+ * ChatGPT が検索・要約した事業（登録簿は `businesses.ts`）の業界情報を、Research Desk の
  * **AIDE専用内部API** へ中継する（aide#211 / research-desk#31）。収集は週1回から
  * 毎日20時へ変わり、Research Desk 側が日曜始まりの週へ集約する（aide#226 / research-desk#43）。
  *
@@ -55,7 +55,7 @@ export interface ResearchDeskArticle {
   importance?: ResearchDeskImportance;
   targetCompany?: string | null;
   targetProduct?: string | null;
-  /** 主要数値（設置台数・金額・稼働率など）。同一イベントへ統合されるとき項目単位でマージされる。 */
+  /** 主要数値（件数・金額・割合など）。同一イベントへ統合されるとき項目単位でマージされる。 */
   extractedMetrics?: Record<string, unknown>;
   keywords?: string[];
   tags?: string[];
@@ -107,7 +107,7 @@ interface ResearchDeskConfig {
 /**
  * 1回の登録で送れる記事の上限。全体と1事業あたりの両方を見る（#211）。
  *
- * 毎日20時の日次実行でエクステリア・ロッカー・AI関連を1回にまとめて送るため、全体6件・1事業3件から
+ * 毎日20時の日次実行で複数の事業を1回にまとめて送るため、全体6件・1事業3件から
  * 広げ（#226）、3事業×5件を使い切れるよう全体を15件にした（#744）。
  * **Research Desk 側の受け口にも同じ上限がある**ので、あちらを広げるまで15件は400で弾かれる。
  * 全体の上限は事業の数と連動させていない。事業が4つ以上になると、1事業あたりに割ける件数は
@@ -320,12 +320,11 @@ function normalizeArticle(value: unknown, index: number, businesses: readonly Re
 /**
  * 週報の入力を検証して正規化する。
  *
- * `businesses` は受け付ける事業の登録簿で、通常は既定（`RESEARCH_DESK_BUSINESSES`）のまま使う。
- * 引数にしてあるのは、登録簿を差し替えたときの挙動をテストで確かめるため。
+ * `businesses` は受け付ける事業の登録簿（`parseResearchDeskBusinesses` の結果）。
  */
 export function normalizeWeeklyReportInput(
   args: Record<string, unknown>,
-  businesses: readonly ResearchDeskBusinessDefinition[] = RESEARCH_DESK_BUSINESSES,
+  businesses: readonly ResearchDeskBusinessDefinition[],
 ):
   | { ok: true; input: ResearchDeskWeeklyReportInput }
   | { ok: false; reason: string } {
