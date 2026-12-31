@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { WORKER_JOBS_ENV, isAssigned, parseAssignment } from "./assignment.ts";
 import { JOB_CATALOG, RETIRED_JOBS, type JobName } from "./jobs/catalog.ts";
 import { runClaudeSessionsSync } from "./jobs/claude-sessions-sync.ts";
+import { runEtcSync } from "./jobs/etc-sync.ts";
 import { runGmailWatch } from "./jobs/gmail-watch.ts";
 import { runMfSync } from "./jobs/mf-sync.ts";
 import { runSelfUpdate } from "./jobs/self-update.ts";
@@ -46,6 +47,7 @@ const RUNNERS: Record<JobName, () => Promise<string>> = {
   "claude-sessions-sync": runClaudeSessionsSync,
   "gmail-watch": runGmailWatch,
   "mf-sync": () => runMfSync(),
+  "etc-sync": () => runEtcSync(),
 };
 
 /**
