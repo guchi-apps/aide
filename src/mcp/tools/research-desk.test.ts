@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { RESEARCH_DESK_BUSINESSES } from "../../core/connectors/research-desk/businesses.ts";
-import { researchDeskImportWeeklyReportTool } from "./research-desk.ts";
+import { parseResearchDeskBusinesses } from "../../core/connectors/research-desk/businesses.ts";
+import { createResearchDeskImportWeeklyReportTool } from "./research-desk.ts";
 
 const URL_ENV = "AIDE_RESEARCH_DESK_URL";
 const TOKEN_ENV = "AIDE_RESEARCH_DESK_TOKEN";
 const SECRET = "test-research-desk-secret";
 
-const tool = researchDeskImportWeeklyReportTool;
+const BUSINESSES = parseResearchDeskBusinesses("SAMPLE_A=サンプル事業A;SAMPLE_B=サンプル事業B");
+const tool = createResearchDeskImportWeeklyReportTool(BUSINESSES);
 
 function parsed(result: Awaited<ReturnType<typeof tool.handler>>): Record<string, unknown> {
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
@@ -20,18 +21,18 @@ function args(articles?: Record<string, unknown>[]): Record<string, unknown> {
     targetTo: "2026-08-30T18:00:00+09:00",
     articles: articles ?? [
       {
-        business: "EXTERIOR",
+        business: "SAMPLE_A",
         informationType: "MARKET_STATISTICS",
-        title: "宅配便取扱個数の統計が公表された",
+        title: "市場の統計が公表された",
         url: "https://news.example.test/articles/1",
-        sourceName: "物流ニュース",
+        sourceName: "サンプルニュース",
       },
       {
-        business: "LOCKER",
+        business: "SAMPLE_B",
         informationType: "NEW_PRODUCT",
-        title: "新型宅配ロッカーが発表された",
+        title: "別の新製品が発表された",
         url: "https://news.example.test/articles/2",
-        sourceName: "ロッカー業界紙",
+        sourceName: "サンプル業界紙",
       },
     ],
   };
@@ -45,8 +46,8 @@ const importResult = {
   duplicateCount: 1,
   excludedCount: 1,
   failedCount: 0,
-  businessCounts: { EXTERIOR: 1, LOCKER: 1 },
-  duplicateBusinessCounts: { EXTERIOR: 0, LOCKER: 1 },
+  businessCounts: { SAMPLE_A: 1, SAMPLE_B: 1 },
+  duplicateBusinessCounts: { SAMPLE_A: 0, SAMPLE_B: 1 },
   errors: [],
 };
 
@@ -104,7 +105,7 @@ describe("import_weekly_industry_report", () => {
         assert.equal(payload["duplicateCount"], 1);
         assert.equal(payload["mergedCount"], 1);
         assert.equal(payload["excludedCount"], 1);
-        assert.deepEqual(payload["businessCounts"], { EXTERIOR: 1, LOCKER: 1 });
+        assert.deepEqual(payload["businessCounts"], { SAMPLE_A: 1, SAMPLE_B: 1 });
       } finally {
         fetchMock.mock.restore();
       }
@@ -116,8 +117,8 @@ describe("import_weekly_industry_report", () => {
       properties: { articles: { items: { properties: { business: { enum: string[]; description: string } } } } };
     };
     const business = schema.properties.articles.items.properties.business;
-    assert.deepEqual(business.enum, RESEARCH_DESK_BUSINESSES.map((entry) => entry.id));
-    for (const entry of RESEARCH_DESK_BUSINESSES) {
+    assert.deepEqual(business.enum, BUSINESSES.map((entry) => entry.id));
+    for (const entry of BUSINESSES) {
       assert.ok(business.description.includes(`${entry.id}=${entry.label}`));
       assert.ok(tool.description.includes(`${entry.label}（${entry.id}）`));
     }
@@ -130,11 +131,11 @@ describe("import_weekly_industry_report", () => {
       });
       try {
         const payload = parsed(await tool.handler(args([{
-          business: "HOME",
+          business: "SAMPLE_D",
           informationType: "OTHER",
-          title: "住宅設備の記事",
+          title: "対象外の記事",
           url: "https://news.example.test/articles/3",
-          sourceName: "住宅ニュース",
+          sourceName: "サンプルニュース",
         }]), { sessionId: null }));
         assert.equal(payload["ok"], false);
         assert.equal(payload["status"], "INVALID_REQUEST");
@@ -155,6 +156,23 @@ describe("import_weekly_industry_report", () => {
         const payload = parsed(await tool.handler(args([]), { sessionId: null }));
         assert.equal(payload["ok"], false);
         assert.equal(payload["status"], "INVALID_REQUEST");
+        assert.equal(fetchMock.mock.callCount(), 0);
+      } finally {
+        fetchMock.mock.restore();
+      }
+    });
+  });
+
+  it("事業が未設定なら外部へ送らず失敗理由を返す（#1190）", async () => {
+    await withEnv(async () => {
+      const fetchMock = mock.method(globalThis, "fetch", async () => {
+        throw new Error("送信してはいけない");
+      });
+      try {
+        const empty = createResearchDeskImportWeeklyReportTool([]);
+        const payload = parsed(await empty.handler(args(), { sessionId: null }));
+        assert.equal(payload["status"], "FAILED");
+        assert.match(String(payload["reason"]), /AIDE_RESEARCH_DESK_BUSINESSES/);
         assert.equal(fetchMock.mock.callCount(), 0);
       } finally {
         fetchMock.mock.restore();

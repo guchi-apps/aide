@@ -479,7 +479,7 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 条件3は宛先ごとに違うので、次に分ける。
 
 - **Asset Managerへの取り込みは「作成のみ」を満たす。** 編集・削除の口は持たない。同じ
-  `gmailMessageId` の再送は `duplicate` になり、何も増えない。ただし**信頼度が十分で分類履歴にも一致すると、
+  `gmailMessageId`（`lineKey` を付けた場合はその組）の再送は `duplicate` になり、何も増えない。ただし**信頼度が十分で分類履歴にも一致すると、
   Asset Manager が反映待ちを経ずにZaimへの登録まで進める**（`imported`・`zaimMoneyId`）。その明細は
   この経路から取り消せない——`aide_zaim_payment` と同じ扱いで、間違いはZaimの画面から人が消す。
   曖昧な抽出結果は `confidence` を低くするよう、ツールの説明で指示している（反映待ち
@@ -828,8 +828,8 @@ Research Desk側が持つ**ため、AIDEは入力の形（事業ごとの件数�
 `extractedMetrics`）も、AIDEは形を確かめて渡すだけで判定そのものは行わない。応答の
 `insertedCount`（新規）・`mergedCount`（統合更新）・`duplicateCount`（変化なし）・
 `excludedCount`（上限超過で除外）で1件ごとの結末が分かる。
-対象の事業は `src/core/connectors/research-desk/businesses.ts` の登録簿から作られ、事業を
-増やすときにAIDE側で直すのはそこだけ。**Research Desk 側が先に `main` で受けられる状態に
+対象の事業は環境変数 `AIDE_RESEARCH_DESK_BUSINESSES`（`ID=表示名;ID=表示名`）から作られ、事業を
+増やすときにAIDE側で直すのはこの値だけ。**Research Desk 側が先に `main` で受けられる状態に
 なっている必要がある**（手順とリリース順は [docs/chatgpt-mcp.md](docs/chatgpt-mcp.md)）。
 
 
@@ -3658,6 +3658,11 @@ ChatGPTのスケジュールからGmailの請求情報を取り込む経路と�
 Asset Managerの `POST /api/receipts/import` だけを呼び出す。`gmailMessageId` と
 `confidence` は必須で、`source: "gmail"` はAIDE側が付与する。同じ `gmailMessageId` の再送は
 Asset Manager側の冪等性で `duplicate` になる。
+
+1通のメールに別々の請求の明細が複数あるときは、任意の `lineKey`（`^[A-Za-z0-9:._-]{1,64}$`。
+例: `JPY:590:1`）を付けて明細ごとに呼ぶ（#1191）。同じ `gmailMessageId` でも `lineKey` が違えば
+別の支出になり、省いたときの重複判定は変わらない。再送では同じ値を渡し、合計額で取り込み済みの
+メールには付けない（二重の支出になる）。1つの支払いの品目を分けるだけなら `items` を使う。
 
 `date` は購入日時で、`YYYY-MM-DD` に加えて `YYYY-MM-DDTHH:mm`（秒・末尾の `Z` / `+09:00` も可）を
 受け付ける（#236）。書式はAsset Manager側の `parsePurchasedAt`（`lib/receipt-service.ts`）に
