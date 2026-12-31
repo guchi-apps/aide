@@ -8,7 +8,7 @@ import { callAssetManager, writeAssetManager } from "./asset-manager.ts";
  *
  * 寄付の記録と残り枠（見込み上限額・追加可能額）の計算は Asset Manager が持つ。**AIDEは税額を計算し直さない**
  * （画面 `/furusato` と同じ `computeQuota` の結果を受け取るだけ。持ち直すと必ずズレる）。
- * 認証・宛先はサブスクと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL`。
+ * 認証（操作ごとの共有トークン）と宛先（`AIDE_ASSET_MANAGER_URL`）はサブスクと同じ。
  */
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

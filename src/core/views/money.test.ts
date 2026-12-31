@@ -6,6 +6,8 @@ import type {
   AssetManagerSubscription,
   AssetManagerSubscriptionsSnapshot,
 } from "../connectors/asset-manager/types.ts";
+import { seedAssetManagerTokens } from "../connectors/asset-manager/test-support.ts";
+import { resetSharedTokenCacheForTest } from "../connectors/issue-deck/shared-tokens.ts";
 
 /**
  * `summarizeFixedCosts` は純粋関数なので、テストはここに集中させる。
@@ -369,11 +371,12 @@ describe("summarizeFixedCosts", () => {
 });
 
 describe("loadFixedCosts", () => {
-  const KEYS = ["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET", "AIDE_ASSET_MANAGER_URL"] as const;
+  const KEYS = ["AIDE_ASSET_MANAGER_URL"] as const;
   const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 
   afterEach(() => {
     mock.restoreAll();
+    resetSharedTokenCacheForTest();
     for (const key of KEYS) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
@@ -381,7 +384,7 @@ describe("loadFixedCosts", () => {
   });
 
   it("シークレットが未設定なら取得を試みず、固定費が無いという意味ではないと断る", async () => {
-    delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
+    resetSharedTokenCacheForTest();
     const fetchMock = mock.method(globalThis, "fetch");
 
     const view = await loadFixedCosts();
@@ -393,7 +396,7 @@ describe("loadFixedCosts", () => {
   });
 
   it("Asset Manager の一覧を畳んで返す（解約済みは要求しない）", async () => {
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = "secret-value";
+    await seedAssetManagerTokens("secret-value");
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
     const fetchMock = mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/subscriptions");
@@ -410,7 +413,6 @@ describe("loadFixedCosts", () => {
   });
 
   it("取得に失敗しても投げず、理由をステータスまで丸めて返す（URLとシークレットは載せない）", async () => {
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = "secret-value";
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
 
     for (const [response, reason] of [
@@ -420,6 +422,7 @@ describe("loadFixedCosts", () => {
       [new Response("<html>not json</html>", { status: 200 }), "JSONとして読めない応答が返った"],
       [new Response(JSON.stringify({ status: "ok" }), { status: 200 }), "想定と異なる形の応答が返った"],
     ] as const) {
+      await seedAssetManagerTokens("secret-value");
       mock.method(globalThis, "fetch", async () => response);
       const view = await loadFixedCosts();
       mock.restoreAll();
@@ -431,6 +434,7 @@ describe("loadFixedCosts", () => {
       assert.equal(JSON.stringify(view).includes("asset.example.test"), false);
     }
 
+    await seedAssetManagerTokens("secret-value");
     mock.method(globalThis, "fetch", async () => {
       throw new TypeError("fetch failed: https://asset.example.test");
     });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it, mock } from "node:test";
+import { beforeEach, describe, it, mock } from "node:test";
+import { seedAssetManagerTokens } from "../../core/connectors/asset-manager/test-support.ts";
 import type { ToolResult } from "../types.ts";
 import {
   assetManagerAccountBalancesTool,
@@ -19,11 +20,12 @@ function parsed(result: ToolResult): { status: string; reason?: string } {
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
   process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-  process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
   return mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => handler(String(input), init));
 }
 
 describe("金融情報の読み取り（#1020）", () => {
+  beforeEach(() => seedAssetManagerTokens(SECRET));
+
   it("4本はそれぞれのAPIをBearer付きのGETで呼び、引数はクエリへ渡し、応答はそのまま返す", async () => {
     const calls: string[] = [];
     const fetchMock = stubFetch((url, init) => {

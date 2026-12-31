@@ -142,7 +142,6 @@ describe("接続先の設定状況", () => {
   const KEYS = [
     "AIDE_OPS_DASHBOARD_TOKEN",
     "AIDE_GITHUB_TOKEN",
-    "AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET",
     "ZAIM_EMAIL",
     "ZAIM_PASSWORD",
     "AIDE_DISCORD_WEBHOOK_URL",

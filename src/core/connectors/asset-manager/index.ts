@@ -41,21 +41,9 @@ const SCOPED_TOKEN_NAMES: Record<AssetManagerAccess, string> = {
 
 export interface AssetManagerConfig {
   baseUrl: string;
-  /** 最初に使う値。操作ごとの値が取れればそれ、取れなければ従来の値。 */
   secret: string;
-  /** `secret` が操作ごとの値のときの共有トークン名。従来の値を使うときは無い。 */
-  tokenName?: string;
-  /** 操作ごとの値が401だったときに呼び直す従来の値。 */
-  legacySecret?: string;
-}
-
-/**
- * 切り替え前の値（全操作に通る）。asset-manager が操作ごとの値を本番で受け付けるまでの移行用で、
- * asset-manager#2163 で受け付けが止まったら消す。
- */
-async function readLegacySecret(): Promise<string | undefined> {
-  const shared = await getSharedToken("ASSET_MANAGER_ZAIM_SYNC_SECRET", "aide");
-  return shared || process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] || undefined;
+  /** `secret` の共有トークン名。401のときに読み直すために持つ。 */
+  tokenName: string;
 }
 
 /**
@@ -67,43 +55,26 @@ async function readLegacySecret(): Promise<string | undefined> {
  */
 export async function readAssetManagerConfig(access: AssetManagerAccess): Promise<AssetManagerConfig | null> {
   const tokenName = SCOPED_TOKEN_NAMES[access];
-  const [scoped, legacy] = await Promise.all([getSharedToken(tokenName, "aide"), readLegacySecret()]);
-  const secret = scoped ?? legacy;
+  const secret = await getSharedToken(tokenName, "aide");
   if (!secret) return null;
 
   const baseUrl = (process.env["AIDE_ASSET_MANAGER_URL"] || DEFAULT_ASSET_MANAGER_URL).replace(/\/+$/, "");
-  if (!scoped) return { baseUrl, secret };
-  return { baseUrl, secret, tokenName, ...(legacy ? { legacySecret: legacy } : {}) };
+  return { baseUrl, secret, tokenName };
 }
 
-/**
- * Asset Manager を呼ぶ。`authorization` はここで付ける。
- *
- * 操作ごとの値が401なら従来の値で1回だけ呼び直す（受け口が本番へ反映される前でも通すため）。
- * **401は処理の前に断る応答なので、書き込みを呼び直しても二重にならない。**
- * 従来の値を使ったときはログへ残す（残っていないことを確かめてから移行用の経路を消す）。
- */
+/** Asset Manager を呼ぶ。`authorization` はここで付ける。 */
 export async function fetchAssetManager(
   config: AssetManagerConfig,
   path: string,
   init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
 ): Promise<Response> {
-  const send = (secret: string) =>
-    fetch(`${config.baseUrl}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${secret}` } });
-  const call = `${init.method ?? "GET"} ${path.split("?")[0]}`;
-
-  if (!config.tokenName) {
-    console.warn(`[asset-manager] 操作ごとの値が無いため、従来の値で呼びます: ${call}`);
-    return send(config.secret);
-  }
-
-  const response = await send(config.secret);
-  if (response.status !== 401) return response;
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${config.secret}` },
+  });
   // 作り直された値を次の呼び出しで読み直す。
-  forgetSharedToken(config.tokenName);
-  if (!config.legacySecret) return response;
-  console.warn(`[asset-manager] ${config.tokenName} が401のため、従来の値で呼び直します: ${call}`);
-  return send(config.legacySecret);
+  if (response.status === 401) forgetSharedToken(config.tokenName);
+  return response;
 }
 
 /**

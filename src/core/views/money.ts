@@ -171,8 +171,7 @@ function fixedCostsNotConfigured(): FixedCostsView {
     configured: false,
     unavailable: { source: FIXED_COSTS_SOURCE, reason: "接続が設定されていない" },
     note:
-      "共有トークン ASSET_MANAGER_AIDE_READ_SECRET を取得できず、従来の値 " +
-      "AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET も無いため、月額固定費を取得できない。" +
+      "共有トークン ASSET_MANAGER_AIDE_READ_SECRET を取得できないため、月額固定費を取得できない。" +
       "固定費が無いという意味ではない。",
   };
 }
