@@ -3,10 +3,12 @@ import { Slots } from "../mail-slots.ts";
 import {
   describeAttachment,
   findAttachmentPart,
+  isListedAttachment,
   MAX_ATTACHMENT_BYTES,
   toDetail,
   toSummary,
   type GmailApiMessage,
+  type GmailPart,
   type MailAttachmentContent,
   type MailDetail,
   type MailSummary,
@@ -77,6 +79,23 @@ export interface MailPage {
   resultSizeEstimate: number;
 }
 
+/** 差出人で絞って、本文まで全件を集める条件（注文確認メールの口。#1213）。 */
+export interface CollectQuery {
+  senders: readonly string[];
+  /** これ以降に受信したもの（エポックミリ秒）。 */
+  sinceMs: number;
+  /** 調べる候補の上限。超えた分は調べず `partial` にする。 */
+  max: number;
+  /** 返すメールの条件。本文を読む前と後の両方で使う。 */
+  accept: (message: { from: string; subject: string }) => boolean;
+}
+
+export interface CollectResult {
+  messages: MailDetail[];
+  /** 上限で打ち切った・一部のアカウントや本文を読めなかったとき。 */
+  partial: boolean;
+}
+
 export type MailAction =
   | "read"
   | "unread"
@@ -143,6 +162,8 @@ export interface MailInbox {
   profileEmail(): Promise<GmailResult<string>>;
   labels(): Promise<GmailResult<GmailLabel[]>>;
   list(query: ListQuery): Promise<GmailResult<MailPage>>;
+  /** ゴミ箱と迷惑メールを除く全体（アーカイブ済みも）から、条件に合うメールを本文つきで集める（#1213）。 */
+  collect(query: CollectQuery): Promise<GmailResult<CollectResult>>;
   /**
    * 本文1件。`rfcMessageId`（`Message-ID`）を渡すと、`id` で引けないときに同じアカウントのフォルダを
    * 探し直し、見つかれば今のIDで返す（#967）。GmailのIDは移しても変わらないので、Gmail版は使わない。
@@ -458,6 +479,79 @@ export class GmailInbox implements MailInbox {
         resultSizeEstimate: listed.value?.resultSizeEstimate ?? 0,
       },
     };
+  }
+
+  async collect(query: CollectQuery): Promise<GmailResult<CollectResult>> {
+    // `{}` はGmail検索のOR。`after:` は秒より後なので1秒手前から引き、受信日時で絞り直す。
+    const q = `{${query.senders.map((s) => `from:${s}`).join(" ")}} after:${Math.floor(query.sinceMs / 1000) - 1}`;
+    const ids: string[] = [];
+    let partial = false;
+    let pageToken: string | null = null;
+    do {
+      const params: URLSearchParams = new URLSearchParams({ maxResults: "100", q });
+      if (pageToken) params.set("pageToken", pageToken);
+      const listed: GmailResult<{ messages?: { id: string }[]; nextPageToken?: string }> = await this.request(
+        `/messages?${params}`,
+      );
+      if (!listed.ok) {
+        if (ids.length === 0) return listed;
+        partial = true;
+        break;
+      }
+      ids.push(...(listed.value?.messages ?? []).map((m) => m.id));
+      pageToken = listed.value?.nextPageToken ?? null;
+    } while (pageToken && ids.length < query.max);
+    if (pageToken || ids.length > query.max) partial = true;
+
+    const targets = ids.slice(0, query.max);
+    const messages: MailDetail[] = [];
+    let failure: (GmailResult<never> & { ok: false }) | null = null;
+    let read = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < targets.length) {
+        const id = targets[next++]!;
+        const result = await this.request<GmailApiMessage>(`/messages/${encodeURIComponent(id)}?format=full`);
+        if (!result.ok) {
+          // 一覧を取ってから読むまでに消えたメールは、欠落に数えない。
+          if (result.kind !== "not_found") failure ??= result;
+          continue;
+        }
+        read++;
+        const summary = toSummary(result.value);
+        if (summary.receivedAt === null || summary.receivedAt < query.sinceMs || !query.accept(summary)) continue;
+        if (!(await this.loadBodyParts(id, result.value.payload))) {
+          partial = true;
+          continue;
+        }
+        messages.push(toDetail(result.value));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(METADATA_CONCURRENCY, targets.length) }, worker));
+    if (failure) {
+      if (read === 0) return failure;
+      partial = true;
+    }
+    messages.sort((a, b) => (b.receivedAt ?? 0) - (a.receivedAt ?? 0));
+    return { ok: true, value: { messages, partial } };
+  }
+
+  /** 大きい本文は `data` でなく `attachmentId` で返るので、取りに行って埋める。読めなければ false。 */
+  private async loadBodyParts(id: string, part: GmailPart | undefined): Promise<boolean> {
+    if (!part) return true;
+    if (part.parts?.length) {
+      for (const child of part.parts) if (!(await this.loadBodyParts(id, child))) return false;
+      return true;
+    }
+    const body = part.body;
+    if (!body?.attachmentId || body.data !== undefined) return true;
+    if (!/^text\/(plain|html)$/i.test(part.mimeType ?? "") || isListedAttachment(part)) return true;
+    const fetched = await this.request<{ data?: string }>(
+      `/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(body.attachmentId)}`,
+    );
+    if (!fetched.ok || typeof fetched.value?.data !== "string") return false;
+    body.data = fetched.value.data;
+    return true;
   }
 
   async get(id: string): Promise<GmailResult<MailDetail>> {

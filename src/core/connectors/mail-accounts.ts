@@ -1,4 +1,6 @@
 import type {
+  CollectQuery,
+  CollectResult,
   GmailLabel,
   GmailResult,
   ListQuery,
@@ -258,6 +260,31 @@ export class MultiMailInbox implements MailInbox {
         accounts: this.accounts.map((a) => ({ key: a.key, name: a.name, failed: failedKeys.has(a.key) })),
       },
     };
+  }
+
+  /** 全アカウントから集める。読めないアカウントがあれば `partial`、全部読めなければ失敗（#1213）。 */
+  async collect(query: CollectQuery): Promise<GmailResult<CollectResult>> {
+    const results = await Promise.all(this.members.map(async (m) => ({ m, r: await m.inbox.collect(query) })));
+    const messages: MailDetail[] = [];
+    let partial = this.unreachable.length > 0;
+    let firstFailure: (GmailResult<never> & { ok: false }) | null = null;
+    let anyOk = false;
+    for (const { m, r } of results) {
+      if (!r.ok) {
+        console.warn(`[mail] account:${m.info.key}: collect ${r.kind} ${r.reason}`);
+        firstFailure ??= r;
+        partial = true;
+        continue;
+      }
+      anyOk = true;
+      if (r.value.partial) partial = true;
+      for (const message of r.value.messages) {
+        messages.push({ ...message, id: prefixId(m.info.key, message.id) });
+      }
+    }
+    if (!anyOk && firstFailure) return firstFailure;
+    messages.sort((a, b) => (b.receivedAt ?? 0) - (a.receivedAt ?? 0));
+    return { ok: true, value: { messages, partial } };
   }
 
   /** 探し直し（`rfcMessageId`）も、IDの接頭辞が指すアカウントの中だけで行う（#967）。 */

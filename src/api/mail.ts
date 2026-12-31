@@ -16,6 +16,7 @@ import { ImapInbox, loadImapCredentials, type ImapInboxDeps } from "../core/conn
 import { isAttachmentId, isRfcMessageId } from "../core/connectors/gmail-inbox/message.ts";
 import { getSharedToken } from "../core/connectors/issue-deck/shared-tokens.ts";
 import { CROSS_ACCOUNT_REASON, loadExtraMailAccounts, MultiMailInbox, type ExtraMailAccount } from "../core/connectors/mail-accounts.ts";
+import { isOrderMail, ORDER_MAIL_SENDERS } from "../core/connectors/order-mail/index.ts";
 import { bearerToken, secretMatches } from "./secret.ts";
 
 /**
@@ -35,6 +36,8 @@ import { bearerToken, secretMatches } from "./secret.ts";
  *   **元に戻せるものだけ**（既読/未読・アーカイブ・受信トレイへ戻す・スター・ラベル・ゴミ箱の出し入れ）
  * - `POST /api/mail/archive` — `{ "messageId": "...", "owner": "..." }`。**YoteiFlow専用**（#942）。持つ操作は
  *   アーカイブだけで、認証は別の共有トークン `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`。`owner` が持ち主と違えば403
+ * - `GET  /api/mail/orders?since=YYYY-MM-DD` — **Asset Manager向け**（#1213）。Amazon・楽天市場の注文確認メール
+ *   だけを本文つきで返す読み取り専用の口。認証は別の共有トークン `AIDE_ORDER_MAIL_TOKEN`
  *
  * **一覧は一部のアカウントが読めなくても200で返すが、`partial: true` と `failedAccounts`（アカウント名）を載せる。**
  * `partial` のとき `messages` には欠落がある。Morrowは巡回の成功記録（既読位置など）を進めず、次回に再取得する。
@@ -225,6 +228,15 @@ interface MailAuth {
 
 const MORROW_AUTH: MailAuth = { name: "AIDE_MAIL_API_TOKEN", scope: "mail-api", token: mailApiToken };
 const ARCHIVE_AUTH: MailAuth = { name: "YOTEIFLOW_MAIL_ARCHIVE_TOKEN", scope: "mail-archive", token: mailArchiveToken };
+
+/** Asset Manager向けの注文確認メールの口のトークン（#1213）。ほかの口の鍵とは共用しない。 */
+export async function orderMailToken(): Promise<string | null> {
+  const shared = await getSharedToken("AIDE_ORDER_MAIL_TOKEN", "aide");
+  if (shared) return shared;
+  return process.env["AIDE_ORDER_MAIL_TOKEN"] || null;
+}
+
+const ORDER_AUTH: MailAuth = { name: "AIDE_ORDER_MAIL_TOKEN", scope: "mail-orders", token: orderMailToken };
 
 async function authorize(
   req: IncomingMessage,
@@ -474,4 +486,61 @@ export async function handleMailArchive(req: IncomingMessage, res: ServerRespons
     return failure(res, result.kind);
   }
   json(res, 200, { ok: true });
+}
+
+/** 1回の読み取りで調べるメールの上限（#1213）。超えた分は `partial: true` で知らせる。 */
+export const MAX_ORDER_MAILS = 500;
+
+/** 日本時間の日付 `YYYY-MM-DD` の0時（エポックミリ秒）。形が違う・実在しない日付は null。 */
+export function parseSinceDate(value: string | null): number | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const utc = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(utc) || new Date(utc).toISOString().slice(0, 10) !== value) return null;
+  return Date.parse(`${value}T00:00:00+09:00`);
+}
+
+/**
+ * Asset Manager向けの注文確認メール（#1213）。返すのは `isOrderMail` に当てはまるものだけで、
+ * 取得元の検索結果に頼らず応答の前にも確かめる。失敗は（取得元が未設定でも）502。
+ */
+export async function handleMailOrders(
+  req: IncomingMessage,
+  res: ServerResponse,
+  deps: MailApiDeps & { max?: number } = {},
+): Promise<void> {
+  if (!(await authorize(req, res, deps, ORDER_AUTH))) return;
+  const sinceMs = parseSinceDate(new URL(req.url ?? "/", "http://localhost").searchParams.get("since"));
+  if (sinceMs === null) {
+    return json(res, 400, { ok: false, error: "invalid_request", message: "since は YYYY-MM-DD で指定してください" });
+  }
+  const inbox = await connect(deps);
+  if (!inbox.ok) {
+    logMailFailure("orders:connect", inbox.kind, inbox.reason);
+    return json(res, 502, { ok: false, error: inbox.kind });
+  }
+  const result = await inbox.value.collect({
+    senders: ORDER_MAIL_SENDERS,
+    sinceMs,
+    max: deps.max ?? MAX_ORDER_MAILS,
+    accept: isOrderMail,
+  });
+  if (!result.ok) {
+    logMailFailure("orders:collect", result.kind, result.reason);
+    return json(res, 502, { ok: false, error: result.kind });
+  }
+  json(res, 200, {
+    ok: true,
+    partial: result.value.partial,
+    messages: result.value.messages
+      .filter((m) => isOrderMail(m) && m.receivedAt !== null && m.receivedAt >= sinceMs)
+      .map((m) => ({
+        id: m.id,
+        threadId: m.threadId,
+        from: m.from,
+        subject: m.subject,
+        receivedAt: m.receivedAt,
+        text: m.text,
+        html: m.html,
+      })),
+  });
 }

@@ -52,6 +52,7 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `POST /api/text-mail/send`（aide#841） | work-relay経由での共有メモのメール送信 | **例外**（週報メールと同じ理由） | Gmail OAuth（共用）＋別トークン | 作成のみ |
 | `POST /api/news-mail/send`（aide#257） | Research Desk経由での業界ニュース週報メール送信 | **例外**（下記） | Gmail OAuth（画像メールと共用）＋別トークン | 作成のみ |
 | `POST /api/mail/actions`（#795） | Morrowのサーバーからの受信メールの整理（既読/未読・アーカイブ・スター・ラベル・ゴミ箱。旧メール画面 #770 の操作を引き継ぐ） | **例外**（下記。#770の延長） | 専用の共有トークン `AIDE_MAIL_API_TOKEN`（issue-deck）＋メール画面と同じ `gmail.modify` / IMAPの資格情報 | **例外**（下記。#770と同じ、元に戻せる操作だけ） |
+| `GET /api/mail/orders`（#1213） | Asset Managerのサーバーからの、Amazon・楽天市場の注文確認メールの読み取り（書き込みは無い） | 読み取りのみ | 専用の共有トークン `AIDE_ORDER_MAIL_TOKEN`（issue-deck）＋メール画面と同じ資格情報 | 読み取りのみ |
 | `POST /api/mail/archive`（#942） | YoteiFlowのサーバーからの、タスク完了時の元メールのアーカイブ | **例外**（下記。#795の延長） | 専用の共有トークン `YOTEIFLOW_MAIL_ARCHIVE_TOKEN`（issue-deck）＋メール画面と同じ資格情報 | **例外**（下記。アーカイブだけ） |
 | `create_event`（aide#243） | DaySpan経由での予定の新規作成 | 満たす | `AIDE_DAYSPAN_WRITE_TOKEN`（読み取り用の `AIDE_DAYSPAN_TOKEN` とは別のトークン） | 作成のみ |
 | `update_event` / `delete_event`（aide#493） | DaySpan経由での既存の予定の変更・削除 | 満たす（下記） | 同上（作成と共用） | **例外**（下記。削除は現在のタイトルの一致が要る） |
@@ -3646,6 +3647,29 @@ Gmail APIの取得元はIDが変わらないため探し直さない。
 - **応答**: 成功は `{ ok: true, owner, source, supportsLabels, ... }`。失敗は `{ ok: false, error }` で、
   `error` は `unconfigured`（503）・`not_found`（404）・`too_large`（413。添付のみ）・`unauthorized`・`failed`（取得元の失敗。502）・`invalid_request`（400）
 - **メール本文はAIDEに残さない。** ログに出すのは失敗の種類と理由だけで、件名・差出人・本文・IDは出さない
+
+### Asset Manager向けの注文確認メールの口（#1213）
+
+`GET /api/mail/orders?since=YYYY-MM-DD`（`since` は日本時間の日付で必須。その日の0時以降に受信したもの）。
+認証は `Authorization: Bearer <AIDE_ORDER_MAIL_TOKEN>`（issue-deckの共有トークン。想定される利用元は
+`asset-manager`・`aide`。取れなければ同名の環境変数）。全メールを扱える `AIDE_MAIL_API_TOKEN` はAsset Managerへ渡さない。
+
+```json
+{ "ok": true, "partial": false, "messages": [
+  { "id": "...", "threadId": "...", "from": "...", "subject": "...", "receivedAt": 1767225600000, "text": "...", "html": null }
+] }
+```
+
+- 返すのは次の2種類だけ。差出人のアドレスと件名は、取得元の検索結果に頼らず応答の前にも確かめる
+  （`src/core/connectors/order-mail/`）
+  - `auto-confirm@amazon.co.jp` で、件名が `注文済み` で始まる
+  - `order@rakuten.co.jp` で、件名に `注文内容ご確認` を含む
+- `id` は `/api/mail/messages` と同じ形式。`receivedAt` はエポックミリ秒。本文は切り詰めず、無い方は `null`
+- 対象はアーカイブしたメールを含み、ゴミ箱と迷惑メールは含まない。IMAPは `\All` があればそこを、
+  無ければ迷惑メール・ゴミ箱・下書き・送信済みを除く全フォルダを読む
+- `partial: true` は、候補が500件を超えて打ち切った、または一部のアカウント・本文を読めなかった
+  （IMAPで5MBを超えるメールを含む）とき
+- 401（鍵が無い・違う）・503（鍵が未設定）・400（`since` が不正）・502（取得元が読めない・未設定）
 
 ### YoteiFlow向けのアーカイブ口（#942）
 

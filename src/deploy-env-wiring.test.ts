@@ -90,6 +90,9 @@ const NOT_REQUIRED_IN_PRODUCTION: Record<string, string> = {
     "環境変数は手元での確認用のフォールバックで、本番へは配らない",
   AIDE_ETC_ACCOUNT_NAME:
     "ETC利用照会の口座とみなす口座名（#1068）。既定（ETC利用照会を含む名前）で足りる。口座名を変えて本番で指定するときは、この一覧から外して5か所に通す",
+  AIDE_ORDER_MAIL_TOKEN:
+    "Asset Manager向けの注文確認メールの口（#1213）の認証値。本番はissue-deckの共有トークン（同名）から取り、Asset Managerも同じ共有トークンを読む。" +
+    "環境変数は手元での確認用のフォールバックで、本番へは配らない",
   AIDE_MAIL_API_TOKEN:
     "Morrow向けメールAPI（#795）の認証値。本番はissue-deckの共有トークン（同名）から取り、Morrowも同じ共有トークンを読む。" +
     "環境変数は共有トークンAPIを持たない手元での確認用のフォールバックで、本番へは配らない（値を2か所に増やさない）",
