@@ -61,13 +61,13 @@ AIDEは元々**取得専用**として作った。書き込みを足すかは Is
 | `create_travel`（#707） | YoteiFlow経由での移動（TravelPlan）の新規作成。通常予定の作成では代替しない | **狭い例外**（下記。作成専用） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求）とOAuth `travel:write`（読戻しの `travel:read` と分離） | 作成のみ（メモの追記・置き換えは別の道具。削除の口なし。YoteiFlowが冪等性・重複検出を処理） |
 | `start_activity` / `stop_activity` / `update_running_activity` / `update_activity_record`（#939） | YoteiFlow経由での活動記録の開始・停止と、記録中の開始時刻・過去の記録の修正 | **満たす**（下記） | `AIDE_DAYSPAN_WRITE_TOKEN`（YoteiFlowの契約が予定書込鍵を要求。読み取り用とは別）とOAuth `activity:write`（確認の `activity:read` と分離） | **例外**（下記。停止・修正を持つ。削除の口なし） |
 | `add_shopping_item` / `mark_shopping_item_purchased`（#926） / `update_shopping_item` / `delete_shopping_item`（#1027） | 固定の「🛒 買い物リスト」の項目の追加・購入済みの付け外し・編集・削除 | **狭い例外**（下記。公式Notion MCPでも書ける） | **例外**（下記。`AIDE_NOTION_SHOPPING_TOKEN` 1本を読み取りと共用）とOAuth `shopping:write`（読取りの `shopping:read` と分離） | 追加は作成のみ。購入済みの付け外し・編集・削除は**例外**（下記。削除はゴミ箱への移動） |
-| `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（`ZAIM_SYNC_SECRET` は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
+| `commit_salary`（#725・#728。プレビュー `preview_salary`・承認状態 `get_salary_approval_status`・読み戻し `get_salary` は読み取り） | ユーザーが指定した給与明細メール1件の添付PDFを、本人が Asset Manager の画面で承認した後にAsset Managerの給与台帳へ代理登録 | **満たす**（下記） | 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET`（読み取り・書き込み用の値は使わない）とOAuth `salary-agent:write`（プレビュー・承認状態・読み戻しの `salary-agent:read` と分離） | 作成のみ（上書きなし。下記） |
 | `press_room_button`（aide#317） | myroom経由での照明などの操作（Nature Remo のボタンを押す） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
 | `control_aircon`（aide#316） | myroom経由でのエアコンの電源・運転モード・設定温度・風量の変更（白くまくんへ運転指示を送る） | 満たす | `AIDE_MYROOM_CONTROL_TOKEN`（照明の操作と共用。読み取り用の `AIDE_MYROOM_TOKEN` とは別のトークン） | **例外**（下記。機器の状態を変える） |
-| `import_payment`（#199） | ChatGPTのスケジュールからAsset Managerへの請求情報（Gmailの請求メール1件）の取り込み | 満たす（下記） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの読み取り〔#345〕にも同じ値を使う。下記） | 作成のみ（下記） |
-| `create_subscription` / `add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（取り込み・サブスクの読み取りと共用。下記） | 作成のみ（下記） |
-| `update_subscription` / `record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
-| `create_furusato_donation`（#987。残り枠の `get_furusato_status` は読み取り） | 利用者が会話で確認した、Asset Managerへのふるさと納税の寄付1件の登録 | 満たす（ふるさと納税を記録できるのは Asset Manager の画面だけで、チャットから登録する口は他に無い） | `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`（サブスクの登録と共用。下記） | 作成のみ（編集・削除の口なし。誤登録は Asset Manager の画面で消す） |
+| `import_payment`（#199） | ChatGPTのスケジュールからAsset Managerへの請求情報（Gmailの請求メール1件）の取り込み | 満たす（下記） | `ASSET_MANAGER_AIDE_WRITE_SECRET`（issue-deck の共有トークン。下記） | 作成のみ（下記） |
+| `create_subscription` / `add_subscription_price`（#346） | Asset Managerへのサブスク・初回料金の登録と、料金改定履歴の追加 | 満たす | `ASSET_MANAGER_AIDE_WRITE_SECRET`（取り込みと共用。下記） | 作成のみ（下記） |
+| `update_subscription` / `record_subscription_cancellation`（#642） | 利用者が明示的に依頼した、Asset Managerの既存契約の項目編集と解約情報（自動更新停止・終了日・手続き完了メモ）の記録 | 満たす | `ASSET_MANAGER_AIDE_WRITE_SECRET`（上と共用） | **例外**（下記。作成のみではない）|
+| `create_furusato_donation`（#987。残り枠の `get_furusato_status` は読み取り） | 利用者が会話で確認した、Asset Managerへのふるさと納税の寄付1件の登録 | 満たす（ふるさと納税を記録できるのは Asset Manager の画面だけで、チャットから登録する口は他に無い） | `ASSET_MANAGER_AIDE_WRITE_SECRET`（サブスクの登録と共用。下記） | 作成のみ（編集・削除の口なし。誤登録は Asset Manager の画面で消す） |
 | `import_weekly_industry_report`（aide#211） | ChatGPTのスケジュールからResearch Deskへの業界情報の登録 | 満たす（下記） | `AIDE_RESEARCH_DESK_TOKEN`（Research Deskの `INTERNAL_API_KEY`。AIDEは読み取らないため、登録専用） | **例外**（下記。同一の発表は統合更新） |
 | `import_utility_bill`（#678） | 会話で確認した電気・ガスの月次確定請求の、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_BILLS_WRITE_API_KEY`（書込専用。読み取り用の `MYROOM_INTERNAL_API_KEY`・操作用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
 | `import_hourly_power_usage`（#692） | 利用者が取得した関西電力（はぴeみる電）の時間別kWhの、kurashioへの登録 | 満たす（下記） | 共有トークン `MYROOM_INTERNAL_KEPCO_WRITE_API_KEY`（書込専用。他の読み取り用・書込用とは別。環境変数フォールバックなし） | 作成のみ（下記） |
@@ -469,13 +469,10 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
    書き込み権限を足した」形にはならず、各シークレットはこの登録専用。サーバー側の値はAIDEの環境変数に
    だけあり、MCPの引数・応答・ログへは出さない。
    **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
-   `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` は Asset Manager 側で `POST /api/zaim/sync`・
-   `POST /api/receipts/import`・`GET /api/subscriptions` のどれも同じ `ZAIM_SYNC_SECRET` で照合される。
    AIDEは操作ごとの共有トークンで呼び分ける（#1169）。`GET` は `ASSET_MANAGER_AIDE_READ_SECRET`、
    `POST`・`PATCH`（取り込みを含む）は `ASSET_MANAGER_AIDE_WRITE_SECRET`。どちらも issue-deck の
-   共有トークンAPIだけから取り、環境変数は持たない。移行中は、値が取れないか401なら従来の
-   `ASSET_MANAGER_ZAIM_SYNC_SECRET`（`AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`）で呼び、
-   `[asset-manager]` で始まるログを残す。受け口の対応表は asset-manager の `docs/automation-auth.md`
+   共有トークンAPIだけから取り、環境変数は持たない（#1205）。
+   受け口の対応表は asset-manager の `docs/automation-auth.md`
 
 条件3は宛先ごとに違うので、次に分ける。
 
@@ -502,7 +499,7 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
 
 - **条件1**: 給与の台帳（Asset Manager の Salary）へは画面の手動取り込みしか入口が無く、メール添付を会話で確かめて入れる経路は他に無い。
   Asset Manager 側の契約は asset-manager#791（`/api/salaries/agent/{preview,commit,:id}`）と、画面での承認を足した asset-manager#798（`/api/salaries/agent/approvals/:previewId`）。AIDEは中継だけで、解析・照合・重複判定・承認の記録は向こうが持つ（#798 は develop にマージ済み。本番反映は未確認）
-- **条件2**: 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET` だけで認証する。支出・Zaim向けの `ZAIM_SYNC_SECRET` は流用せず、
+- **条件2**: 給与専用の共有トークン `ASSET_MANAGER_SALARY_AGENT_SECRET` だけで認証する。支出などに使う読み取り・書き込み用の値は流用せず、
   環境変数へのフォールバックも持たない。OAuth scope も `salary-agent:read`（プレビュー・承認状態・読み戻し）と `salary-agent:write`（保存）に分け、接続時に本人が承認したときだけ付く
 - **条件3**: 作成のみ。同じ元メール（`source: { mailbox, messageId }`。メールボックスを含むので別アカウントの同じ messageId と衝突しない）の再実行は既存のSalary IDを返すだけで、同日の既存明細は上書きしない（向こうが拒否）
 - **本人承認の担保（#728）**: 承認は **Asset Manager のログイン済みの画面**で本人が記録する（会話ゲートウェイの署名付き承認は採らなかった）。
@@ -1784,9 +1781,9 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 | 環境変数 | 未設定のとき | 設定したとき |
 |---|---|---|
 | `AIDE_ASSET_MANAGER_URL` | `https://asset.gucchii.com` | そのURLへ問い合わせる |
-| `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` | 共有トークン（`ASSET_MANAGER_AIDE_READ_SECRET`・`ASSET_MANAGER_AIDE_WRITE_SECRET`）も取れなければ、取得を試みず「未設定」を返す | 移行中の従来の値。操作ごとの値が取れないか401のときだけ `Authorization: Bearer` に使う（#1169） |
 
-シークレットは Asset Manager 側の `ZAIM_SYNC_SECRET` と**同じ値**で、**認証情報として扱う**。
+シークレットは issue-deck の共有トークン `ASSET_MANAGER_AIDE_READ_SECRET` で、**認証情報として扱う**。
+取れなければ取得を試みず「未設定」を返す。
 取得に失敗しても Zaim 由来の残高・保有銘柄は従来どおり返す。失敗の理由はHTTPステータスと例外の
 種別まで丸める（例外の `message` にはURLが載るため）。
 
@@ -3222,6 +3219,10 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 - `months` に載せるのは、明細のある最も古い月の**翌月**から最も新しい月まで（最も古い月は途中からかもしれないため）
 - `fetchedAt`・`stale` はETC利用照会の取得で決まる（36時間で古いとみなす）。**古い間は2026年12月以降の月と明細を
   返さない。** car-care は `stale` でも追加だけは行うため、返すと切り替わる月の旧明細と並んで二重計上になる
+- Zaimのキャッシュが古い間は、Zaimの月（2026年11月以前）を `months` に載せない（明細は返す）。古い内容をもとに
+  car-care が削除しないようにするため。全体の `stale` には含めない（含めると、Zaimの巡回が止まっている間ずっと
+  ETCの新しい明細が届かなくなる）
+- 漏れなく読めた月が1つも無い回は、キャッシュを更新せず見送る（失敗にはしない）
 - 一度も取得していない間は、従来どおりZaimの明細だけを返す
 
 ##### 取得（worker の `etc-sync`）
@@ -3677,6 +3678,9 @@ Gmail APIの取得元はIDが変わらないため探し直さない。
 認証は `Authorization: Bearer <AIDE_ORDER_MAIL_TOKEN>`（issue-deckの共有トークン。想定される利用元は
 `asset-manager`・`aide`。取れなければ同名の環境変数）。全メールを扱える `AIDE_MAIL_API_TOKEN` はAsset Managerへ渡さない。
 
+**Asset Managerが使い始める前に、issue-deckの設定画面「アプリ間共有トークン」へ `AIDE_ORDER_MAIL_TOKEN` を登録する**
+（値は空欄なら自動生成。利用元は `asset-manager` と `aide`。#1216）。本番の `.env` へは配らないため、未登録のあいだは503。
+
 ```json
 { "ok": true, "partial": false, "messages": [
   { "id": "...", "threadId": "...", "from": "...", "subject": "...", "receivedAt": 1767225600000, "text": "...", "html": null }
@@ -3759,7 +3763,7 @@ Asset Managerの突合せタブでカードの連携明細の金額に合わせ�
 
 Asset ManagerのレスポンスJSON（`status`、`receiptId`、`zaimMoneyId`、`reason` 等）は加工せず返す
 （送った結果を確かめられなかったときだけ `status: unknown`。下の「結果が分からない書き込み」）。
-認証用の `ZAIM_SYNC_SECRET` は `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET` としてAIDE側だけが保持し、
+認証用の共有トークンはAIDE側だけが扱い、
 MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANAGER_URL`（既定は
 `https://asset.gucchii.com`）で指定する。デプロイ時のsecret/variable配線は
 `.github/secrets-manifest.tsv` と `.github/workflows/deploy.yml` が正である。
@@ -3772,7 +3776,7 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 実装は `src/mcp/tools/asset-manager.ts`。引数は `includeEnded`（真偽値。既定は解約済みを含めない）と
 `includeHistory`（真偽値。既定は契約ごとの `priceHistory`・`paymentMethodHistory` を省く。#489）。
 
-認証・宛先は取り込み（上）と同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL`で、
+認証は読み取り用の共有トークン `ASSET_MANAGER_AIDE_READ_SECRET`、宛先は `AIDE_ASSET_MANAGER_URL` で、
 **新しい環境変数・secret は要らない**（Asset Manager 側の対象ユーザーも同じ `ZAIM_SYNC_USER_EMAIL` で決まる）。
 応答（`summary`・`subscriptions`）は、既定で省く履歴と、それに代えて付ける `scheduledPriceChanges`
 （Asset Manager が付けた `isCurrent` の行より後ろ＝今後適用される改定。無ければ項目自体が無い）以外は**加工せず返す**。月額換算・次回請求日・契約状況・円換算は向こうが
@@ -3856,7 +3860,7 @@ AIDEは設定（宛先と認証）を見て中継するだけにする。**契�
 
 削除は持たない。AIDE は ChatGPT と Claude Code を認可上区別できず、削除だけを片方へ安全に制限できないためである。特に削除は料金履歴まで失う。契約の編集は #642 で別ツールとして追加した（次節）。
 
-認証・宛先は読み取りと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` を使い、新しい環境変数・secret は要らない。入力は AIDE 側と Asset Manager 側の両方で検証し、Asset Manager が返した成功・入力エラーの JSON をそのまま返す。
+認証は書き込み用の共有トークン `ASSET_MANAGER_AIDE_WRITE_SECRET`、宛先は読み取りと同じ `AIDE_ASSET_MANAGER_URL` を使い、新しい環境変数・secret は要らない。入力は AIDE 側と Asset Manager 側の両方で検証し、Asset Manager が返した成功・入力エラーの JSON をそのまま返す。
 
 **リリース順に注意する。** 書き込み API は asset-manager#502 が `main` へ反映されてから使える。**asset-manager の main 反映 → AIDE の本番反映**の順にする。読み取りツールだけは受け口が asset-manager の `develop`・`main` の両方に入っている（#345）。
 
@@ -3881,7 +3885,7 @@ AIDEは設定（宛先と認証）を見て中継するだけにする。**契�
 - **指定した項目だけ変更する。** 未指定の項目と料金履歴は保持する。同じ内容の再実行は `unchanged` で何も送らない
 - **誤更新の防止。** `subscriptionId` と `expectedName`（契約名）の両方が一致しなければ変更しない。送る直前に一覧を引き直した `updatedAt` を `expectedUpdatedAt` として添え、Asset Manager が競合（409）を拒否する。日付の形式・開始日と終了日の前後はAIDEと Asset Manager の両方で検証する。対象の契約は `ZAIM_SYNC_USER_EMAIL` で決まる1ユーザーのものだけで、他ユーザーの契約は見えない
 - **結果を明示する。** `status`・`applied`・対象 `id`・変更前後（`before`/`after`。更新後に一覧を再取得した値）を返し、反映されていないと分かる失敗は `applied: false` と「変更は反映されていません」を返す（結果が分からないときは次節）
-- **資格情報は増やさない。** 認証は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`
+- **資格情報は増やさない。** 認証は他のAsset Manager向けの書き込みと同じ `ASSET_MANAGER_AIDE_WRITE_SECRET`
 
 Asset Manager 側の受け口は `PATCH /api/subscriptions/:id`（本文 `{ expectedName, expectedUpdatedAt?, subscription: {変更する項目だけ} }`、`GET /api/subscriptions` が契約ごとに `updatedAt` を返すこと）で、asset-manager#711 で追加する。**リリース順は asset-manager の main 反映 → AIDE の本番反映。** 先にAIDEだけ出ると、編集系の2ツールは `applied: false`（受け口が無い旨）を返して何も変更しない（読み取り・新規登録・料金追加は影響を受けない）。
 
@@ -3913,7 +3917,7 @@ Asset Managerへの書き込み（`import_payment`・`create_subscription`・`ad
   `applied: false`、画面で削除済みなら `isError`（409）で、どちらも登録し直すには `occurrence` を大きくする。
   自治体名の書き方そのものが違う再送（「都城市」と「宮崎県都城市」）は別の寄付になる
 - **POSTの結果が分からないときは `status: unknown`・`applied: null`**（前節）。再送の前に `get_furusato_status` で確かめる
-- 認証・宛先は他のAsset Manager向けツールと同じ `AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET`・`AIDE_ASSET_MANAGER_URL` で、新しい環境変数・secret は要らない
+- 認証（操作ごとの共有トークン）と宛先（`AIDE_ASSET_MANAGER_URL`）は他のAsset Manager向けツールと同じで、新しい環境変数・secret は要らない
 
 **リリース順に注意する。** 受け口は asset-manager#1877（PR #1878）で追加した。**asset-manager の main 反映 → AIDE の本番反映**の順にする。
 先にAIDEだけ出ると、どちらの道具も Asset Manager の404を `isError` で返す（何も登録しない）。
