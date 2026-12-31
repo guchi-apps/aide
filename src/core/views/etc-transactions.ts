@@ -1,6 +1,6 @@
 import { ETC_CACHE_KEY } from "../../worker/jobs/etc-sync.ts";
 import { type CachedValue, readCache } from "../cache/store.ts";
-import { ETC_FIRST_MONTH, type EtcUsageList } from "../connectors/etc-meisai/parse.ts";
+import { ETC_FIRST_MONTH, ETC_STALE_AFTER_MINUTES, type EtcUsageList } from "../connectors/etc-meisai/parse.ts";
 import type { ZaimMoneyEntry } from "../connectors/zaim/index.ts";
 import {
   buildMoneyTransactions,
@@ -16,9 +16,6 @@ import {
  * Zaim（`GET /api/money/transactions` と同じキャッシュ）。取得は行わない。
  * **呼び出し側へ家計簿全体を渡さないための口なので、項目は下の4つに絞り、口座名・お店・品目などは返さない。**
  */
-
-/** ETC利用照会の取得がこれより古ければ古いとみなす。1日1回の取得に、1回分の遅れを見込む。 */
-const ETC_STALE_AFTER_MINUTES = 36 * 60;
 
 /** 口座名にこの文字列を含む口座を、ETC利用照会の口座とみなす。`AIDE_ETC_ACCOUNT_NAME` で差し替えられる。 */
 export const DEFAULT_ETC_ACCOUNT_NAME = "ETC利用照会";
