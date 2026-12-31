@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { resetSharedTokenCacheForTest } from "../../core/connectors/issue-deck/shared-tokens.ts";
+import { seedAssetManagerTokens } from "../../core/connectors/asset-manager/test-support.ts";
 import type { ToolResult } from "../types.ts";
 import {
   assetManagerAddSubscriptionPriceTool,
@@ -26,7 +28,7 @@ describe("import_payment", () => {
 
   it("Asset ManagerへBearer認証付きでsourceを付与して送る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/receipts/import");
       assert.equal(init?.method, "POST");
@@ -61,7 +63,7 @@ describe("import_payment", () => {
 
   it("HTTPエラーは isError: true にしつつ、レスポンス本文を欠落させない", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async () =>
       new Response(JSON.stringify({ status: "error", reason: "Unauthorized", receiptId: "kept" }), { status: 401 }),
     );
@@ -81,7 +83,7 @@ describe("import_payment", () => {
 
   it("本文のstatusが業務上の値でも、5xxなら業務上の値を残さず unknown にする", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async () =>
       new Response(JSON.stringify({ status: "imported", receiptId: "r-1" }), { status: 500 }),
     );
@@ -98,7 +100,7 @@ describe("import_payment", () => {
 
   it("5xxのHTMLや空本文でも失敗として返し、本文は載せない", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     for (const [status, body] of [[502, "<html><body>Bad Gateway</body></html>"], [503, ""]] as const) {
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(body, { status }));
       try {
@@ -117,7 +119,7 @@ describe("import_payment", () => {
 
   it("業務上のduplicateやpendingReviewは2xxで返るので isError にしない", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     for (const status of ["duplicate", "pendingReview"]) {
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ status, receiptId: "r-2" }), { status: 200 }));
       try {
@@ -132,7 +134,7 @@ describe("import_payment", () => {
 
   it("review と items をそのままAsset Managerへ渡し、receiptId を返す", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const items = [{ name: "牛乳", amount: 200, quantity: 2 }, { name: "パン", amount: 150 }];
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
@@ -158,7 +160,7 @@ describe("import_payment", () => {
 
   it("review・items の不正な値は送信せずに断る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       const base = { gmailMessageId: "message-bad", confidence: 0.6 };
@@ -185,7 +187,7 @@ describe("import_payment", () => {
 
   it("lineKey は付けたときだけ本文に載せ、省いたときは現れない", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const bodies: Record<string, unknown>[] = [];
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/receipts/import");
@@ -206,7 +208,7 @@ describe("import_payment", () => {
 
   it("形の違う lineKey は送信せずに理由つきで断る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       for (const lineKey of ["", "a".repeat(65), "JPY 590", "JPY/590", "明細1", "JPY:590:1\n", 1, null]) {
@@ -227,7 +229,7 @@ describe("import_payment", () => {
   });
 
   it("secret未設定時は外部へ送信しない", async () => {
-    delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
+    resetSharedTokenCacheForTest();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       assert.deepEqual(parsed(await assetManagerImportPaymentTool.handler({ gmailMessageId: "message-3", confidence: 0.1 }, { sessionId: null })), {
@@ -242,7 +244,7 @@ describe("import_payment", () => {
 
   it("usageを指定した場合はpayloadに含めて送る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
         source: "gmail",
@@ -296,7 +298,7 @@ describe("import_payment", () => {
 
   it("時刻付きのdateを加工せずそのまま送る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
         source: "gmail",
@@ -333,8 +335,7 @@ describe("import_payment", () => {
     const properties = assetManagerImportPaymentTool.inputSchema["properties"] as Record<string, { pattern?: string }>;
     const pattern = new RegExp(properties["date"]!.pattern!);
     // 認証情報が無いときのreasonを目印にして、dateの検証を通り抜けたことを確かめる。
-    const secret = process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
-    delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
+    resetSharedTokenCacheForTest();
 
     try {
       for (const value of ["2026-08-20", "2026-08-20T19:04", "2026-08-20T19:04:32", "2026-08-20T19:04Z", "2026-08-20T19:04:32+09:00"]) {
@@ -354,14 +355,13 @@ describe("import_payment", () => {
         );
       }
     } finally {
-      if (secret === undefined) delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
-      else process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = secret;
+      resetSharedTokenCacheForTest();
     }
   });
 
   it("外貨・概算の4項目を加工せずそのまま送る", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
         source: "gmail",
@@ -403,7 +403,7 @@ describe("import_payment", () => {
 
   it("外貨・概算の項目を省いた呼び出しは、payloadにその項目を含めない", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       for (const field of ["amountApproximate", "amountNote", "originalAmount", "originalCurrency"]) {
@@ -422,7 +422,7 @@ describe("import_payment", () => {
 
   it("amountApproximate: false もそのまま送る（省略と区別する）", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.equal((JSON.parse(String(init?.body)) as Record<string, unknown>)["amountApproximate"], false);
       return new Response(JSON.stringify({ status: "imported" }), { status: 200 });
@@ -439,7 +439,7 @@ describe("import_payment", () => {
   it("外貨・概算の項目の不正な値は、送信せずにエラーにする", async () => {
     const fetchMock = mock.method(globalThis, "fetch");
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ amountApproximate: "true" }, "amountApproximate は true / false で指定してください"],
       [{ amountNote: 150 }, "amountNote は文字列で指定してください"],
@@ -470,7 +470,7 @@ describe("import_payment", () => {
 
   it("amountNoteは191文字ちょうどなら通り、小文字の通貨コードも受け付ける", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       assert.equal((body["amountNote"] as string).length, 191);
@@ -493,7 +493,7 @@ describe("import_payment", () => {
   it("円換算額を丸めずに小数のまま送ると、送信せずにエラーにする", async () => {
     // 9.99 × 150.2 = 1500.498。amountは整数のみなので、換算後は丸めてから渡す（ツール説明で指示している）。
     const fetchMock = mock.method(globalThis, "fetch");
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     try {
       assert.deepEqual(
         parsed(await assetManagerImportPaymentTool.handler({
@@ -546,9 +546,9 @@ describe("list_subscriptions", () => {
     subscriptions: [{ id: 3, name: "Adobe Creative Cloud", status: "SCHEDULED_TO_END", amount: 6480, monthlyAmountJpy: 6480 }],
   };
 
-  function useEnv(): void {
+  async function useEnv(): Promise<void> {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
   }
 
   it("引数は includeEnded・name・includeHistory だけの任意項目で、必須は無い", () => {
@@ -562,7 +562,7 @@ describe("list_subscriptions", () => {
   });
 
   it("GETでBearer認証付きで呼び、本文を加工せず返す（既定は解約済みを含めない）", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/subscriptions");
       assert.equal(init?.method, "GET");
@@ -609,7 +609,7 @@ describe("list_subscriptions", () => {
     });
 
     it("既定では料金履歴・支払方法の履歴を省き、isCurrent より後ろの改定だけ scheduledPriceChanges に残す", async () => {
-      useEnv();
+      await useEnv();
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(WITH_HISTORY), { status: 200 }));
       try {
         const result = await assetManagerSubscriptionsTool.handler({}, { sessionId: null });
@@ -633,7 +633,7 @@ describe("list_subscriptions", () => {
     });
 
     it("includeHistory: true では本文を加工せず返す", async () => {
-      useEnv();
+      await useEnv();
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(WITH_HISTORY), { status: 200 }));
       try {
         const result = await assetManagerSubscriptionsTool.handler({ includeHistory: true }, { sessionId: null });
@@ -644,7 +644,7 @@ describe("list_subscriptions", () => {
     });
 
     it("includeHistory が真偽値でなければ、送信せずにエラーにする", async () => {
-      useEnv();
+      await useEnv();
       const fetchMock = mock.method(globalThis, "fetch");
       try {
         const result = await assetManagerSubscriptionsTool.handler({ includeHistory: "yes" }, { sessionId: null });
@@ -656,7 +656,7 @@ describe("list_subscriptions", () => {
     });
 
     it("Asset Managerの失敗（2xx以外）は加工せず isError のまま返す", async () => {
-      useEnv();
+      await useEnv();
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ reason: "認証" }), { status: 401 }));
       try {
         const result = await assetManagerSubscriptionsTool.handler({}, { sessionId: null });
@@ -669,7 +669,7 @@ describe("list_subscriptions", () => {
   });
 
   it("includeEnded: true のときだけ ?includeEnded=1 を付ける", async () => {
-    useEnv();
+    await useEnv();
     const urls: string[] = [];
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL) => {
       urls.push(String(input));
@@ -688,7 +688,7 @@ describe("list_subscriptions", () => {
   });
 
   it("includeEnded が真偽値でなければ、送信せずにエラーにする", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       for (const value of ["1", 1, "true", null]) {
@@ -702,7 +702,7 @@ describe("list_subscriptions", () => {
   });
 
   it("契約が0件でも、空のまま status: ok で返す（isError にしない）", async () => {
-    useEnv();
+    await useEnv();
     const empty = { status: "ok", asOf: "2026-09-20", summary: { activeCount: 0, excludedFromTotal: [] }, subscriptions: [] };
     const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(empty), { status: 200 }));
     try {
@@ -715,12 +715,12 @@ describe("list_subscriptions", () => {
   });
 
   it("401・404・5xxは isError: true で、向こうのreasonとhttpStatusを返す", async () => {
-    useEnv();
     for (const [status, body, reason] of [
       [401, JSON.stringify({ status: "error", reason: "Unauthorized" }), "Unauthorized"],
       [404, JSON.stringify({ status: "error", reason: "Sync user not found" }), "Sync user not found"],
       [502, "<html>Bad Gateway</html>", "Asset ManagerがHTTP 502を返しました"],
     ] as const) {
+      await useEnv();
       const fetchMock = mock.method(globalThis, "fetch", async () => new Response(body, { status }));
       try {
         const result = await assetManagerSubscriptionsTool.handler({}, { sessionId: null });
@@ -733,7 +733,7 @@ describe("list_subscriptions", () => {
   });
 
   it("secret未設定時は外部へ送信しない", async () => {
-    delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
+    resetSharedTokenCacheForTest();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       assert.deepEqual(parsed(await assetManagerSubscriptionsTool.handler({}, { sessionId: null })), {
@@ -747,7 +747,7 @@ describe("list_subscriptions", () => {
   });
 
   it("接続に失敗したときは、シークレットやURLを載せずに状態として返す", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async () => {
       throw new Error(`connect ECONNREFUSED https://asset.example.test ${SECRET}`);
     });
@@ -779,9 +779,9 @@ describe("create_subscription", () => {
     effectiveFrom: "2026-10-01",
   };
 
-  function useEnv(): void {
+  async function useEnv(): Promise<void> {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
   }
 
   it("作成に必要な入力をスキーマで必須にする", () => {
@@ -800,7 +800,7 @@ describe("create_subscription", () => {
   });
 
   it("POSTで契約と初回料金をBearer認証付きで送る", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
       // 登録前の重複確認（既存に類似名は無い）
       if (init?.method === "GET") {
@@ -841,7 +841,7 @@ describe("create_subscription", () => {
   });
 
   it("planName を前後の空白を除いて初回料金へ載せ、空白だけなら null にする（#647）", async () => {
-    useEnv();
+    await useEnv();
     const sent: unknown[] = [];
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       if (init?.method === "GET") return new Response(JSON.stringify({ status: "ok", subscriptions: [] }), { status: 200 });
@@ -863,7 +863,7 @@ describe("create_subscription", () => {
   });
 
   it("planName が文字列でない・100文字を超えるなら送信しない（#647）", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       const base = { name: "Netflix", paymentMethodName: "楽天カード", startDate: "2026-09-01", ...PRICE };
@@ -878,7 +878,7 @@ describe("create_subscription", () => {
   });
 
   it("入力不正なら外部へ送信しない", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       const invalidStart = await assetManagerCreateSubscriptionTool.handler({
@@ -915,13 +915,13 @@ describe("add_subscription_price", () => {
     effectiveFrom: "2027-04-01",
   };
 
-  function useEnv(): void {
+  async function useEnv(): Promise<void> {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
   }
 
   it("サブスクIDを含む料金履歴をPOSTする", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
       assert.equal(input, "https://asset.example.test/api/subscriptions/42/prices");
       assert.equal(init?.method, "POST");
@@ -938,7 +938,7 @@ describe("add_subscription_price", () => {
   });
 
   it("planName を memo とは別に料金履歴へ送る。長すぎるときは送信しない（#647）", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       assert.deepEqual(JSON.parse(String(init?.body)), { price: { ...PRICE, planName: "Pro", memo: "値上げ" } });
       return new Response(JSON.stringify({ status: "created", subscriptionId: 42, priceId: 99 }), { status: 201 });
@@ -955,7 +955,7 @@ describe("add_subscription_price", () => {
   });
 
   it("同じ適用開始日の料金が拒否された場合はHTTPエラーとして返す", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch", async () =>
       new Response(JSON.stringify({ status: "error", reason: "同じ適用開始日の料金がすでにあります" }), { status: 409 }),
     );
@@ -973,7 +973,7 @@ describe("add_subscription_price", () => {
   });
 
   it("サブスクIDと料金を実行時に検証する", async () => {
-    useEnv();
+    await useEnv();
     const fetchMock = mock.method(globalThis, "fetch");
     try {
       const badId = await assetManagerAddSubscriptionPriceTool.handler({ subscriptionId: 0, ...PRICE }, { sessionId: null });
@@ -990,7 +990,7 @@ describe("add_subscription_price", () => {
 describe("応答を受け取れなかった書き込み（#1000）", () => {
   it("作成・料金追加・取り込み・引き落としの確定は unknown と確かめ方を返す", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const price = { amount: 1080, currency: "JPY", billingCycle: "MONTHLY", billingInterval: 1, billingDay: 15, effectiveFrom: "2026-10-01" };
     const fetchMock = mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
     try {
@@ -1014,7 +1014,7 @@ describe("応答を受け取れなかった書き込み（#1000）", () => {
 describe("create_subscription の重複確認（#642）", () => {
   it("類似名の既存契約があれば登録せず候補を返す。allowDuplicate: true なら登録する", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const methods: string[] = [];
     const fetchMock = mock.method(globalThis, "fetch", async (_input: string | URL, init?: RequestInit) => {
       methods.push(String(init?.method));
@@ -1049,9 +1049,9 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
     labels: ["AI"], nextBillingDay: "2026-11-01", updatedAt: "2026-10-01T00:00:00.000Z",
   };
 
-  function useEnv(): void {
+  async function useEnv(): Promise<void> {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
   }
 
   /** GET は state を返し、PATCH は state へ反映する簡易の Asset Manager。 */
@@ -1073,7 +1073,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   }
 
   it("指定した項目だけをPATCHし、変更前後を返す", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const out = parsed(await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "claude pro", memo: "家族共有" }, { sessionId: null })) as Record<string, any>;
@@ -1090,7 +1090,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("廃止済みの category だけの更新は拒否し、PATCHを送らない（#851）", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const result = await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", category: "INSURANCE" }, { sessionId: null });
@@ -1104,7 +1104,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("同じ内容の再実行は何も送らない（unchanged）", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const out = parsed(await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", autoRenew: true, labels: ["AI"] }, { sessionId: null })) as Record<string, unknown>;
@@ -1116,7 +1116,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("対象が無い・名前が一致しない・日付が不正・項目が空なら変更しない", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const missing = parsed(await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 99, expectedName: "x", memo: "a" }, { sessionId: null })) as Record<string, unknown>;
@@ -1139,7 +1139,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("競合（409）・未対応（404）は isError で applied: false と未反映を返す", async () => {
-    useEnv();
+    await useEnv();
     for (const [status, pattern] of [[409, /別の更新/], [404, /未反映の可能性/]] as const) {
       const { mocked } = fakeAssetManager({ patchStatus: status, patchBody: status === 409 ? { reason: "更新が競合しました" } : {} });
       try {
@@ -1156,7 +1156,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("PATCHの結果を確かめられないときは unknown で、未反映と言い切らない（#1000）", async () => {
-    useEnv();
+    await useEnv();
     const disconnect = async (): Promise<Response> => { throw new TypeError("fetch failed"); };
     const timeout = async (): Promise<Response> => { throw new DOMException("aborted", "AbortError"); };
     const gateway = async (): Promise<Response> => new Response("<html>504</html>", { status: 504 });
@@ -1187,7 +1187,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("503は受け付け前の拒否なので applied: false のまま（#1000）", async () => {
-    useEnv();
+    await useEnv();
     const { mocked } = fakeAssetManager({ patchStatus: 503 });
     try {
       const out = parsed(await assetManagerUpdateSubscriptionTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", memo: "x" }, { sessionId: null })) as Record<string, unknown>;
@@ -1199,7 +1199,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("解約手続き完了: 自動更新停止・終了日・メモ追記をまとめて送り、メモの既存内容を残す。再実行は unchanged", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const args = { subscriptionId: 5, expectedName: "Claude Pro", stage: "procedure_completed", usableUntil: "2026-11-30", completedOn: "2026-10-11" };
@@ -1228,7 +1228,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
   });
 
   it("解約: considering は cancelPlanned だけ、procedure_completed は usableUntil が必須", async () => {
-    useEnv();
+    await useEnv();
     const { mocked, patches } = fakeAssetManager();
     try {
       const missing = parsed(await assetManagerRecordSubscriptionCancellationTool.handler({ subscriptionId: 5, expectedName: "Claude Pro", stage: "procedure_completed" }, { sessionId: null })) as Record<string, unknown>;
@@ -1245,7 +1245,7 @@ describe("update_subscription / record_subscription_cancellation（#642）", () 
 describe("list_subscriptions の name 絞り込み（#642）", () => {
   it("全角半角・大文字小文字を無視した部分一致で絞り、件数を返す", async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     const fetchMock = mock.method(globalThis, "fetch", async () =>
       new Response(JSON.stringify({ status: "ok", subscriptions: [{ id: 1, name: "ＮＥＴＦＬＩＸ" }, { id: 2, name: "Hulu" }] }), { status: 200 }));
     try {
@@ -1261,15 +1261,15 @@ describe("list_subscriptions の name 絞り込み（#642）", () => {
 describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   const ctx = { sessionId: null };
 
-  function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
+  async function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
     process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test/";
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
     return mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => handler(String(input), init));
   }
 
   it("読み取りは GET /api/card-withdrawals を呼び、days をクエリへ渡す", async () => {
     const calls: Array<{ url: string; method: string | undefined; auth: string }> = [];
-    const fetchMock = stubFetch((url, init) => {
+    const fetchMock = await stubFetch((url, init) => {
       calls.push({ url, method: init?.method, auth: (init?.headers as Record<string, string>).Authorization ?? "" });
       return new Response(JSON.stringify({ status: "ok", withdrawals: [] }), { status: 200 });
     });
@@ -1287,7 +1287,7 @@ describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   });
 
   it("days が範囲外なら呼ばずに拒否する", async () => {
-    const fetchMock = stubFetch(() => assert.fail("呼ばれてはいけない"));
+    const fetchMock = await stubFetch(() => assert.fail("呼ばれてはいけない"));
     try {
       for (const days of [0, 63, 1.5, "30"]) {
         assert.equal((parsed(await assetManagerCardWithdrawalsTool.handler({ days }, ctx)) as { status: string }).status, "error");
@@ -1300,7 +1300,7 @@ describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   it("上書きは固定の項目だけを POST で送る", async () => {
     let sent: unknown;
     let method: string | undefined;
-    const fetchMock = stubFetch((_url, init) => {
+    const fetchMock = await stubFetch((_url, init) => {
       method = init?.method;
       sent = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ status: "ok", result: "replaced", previousAmountJpy: 193731 }), { status: 200 });
@@ -1325,7 +1325,7 @@ describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   });
 
   it("入力が不正・不足・知らない項目なら呼ばずに拒否する", async () => {
-    const fetchMock = stubFetch(() => assert.fail("呼ばれてはいけない"));
+    const fetchMock = await stubFetch(() => assert.fail("呼ばれてはいけない"));
     const base = { cardId: 3, paymentDate: "2026-11-26", amount: 1000, sourceKey: "k" };
     const bad: Array<Record<string, unknown>> = [
       { ...base, cardId: undefined },
@@ -1349,7 +1349,7 @@ describe("list_card_withdrawals / confirm_card_withdrawal（#855）", () => {
   });
 
   it("相手の409（取り違えの疑い）は isError: true で本文を残す", async () => {
-    const fetchMock = stubFetch(() => new Response(JSON.stringify({ status: "error", reason: "同じ sourceKey で内容が違います", existing: { id: 1 } }), { status: 409 }));
+    const fetchMock = await stubFetch(() => new Response(JSON.stringify({ status: "error", reason: "同じ sourceKey で内容が違います", existing: { id: 1 } }), { status: 409 }));
     try {
       const out = await assetManagerConfirmCardWithdrawalTool.handler({ cardId: 3, paymentDate: "2026-11-26", amount: 1000, sourceKey: "k" }, ctx);
       assert.equal(out.isError, true);

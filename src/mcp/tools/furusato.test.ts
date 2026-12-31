@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { seedAssetManagerTokens } from "../../core/connectors/asset-manager/test-support.ts";
 import type { ToolResult } from "../types.ts";
 import { buildDonationPayload, createFurusatoDonationTool, donationSourceKey, getFurusatoStatusTool } from "./furusato.ts";
 
@@ -22,9 +23,9 @@ function yearBody(donations: unknown[], quota = QUOTA) {
 }
 
 describe("ふるさと納税（#987）", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env["AIDE_ASSET_MANAGER_URL"] = BASE;
-    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    await seedAssetManagerTokens(SECRET);
   });
   afterEach(() => mock.restoreAll());
 
