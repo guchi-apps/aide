@@ -363,6 +363,12 @@ export const ENDPOINTS: FeatureItem[] = [
     description: "Morrow向けのメール本文1件（#795）。HTMLは加工せずに返すので、表示側でスクリプトを動かさない枠に閉じ込める。",
   },
   {
+    name: "/api/mail/orders",
+    meta: "GET",
+    description:
+      "Asset Manager向けの注文確認メールの読み取り（#1213）。since（日本時間の日付）以降に受信した、Amazonと楽天市場の注文確認メールだけを本文つきで返す。受信トレイから外したものも対象で、ゴミ箱と迷惑メールは読まない。専用の共有トークン（AIDE_ORDER_MAIL_TOKEN）で認証し、本文・件名・差出人はログに出さない。",
+  },
+  {
     name: "/api/mail/archive",
     meta: "POST",
     description:
