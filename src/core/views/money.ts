@@ -451,7 +451,7 @@ export async function loadFixedCosts(): Promise<FixedCostsView> {
 export type BalancesView = Omit<MoneySummary, "fixedCosts">;
 
 /**
- * 残高・保有銘柄を返す。**Zaimの巡回結果はキャッシュを読むだけで、取得は行わない**
+ * Zaimの残高・保有銘柄を返す（`get_balances` は `money-mf.ts` の `buildCurrentBalances` を通す）。**Zaimの巡回結果はキャッシュを読むだけで、取得は行わない**
  * （Playwrightで十数秒かかるため）。
  */
 export async function buildBalances(now: Date = new Date()): Promise<BalancesView> {
