@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { resetSharedTokenCacheForTest } from "../issue-deck/shared-tokens.ts";
-import { RESEARCH_DESK_BUSINESSES } from "./businesses.ts";
+import { readResearchDeskBusinesses } from "./businesses.ts";
 import {
   importWeeklyReport,
-  normalizeWeeklyReportInput,
+  normalizeWeeklyReportInput as normalizeWithBusinesses,
   readResearchDeskConfig,
   type ResearchDeskWeeklyReportInput,
 } from "./index.ts";
+
+/** 架空の事業。実際の事業名は公開リポジトリへ書かない（#1186）。 */
+const BUSINESSES = [
+  { id: "GARDEN", label: "園芸" },
+  { id: "TOY", label: "玩具" },
+  { id: "BOOK", label: "書籍" },
+];
+
+const normalizeWeeklyReportInput = (args: Record<string, unknown>, businesses = BUSINESSES) =>
+  normalizeWithBusinesses(args, businesses);
 
 const originalFetch = globalThis.fetch;
 
@@ -20,15 +30,15 @@ const config = { url: "https://research.example.test", token: "service-secret" }
 
 function article(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    business: "EXTERIOR",
+    business: "GARDEN",
     informationType: "NEW_PRODUCT",
-    title: "宅配ロッカーの新製品が発表された",
+    title: "園芸用品の新製品が発表された",
     url: "https://news.example.test/articles/1",
-    sourceName: "物流ニュース",
+    sourceName: "園芸ニュース",
     summary: "概要。",
-    implications: "商品企画への示唆。",
+    implications: "示唆。",
     importance: "HIGH",
-    keywords: ["宅配", "新製品"],
+    keywords: ["園芸", "新製品"],
     periodScope: "IN_SCOPE",
     ...overrides,
   };
@@ -49,8 +59,8 @@ const succeededBody = {
   insertedCount: 2,
   duplicateCount: 1,
   failedCount: 0,
-  businessCounts: { EXTERIOR: 2, LOCKER: 1 },
-  duplicateBusinessCounts: { EXTERIOR: 0, LOCKER: 1 },
+  businessCounts: { GARDEN: 2, TOY: 1 },
+  duplicateBusinessCounts: { GARDEN: 0, TOY: 1 },
   errors: [],
 };
 
@@ -89,6 +99,26 @@ describe("research-desk config", () => {
   });
 });
 
+describe("research-desk 対象の事業の設定（#1186）", () => {
+  it("ID|表示名 のカンマ区切りを読み、前後の空白を落とす", () => {
+    assert.deepEqual(readResearchDeskBusinesses(" GARDEN | 園芸（庭・畑） ,TOY|玩具"), [
+      { id: "GARDEN", label: "園芸（庭・畑）" },
+      { id: "TOY", label: "玩具" },
+    ]);
+  });
+
+  it("空なら空配列、崩れた項目と重複したIDは捨てる", () => {
+    assert.deepEqual(readResearchDeskBusinesses(""), []);
+    assert.deepEqual(readResearchDeskBusinesses("GARDEN,|玩具,TOY|,庭|園芸,A|B|C,BOOK|書籍,BOOK|本,"), [{ id: "BOOK", label: "書籍" }]);
+  });
+
+  it("事業が無ければ、どの入力も未設定として拒否する", () => {
+    const result = normalizeWeeklyReportInput(validArgs(), []);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.reason, /AIDE_RESEARCH_DESK_BUSINESSES/);
+  });
+});
+
 describe("research-desk 週報入力の検証", () => {
   it("日時をISO 8601へ正規化する", () => {
     const result = normalizeWeeklyReportInput(validArgs());
@@ -96,7 +126,7 @@ describe("research-desk 週報入力の検証", () => {
     if (!result.ok) return;
     assert.equal(result.input.executedAt, "2026-08-30T09:00:00.000Z");
     assert.equal(result.input.targetFrom, "2026-08-23T09:00:00.000Z");
-    assert.equal(result.input.articles[0]?.title, "宅配ロッカーの新製品が発表された");
+    assert.equal(result.input.articles[0]?.title, "園芸用品の新製品が発表された");
   });
 
   it("必須の日時・順序を検証する", () => {
@@ -114,54 +144,54 @@ describe("research-desk 週報入力の検証", () => {
     assert.equal(normalizeWeeklyReportInput(validArgs([])).ok, false);
     assert.equal(normalizeWeeklyReportInput(validArgs(Array.from({ length: 16 }, () => article()))).ok, false);
 
-    const sixExterior = normalizeWeeklyReportInput(validArgs(Array.from({ length: 6 }, () => article())));
-    assert.equal(sixExterior.ok, false);
-    if (!sixExterior.ok) assert.match(sixExterior.reason, /EXTERIOR/);
+    const sixGarden = normalizeWeeklyReportInput(validArgs(Array.from({ length: 6 }, () => article())));
+    assert.equal(sixGarden.ok, false);
+    if (!sixGarden.ok) assert.match(sixGarden.reason, /GARDEN/);
 
-    // エクステリア5件＋ロッカー5件＋AI関連5件の日次15件が通ること。
+    // 3事業×5件の日次15件が通ること。
     const mixed = normalizeWeeklyReportInput(validArgs([
       ...Array.from({ length: 5 }, () => article()),
-      ...Array.from({ length: 5 }, () => article({ business: "LOCKER" })),
-      ...Array.from({ length: 5 }, () => article({ business: "AI" })),
+      ...Array.from({ length: 5 }, () => article({ business: "TOY" })),
+      ...Array.from({ length: 5 }, () => article({ business: "BOOK" })),
     ]));
     assert.equal(mixed.ok, true);
     if (mixed.ok) assert.equal(mixed.input.articles.length, 15);
   });
 
   it("登録簿に無い事業は外部へ送る前に拒否し、受け付ける事業を理由へ示す（#314）", () => {
-    const unknown = normalizeWeeklyReportInput(validArgs([article({ business: "HOME" })]));
+    const unknown = normalizeWeeklyReportInput(validArgs([article({ business: "MUSIC" })]));
     assert.equal(unknown.ok, false);
     if (!unknown.ok) {
       assert.match(unknown.reason, /articles\[0\]\.business/);
-      assert.match(unknown.reason, /EXTERIOR/);
-      assert.match(unknown.reason, /LOCKER/);
-      assert.match(unknown.reason, /AI/);
+      assert.match(unknown.reason, /GARDEN/);
+      assert.match(unknown.reason, /TOY/);
+      assert.match(unknown.reason, /BOOK/);
     }
 
     // 大文字小文字の違いや配列など、文字列でない値も同じく弾く。
-    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: "delivery" })])).ok, false);
-    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: ["EXTERIOR"] })])).ok, false);
+    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: "garden" })])).ok, false);
+    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: ["GARDEN"] })])).ok, false);
   });
 
   it("登録簿へ事業を足すと、検証と事業ごとの件数上限がその事業にも効く（#314）", () => {
-    const businesses = [...RESEARCH_DESK_BUSINESSES, { id: "HOME", label: "住宅設備事業" }];
+    const businesses = [...BUSINESSES, { id: "MUSIC", label: "音楽" }];
 
     // 既定の登録簿では通らない事業が、足した登録簿では通る。
-    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: "HOME" })])).ok, false);
-    const added = normalizeWeeklyReportInput(validArgs([article({ business: "HOME" })]), businesses);
+    assert.equal(normalizeWeeklyReportInput(validArgs([article({ business: "MUSIC" })])).ok, false);
+    const added = normalizeWeeklyReportInput(validArgs([article({ business: "MUSIC" })]), businesses);
     assert.equal(added.ok, true);
-    if (added.ok) assert.equal(added.input.articles[0]?.business, "HOME");
+    if (added.ok) assert.equal(added.input.articles[0]?.business, "MUSIC");
 
     // 上限は事業ごとに数える。3事業に3件ずつ（合計9件）は通り、1事業に6件は弾く。
-    const spread = normalizeWeeklyReportInput(validArgs(["EXTERIOR", "LOCKER", "HOME"].flatMap((business) =>
+    const spread = normalizeWeeklyReportInput(validArgs(["GARDEN", "TOY", "MUSIC"].flatMap((business) =>
       Array.from({ length: 3 }, () => article({ business })))), businesses);
     assert.equal(spread.ok, true);
-    const sixHome = normalizeWeeklyReportInput(validArgs(Array.from({ length: 6 }, () => article({ business: "HOME" }))), businesses);
+    const sixHome = normalizeWeeklyReportInput(validArgs(Array.from({ length: 6 }, () => article({ business: "MUSIC" }))), businesses);
     assert.equal(sixHome.ok, false);
-    if (!sixHome.ok) assert.match(sixHome.reason, /HOME/);
+    if (!sixHome.ok) assert.match(sixHome.reason, /MUSIC/);
 
     // 全体の上限（15件）は事業を足しても広がらない。4事業に4件ずつ（合計16件）は弾く。
-    const sixteen = normalizeWeeklyReportInput(validArgs(["EXTERIOR", "LOCKER", "AI", "HOME"].flatMap((business) =>
+    const sixteen = normalizeWeeklyReportInput(validArgs(["GARDEN", "TOY", "BOOK", "MUSIC"].flatMap((business) =>
       Array.from({ length: 4 }, () => article({ business })))), businesses);
     assert.equal(sixteen.ok, false);
   });
@@ -169,13 +199,13 @@ describe("research-desk 週報入力の検証", () => {
   it("以前までの6件・1事業3件の呼び出しはそのまま通る", () => {
     const legacy = normalizeWeeklyReportInput(validArgs([
       ...Array.from({ length: 3 }, () => article()),
-      ...Array.from({ length: 3 }, () => article({ business: "LOCKER" })),
+      ...Array.from({ length: 3 }, () => article({ business: "TOY" })),
     ]));
     assert.equal(legacy.ok, true);
   });
 
   it("主要数値は形と大きさだけを検証して素通しする（#226）", () => {
-    const metrics = { 設置駅数: 12, ボックス数: 480, 完了予定: "2027-03", 全国展開: true, 備考: null };
+    const metrics = { 導入店舗数: 12, 販売数: 480, 完了予定: "2027-03", 全国展開: true, 備考: null };
     const result = normalizeWeeklyReportInput(validArgs([article({ extractedMetrics: metrics })]));
     assert.equal(result.ok, true);
     if (result.ok) assert.deepEqual(result.input.articles[0]?.extractedMetrics, metrics);
@@ -187,7 +217,7 @@ describe("research-desk 週報入力の検証", () => {
 
     for (const invalid of [
       [1, 2],
-      "設置台数は12台",
+      "販売数は12個",
       Object.fromEntries(Array.from({ length: 31 }, (_, index) => [`項目${index}`, index])),
       { 本文: "あ".repeat(2_001) },
       { ["k".repeat(101)]: 1 },
@@ -199,7 +229,7 @@ describe("research-desk 週報入力の検証", () => {
 
   it("事業・種別・URL・列挙値の誤りを弾く", () => {
     for (const overrides of [
-      { business: "PARCEL" },
+      { business: "UNKNOWN" },
       { informationType: "SOMETHING" },
       { url: "example.test/1" },
       { url: "javascript:alert(1)" },
@@ -221,12 +251,12 @@ describe("research-desk 週報の登録", () => {
   const input = (normalizeWeeklyReportInput(validArgs()) as { ok: true; input: ResearchDeskWeeklyReportInput }).input;
 
   it("登録簿に無い事業のキーが応答に含まれても、そのまま返す（#314）", async () => {
-    const body = { ...succeededBody, businessCounts: { EXTERIOR: 1, HOME: 2 }, duplicateBusinessCounts: { HOME: 1 } };
+    const body = { ...succeededBody, businessCounts: { GARDEN: 1, MUSIC: 2 }, duplicateBusinessCounts: { MUSIC: 1 } };
     const outcome = await importWeeklyReport(input, config, (async () => jsonResponse(body)) as unknown as typeof fetch);
     assert.equal(outcome.ok, true);
     if (outcome.ok) {
-      assert.deepEqual(outcome.result.businessCounts, { EXTERIOR: 1, HOME: 2 });
-      assert.deepEqual(outcome.result.duplicateBusinessCounts, { HOME: 1 });
+      assert.deepEqual(outcome.result.businessCounts, { GARDEN: 1, MUSIC: 2 });
+      assert.deepEqual(outcome.result.duplicateBusinessCounts, { MUSIC: 1 });
     }
   });
 
@@ -259,13 +289,13 @@ describe("research-desk 週報の登録", () => {
     if (outcome.ok) {
       assert.equal(outcome.result.runId, "run-1");
       assert.equal(outcome.result.duplicateCount, 1);
-      assert.deepEqual(outcome.result.businessCounts, { EXTERIOR: 2, LOCKER: 1 });
+      assert.deepEqual(outcome.result.businessCounts, { GARDEN: 2, TOY: 1 });
     }
   });
 
   it("重複だけの再送も業務上の結果として返す", async () => {
     const outcome = await importWeeklyReport(input, config, (async () =>
-      jsonResponse({ ...succeededBody, insertedCount: 0, duplicateCount: 3, duplicateBusinessCounts: { EXTERIOR: 2, LOCKER: 1 } })) as unknown as typeof fetch);
+      jsonResponse({ ...succeededBody, insertedCount: 0, duplicateCount: 3, duplicateBusinessCounts: { GARDEN: 2, TOY: 1 } })) as unknown as typeof fetch);
     assert.equal(outcome.ok, true);
     if (outcome.ok) {
       assert.equal(outcome.result.insertedCount, 0);
@@ -331,7 +361,7 @@ describe("research-desk 週報の登録", () => {
         mergedCount: 2,
         duplicateCount: 1,
         excludedCount: 1,
-        businessCounts: { EXTERIOR: 4, LOCKER: 4 },
+        businessCounts: { GARDEN: 4, TOY: 4 },
         supplementalFrom: "2026-08-01T09:00:00.000Z",
       })) as unknown as typeof fetch);
     assert.equal(outcome.ok, true);

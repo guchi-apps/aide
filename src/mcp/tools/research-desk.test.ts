@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { RESEARCH_DESK_BUSINESSES } from "../../core/connectors/research-desk/businesses.ts";
-import { researchDeskImportWeeklyReportTool } from "./research-desk.ts";
+import { createImportWeeklyReportTool } from "./research-desk.ts";
 
 const URL_ENV = "AIDE_RESEARCH_DESK_URL";
 const TOKEN_ENV = "AIDE_RESEARCH_DESK_TOKEN";
 const SECRET = "test-research-desk-secret";
 
-const tool = researchDeskImportWeeklyReportTool;
+/** 架空の事業。実際の事業名は公開リポジトリへ書かない（#1186）。 */
+const BUSINESSES = [{ id: "GARDEN", label: "園芸" }, { id: "TOY", label: "玩具" }];
+
+const tool = createImportWeeklyReportTool(BUSINESSES);
 
 function parsed(result: Awaited<ReturnType<typeof tool.handler>>): Record<string, unknown> {
   return JSON.parse(result.content[0]!.text) as Record<string, unknown>;
@@ -20,18 +22,18 @@ function args(articles?: Record<string, unknown>[]): Record<string, unknown> {
     targetTo: "2026-08-30T18:00:00+09:00",
     articles: articles ?? [
       {
-        business: "EXTERIOR",
+        business: "GARDEN",
         informationType: "MARKET_STATISTICS",
-        title: "宅配便取扱個数の統計が公表された",
+        title: "園芸用品の販売統計が公表された",
         url: "https://news.example.test/articles/1",
-        sourceName: "物流ニュース",
+        sourceName: "園芸ニュース",
       },
       {
-        business: "LOCKER",
+        business: "TOY",
         informationType: "NEW_PRODUCT",
-        title: "新型宅配ロッカーが発表された",
+        title: "新しい積み木が発表された",
         url: "https://news.example.test/articles/2",
-        sourceName: "ロッカー業界紙",
+        sourceName: "玩具ニュース",
       },
     ],
   };
@@ -45,8 +47,8 @@ const importResult = {
   duplicateCount: 1,
   excludedCount: 1,
   failedCount: 0,
-  businessCounts: { EXTERIOR: 1, LOCKER: 1 },
-  duplicateBusinessCounts: { EXTERIOR: 0, LOCKER: 1 },
+  businessCounts: { GARDEN: 1, TOY: 1 },
+  duplicateBusinessCounts: { GARDEN: 0, TOY: 1 },
   errors: [],
 };
 
@@ -104,7 +106,7 @@ describe("import_weekly_industry_report", () => {
         assert.equal(payload["duplicateCount"], 1);
         assert.equal(payload["mergedCount"], 1);
         assert.equal(payload["excludedCount"], 1);
-        assert.deepEqual(payload["businessCounts"], { EXTERIOR: 1, LOCKER: 1 });
+        assert.deepEqual(payload["businessCounts"], { GARDEN: 1, TOY: 1 });
       } finally {
         fetchMock.mock.restore();
       }
@@ -116,8 +118,8 @@ describe("import_weekly_industry_report", () => {
       properties: { articles: { items: { properties: { business: { enum: string[]; description: string } } } } };
     };
     const business = schema.properties.articles.items.properties.business;
-    assert.deepEqual(business.enum, RESEARCH_DESK_BUSINESSES.map((entry) => entry.id));
-    for (const entry of RESEARCH_DESK_BUSINESSES) {
+    assert.deepEqual(business.enum, BUSINESSES.map((entry) => entry.id));
+    for (const entry of BUSINESSES) {
       assert.ok(business.description.includes(`${entry.id}=${entry.label}`));
       assert.ok(tool.description.includes(`${entry.label}（${entry.id}）`));
     }
@@ -130,15 +132,36 @@ describe("import_weekly_industry_report", () => {
       });
       try {
         const payload = parsed(await tool.handler(args([{
-          business: "HOME",
+          business: "MUSIC",
           informationType: "OTHER",
-          title: "住宅設備の記事",
+          title: "音楽の記事",
           url: "https://news.example.test/articles/3",
-          sourceName: "住宅ニュース",
+          sourceName: "音楽ニュース",
         }]), { sessionId: null }));
         assert.equal(payload["ok"], false);
         assert.equal(payload["status"], "INVALID_REQUEST");
         assert.match(String(payload["reason"]), /business/);
+        assert.equal(fetchMock.mock.callCount(), 0);
+      } finally {
+        fetchMock.mock.restore();
+      }
+    });
+  });
+
+  it("事業が未設定なら、enumを付けず、呼ばれても外部へ送らない（#1186）", async () => {
+    const unset = createImportWeeklyReportTool([]);
+    const schema = unset.inputSchema as {
+      properties: { articles: { items: { properties: { business: Record<string, unknown> } } } };
+    };
+    assert.equal("enum" in schema.properties.articles.items.properties.business, false);
+    await withEnv(async () => {
+      const fetchMock = mock.method(globalThis, "fetch", async () => {
+        throw new Error("送信してはいけない");
+      });
+      try {
+        const payload = parsed(await unset.handler(args(), { sessionId: null }));
+        assert.equal(payload["status"], "FAILED");
+        assert.match(String(payload["reason"]), /AIDE_RESEARCH_DESK_BUSINESSES/);
         assert.equal(fetchMock.mock.callCount(), 0);
       } finally {
         fetchMock.mock.restore();

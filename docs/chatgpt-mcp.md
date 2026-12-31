@@ -50,7 +50,7 @@ ChatGPT定期タスクは、Gmailから抽出した明細を `import_payment` �
 
 # ChatGPTのスケジュールからResearch Deskへ週報を登録する
 
-登録簿にある各事業の業界情報は、ChatGPTの定期タスクが**毎日20:00（Asia/Tokyo）**に直近7日分を
+設定にある各事業の業界情報は、ChatGPTの定期タスクが**毎日20:00（Asia/Tokyo）**に直近7日分を
 検索・選定・要約し、AIDE経由でResearch Deskへ登録する（#211 / #226 / guchi-apps/research-desk#31 /
 guchi-apps/research-desk#43）。**週へ集約するのはResearch Desk側**（日曜始まり）で、AIDEは1回の
 呼び出しを中継するだけ。
@@ -81,30 +81,34 @@ ChatGPT定期タスク → AIDE（import_weekly_industry_report）
 日時はISO 8601形式で指定する。記事は**1回あたり全体で1〜15件、1事業あたり5件まで**（#226・#744。
 全体は6件→10件→15件と広げた。**以前の件数の呼び出しはそのまま通る**）。
 
-記事の必須項目は `business`（指定できる値は下の「対象の事業を増やす」の登録簿にある `id`）、`informationType`、
+記事の必須項目は `business`（指定できる値は下の「対象の事業を増やす」の設定にある `ID`）、`informationType`、
 `title`、`url`、`sourceName`。任意で `publisher`、`isPrimarySource`、`publishedAt`、`occurredAt`、
-`summary`、`content`、`implications`（商品企画・全体設計への示唆）、`importance`、`targetCompany`、
+`summary`、`content`、`implications`（記事から読み取れる示唆）、`importance`、`targetCompany`、
 `targetProduct`、`extractedMetrics`、`keywords`、`tags`、`periodScope`（`IN_SCOPE` /
 `PAST_30_DAYS_SUPPLEMENT`）を渡せる。
 
 ## 対象の事業を増やす（#314）
 
-対象の事業は `src/core/connectors/research-desk/businesses.ts` の `RESEARCH_DESK_BUSINESSES` に
-`{ id, label }` で登録する。`business` の検証・事業ごとの件数上限・ツールの `enum` と説明文は
-すべてここから作られるため、**AIDE側で直すのはこの1エントリとテストだけ**。
+対象の事業は環境変数 `AIDE_RESEARCH_DESK_BUSINESSES` に `ID|表示名` をカンマで並べて登録する
+（例（架空）: `GARDEN|園芸,TOY|玩具`）。`business` の検証・事業ごとの件数上限・ツールの `enum` と
+説明文はすべてここから作られるため、**コードの変更は要らない**。空ならツールは「未設定」を返す。
+
+**実際の事業名は、コード・文書・テスト・Issueに書かない**（#1186。公開リポジトリのため）。正は1Passwordの
+`op://apps/aide/research-desk-businesses` で、`scripts/sync-github-secrets.sh --only AIDE_RESEARCH_DESK_BUSINESSES`
+でGitHubのsecretへ同期し、デプロイで本番へ届く。
 
 **ただし、AIDEへ足す前に Research Desk 側が `main` で同じ `id` を受けられる状態になっている**
 必要がある。あちらは事業を事業マスタと `/api/internal/weekly-report` の
 検証で持っており（画面・週あたりの保持上限・解析の関連性判定も事業ごとに分かれている）、知らない
 `id` は400で弾く。AIDEだけ先に本番へ出すと、**AIDEの検証は通るのに本番でだけ失敗する**。
-リリースは **Research Desk（`main`）→ AIDE（`main`）** の順にする。
+**Research Desk（`main`）→ AIDEの設定** の順に反映する。
 連携先の対応状況は、Issueの状態ではなく `git show origin/main:` で実物を確かめる。
 
-**どの事業を集めるかは、AIDEの登録簿ではなく ChatGPT 定期タスクの指示文で決まる。** 登録簿へ足しても
+**どの事業を集めるかは、AIDEの設定ではなく ChatGPT 定期タスクの指示文で決まる。** 設定へ足しても
 指示文を変えない限り新事業の記事は集まらないため、事業を足すときは次の順で進める。
 
 1. Research Desk 側で新事業を受けられるようにし、`main` へ出す（別リポジトリ・別Issue）
-2. AIDEの登録簿へ1エントリ足し、`main` へ出す
+2. `AIDE_RESEARCH_DESK_BUSINESSES` へ1件足してsecretへ同期し、AIDEをデプロイする
 3. **ChatGPT定期タスクの指示文を更新する（ユーザー自身の手作業）**。下の「指示例」の事業名と、
    事業ごと・全体の件数配分を新しい事業に合わせる
 4. 下の「手動確認」で、新事業の記事が登録され `businessCounts` に出ることを確かめる
@@ -119,7 +123,7 @@ ChatGPT定期タスク → AIDE（import_weekly_industry_report）
 `ARTICLE_LIMIT` / `ARTICLE_LIMIT_PER_BUSINESS`）。**片方だけ広げると、AIDEの検証は通るのに
 Research Deskが400で弾く**という形で失敗する。上限を動かすときは必ず両方を揃える。
 
-`extractedMetrics` は主要数値を項目名と値で持つオブジェクト（例: `{"設置駅数": 12, "ボックス数": 480}`）。
+`extractedMetrics` は主要数値を項目名と値で持つオブジェクト（例: `{"導入店舗数": 12, "販売数": 480}`）。
 **30項目・JSONにして2000文字まで**で、AIDEが見るのは入れ物の形と大きさだけ。要約や本文の置き場に
 しない（`summary` / `content` がある）。
 
@@ -148,12 +152,12 @@ Research Desk側で項目が増えてもそのまま届く。
 
 ## ChatGPT定期タスクの指示例
 
-（`<事業の一覧>` は、下の「対象の事業を増やす」の登録簿にある事業名に置き換える。事業を増やしたときは件数配分も書き換える）
+（`<事業の一覧>` は、下の「対象の事業を増やす」の設定にある事業名に置き換える。事業を増やしたときは件数配分も書き換える）
 
 「<事業の一覧>の業界情報を直近7日から探し、事業ごとに5件まで（合計15件まで）選ぶ。7日で
 足りなければ30日まで広げ、その記事の `periodScope` を `PAST_30_DAYS_SUPPLEMENT` にする。各記事に
 タイトル・URL・情報源・発表元（`publisher`）・対象製品（`targetProduct`）・発表日（`occurredAt`）・
-要約・商品企画への示唆・重要度・キーワードを付け、設置台数や金額などの数字が分かるものは
+要約・記事から読み取れる示唆・重要度・キーワードを付け、件数や金額などの数字が分かるものは
 `extractedMetrics` に入れる。`import_weekly_industry_report` を1回だけ呼ぶ。」
 
 ## 手動確認
