@@ -99,7 +99,8 @@ const toNameKey = (name: string): string => name.normalize("NFKC").replace(/\s+/
  *
  * MEの行は `name`（預金の種類・名称）だけでは銀行が分からないので、金融機関名を前に付ける。
  * 番号を落とした名称なので同名の行がある。Morrowは**部分一致がちょうど1件**の口座を使うため、同名の行だけでなく
- * 一方が他方を含む行も、**全部に**「（1/2）」を付ける（片方だけだと、付けた方の名前がもう片方を含んだままになる）。
+ * 一方が他方を含む行も、**全部に**「（1/2・12,345円）」を付ける（片方だけだと、付けた方の名前がもう片方を含んだままになる）。
+ * 金額を入れるのは、Morrowの口座の選択肢が名前だけで、番号では行を見分けられないため（#1211）。
  */
 export function nameMfBalances(balances: MfSnapshot["balances"]): MfSnapshot["balances"] {
   const names = balances.map(({ name, account }) =>
@@ -116,7 +117,7 @@ export function nameMfBalances(balances: MfSnapshot["balances"]): MfSnapshot["ba
   for (const group of groups) {
     if (group.length < 2) continue;
     group.forEach((i, at) => {
-      named[i]!.name = `${names[i]!}（${at + 1}/${group.length}）`;
+      named[i]!.name = `${names[i]!}（${at + 1}/${group.length}・${balances[i]!.amount.toLocaleString("ja-JP")}円）`;
     });
   }
   return named;
