@@ -116,7 +116,7 @@ describe("/api/worker/assignment", () => {
     assert.equal(json["owner"], "macmini");
     assert.equal((json["lastSwitch"] as { reason: string }).reason, "manual");
 
-    const claimed = await call(handleWorkerClaim, "POST", { host: "macmini", job: "zaim-sync" }, INGEST);
+    const claimed = await call(handleWorkerClaim, "POST", { host: "macmini", job: "weather-sync" }, INGEST);
     assert.equal(claimed.json["run"], true);
     assert.equal((claimed.json["notice"] as { to: string }).to, "macmini");
   });

@@ -87,8 +87,8 @@ describe("worker からの取り込み", () => {
 
   // 記録もworkerから同じ経路で届く。ここで弾くと本番の /status が永久に「記録なし」になる（#89）。
   it("ジョブの実行記録を受け入れてキャッシュへ書く", async () => {
-    const key = jobRecordKey("zaim-sync");
-    const record = { job: "zaim-sync", ok: true, startedAt: "2026-08-18T14:35:08.000Z", seconds: 12.9, message: "取得した", host: "subpc" };
+    const key = jobRecordKey("weather-sync");
+    const record = { job: "weather-sync", ok: true, startedAt: "2026-08-18T14:35:08.000Z", seconds: 12.9, message: "取得した", host: "subpc" };
 
     const captured = await post(key, { source: "worker", data: record });
 

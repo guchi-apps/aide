@@ -33,43 +33,6 @@ export const JOB_CATALOG = [
     staleAfterMinutes: 180,
   },
   {
-    name: "zaim-refresh",
-    description:
-      "Zaimの連携口座を一括更新する（「データを更新する」を押す）。押すまで各金融機関から" +
-      "再取得されないため、これを先に走らせないと巡回しても古い残高が記録される。" +
-      "反映まで5〜15分、遅い口座では約35分かかるので、巡回の60分前に置く。",
-    interval: "1日2回（9:30 / 21:30 JST）",
-    // 12時間おきなので、1回飛んだ時点で気づけるよう12時間＋実行のずれと再試行のぶんを見て18時間（zaim の巡回2つも同じ）。
-    staleAfterMinutes: 18 * 60,
-  },
-  {
-    name: "zaim-sync",
-    description:
-      "Zaimを巡回して残高・保有銘柄を取得し、キャッシュを更新する。Playwrightを使うため重い。" +
-      "その日の最終データを確定させるため、zaim-refresh の完了を見込んだ時刻に置く。" +
-      "その日の最後の1回（22:30）では、当日の更新が入らなかった連携口座も判定して通知する。",
-    interval: "1日2回（10:30 / 22:30 JST）",
-    staleAfterMinutes: 18 * 60,
-  },
-  {
-    name: "zaim-keep-alive",
-    description:
-      "Zaimのセッションを延長するだけの軽量ジョブ。認証Cookieは約2時間で失効し、" +
-      "アクセスのたびにその時点から延長されるため、間隔を失効時間より短く保つ。" +
-      "一時的な失敗は再試行し、失効を検知したときは資格情報があれば自動で再ログインする。",
-    interval: "30分ごと",
-    // 30分間隔なので、2回ぶん飛んだら気づけるように90分。
-    staleAfterMinutes: 90,
-  },
-  {
-    name: "zaim-money-sync",
-    description:
-      "Zaim Web版の家計簿明細一覧（当月＋先月ぶん、JST）を巡回し、キャッシュを更新する。公式APIが返さない" +
-      "自動連携明細（スマートレシート等）もこの経路なら読める。Playwrightを使うため重い。",
-    interval: "1日2回（10:30 / 22:30 JST）",
-    staleAfterMinutes: 18 * 60,
-  },
-  {
     name: "weather-sync",
     description:
       "Open-Meteo から今日・明日の天気・最高／最低気温・降水確率を取得し、キャッシュを更新する。" +
@@ -133,4 +96,8 @@ export type JobName = (typeof JOB_CATALOG)[number]["name"];
  */
 export const RETIRED_JOBS: ReadonlySet<string> = new Set([
   "printer-watch", // #1118
+  "zaim-refresh",
+  "zaim-sync",
+  "zaim-money-sync",
+  "zaim-keep-alive",
 ]);
