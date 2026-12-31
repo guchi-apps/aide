@@ -183,6 +183,49 @@ describe("import_payment", () => {
     }
   });
 
+  it("lineKey は付けたときだけ本文に載せ、省いたときは現れない", async () => {
+    process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
+    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    const bodies: Record<string, unknown>[] = [];
+    const fetchMock = mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+      assert.equal(input, "https://asset.example.test/api/receipts/import");
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({ status: "imported", receiptId: "r-line" }), { status: 200 });
+    });
+    try {
+      const base = { gmailMessageId: "message-line", confidence: 0.9 };
+      for (const extra of [{ lineKey: "JPY:590:1" }, { lineKey: "USD:9.99:1" }, { lineKey: "a".repeat(64) }, {}]) {
+        await assetManagerImportPaymentTool.handler({ ...base, ...extra }, { sessionId: null });
+      }
+      assert.deepEqual(bodies.map((body) => body["lineKey"]), ["JPY:590:1", "USD:9.99:1", "a".repeat(64), undefined]);
+      assert.equal("lineKey" in bodies[3]!, false);
+    } finally {
+      fetchMock.mock.restore();
+    }
+  });
+
+  it("形の違う lineKey は送信せずに理由つきで断る", async () => {
+    process.env["AIDE_ASSET_MANAGER_URL"] = "https://asset.example.test";
+    process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"] = SECRET;
+    const fetchMock = mock.method(globalThis, "fetch");
+    try {
+      for (const lineKey of ["", "a".repeat(65), "JPY 590", "JPY/590", "明細1", "JPY:590:1\n", 1, null]) {
+        const result = await assetManagerImportPaymentTool.handler(
+          { gmailMessageId: "message-line-bad", confidence: 0.9, lineKey },
+          { sessionId: null },
+        );
+        assert.deepEqual(
+          parsed(result),
+          { status: "error", reason: "lineKey は半角英数字と : . _ - だけの1〜64文字で指定してください" },
+          JSON.stringify(lineKey),
+        );
+      }
+      assert.equal(fetchMock.mock.callCount(), 0);
+    } finally {
+      fetchMock.mock.restore();
+    }
+  });
+
   it("secret未設定時は外部へ送信しない", async () => {
     delete process.env["AIDE_ASSET_MANAGER_ZAIM_SYNC_SECRET"];
     const fetchMock = mock.method(globalThis, "fetch");
