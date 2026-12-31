@@ -97,7 +97,8 @@ function joinEtcUsages(
     ageMinutes: etc.ageMinutes,
     stale,
     months: [
-      ...(zaim.months ?? []).filter(isZaimMonth),
+      // Zaim側が古いときは、古い内容をもとに car-care が削除しないよう月を載せない（明細は返す）
+      ...(zaim.stale ? [] : (zaim.months ?? []).filter(isZaimMonth)),
       ...(stale ? [] : etc.data.months.filter((month) => !range || monthWithinRange(month, range))),
     ],
     ...(range ? { range } : {}),
