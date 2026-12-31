@@ -258,9 +258,8 @@ export function summarizeCache(
     balances: cached.data.balances.length,
     holdings: cached.data.holdings.length,
     staleAccounts,
-    // 更新できない口座があるのは Zaim 側の連携設定の問題で、AIDEの障害ではない。
-    // 気づけるように出すが、鮮度切れ（巡回が届いていない）より軽く扱う。
-    severity: stale ? "warn" : staleAccounts.length > 0 ? "warn" : "ok",
+    // 定期巡回は廃止済み。鮮度は情報として残し、稼働異常とは判定しない。
+    severity: "unknown",
   };
 }
 
@@ -437,7 +436,7 @@ export function summarizeMoneyCache(cached: CachedValue<ZaimMoneyList> | null): 
     entries: cached.data.entries.length,
     months: cached.data.months ?? [],
     failedMonths,
-    severity: stale || failedMonths.length > 0 ? "warn" : "ok",
+    severity: "unknown",
   };
 }
 
@@ -474,34 +473,12 @@ export async function buildHealth(input: HealthInput): Promise<Health> {
       action: "公開されている場合は今すぐ AIDE_AUTH_PASSWORD を設定して再起動する",
     });
   }
-  if (cache.stale) {
-    attention.push({
-      severity: "warn",
-      message: `残高のキャッシュが ${formatDuration(cache.ageMinutes ?? 0)} 前のものです`,
-      action: "zaim-sync が動いているか確認する",
-    });
-  }
-  if (moneyCache.failedMonths.length > 0) {
-    attention.push({
-      severity: "warn",
-      message: `Zaimの家計簿明細のうち ${moneyCache.failedMonths.join("・")} 月を読めませんでした`,
-      action: "zaim-money-sync のログを確認する。次の巡回で読めれば戻る",
-    });
-  }
-  if (cache.staleAccounts.length > 0) {
-    attention.push({
-      severity: "warn",
-      message: `Zaim側で当日更新されていない連携口座が ${cache.staleAccounts.length}件（${cache.staleAccounts.join("・")}）`,
-      action: "Zaimの「口座の連携」から設定を直す。AIDE側では直せない",
-    });
-  }
 
   return {
     checkedAt: now.toISOString(),
     severity: worst([
       ...attention.map((item) => item.severity),
       ...jobs.map((job) => job.severity),
-      cache.severity,
     ]),
     attention,
     server: {

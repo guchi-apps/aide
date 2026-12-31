@@ -109,14 +109,14 @@ describe("キャッシュの判定", () => {
   it("18時間以内なら正常", () => {
     const cache = summarizeCache(snapshot(60 * 18), now);
     assert.equal(cache.stale, false);
-    assert.equal(cache.severity, "ok");
+    assert.equal(cache.severity, "unknown");
     assert.equal(cache.balances, 1);
   });
 
-  it("18時間を超えたら注意", () => {
+  it("18時間を超えても廃止済みの巡回を異常としない", () => {
     const cache = summarizeCache(snapshot(60 * 18 + 1), now);
     assert.equal(cache.stale, true);
-    assert.equal(cache.severity, "warn");
+    assert.equal(cache.severity, "unknown");
   });
 
   it("Zaim側が当日更新していない口座を拾う", () => {
@@ -128,7 +128,7 @@ describe("キャッシュの判定", () => {
       now,
     );
     assert.deepEqual(cache.staleAccounts, ["△△銀行"]);
-    assert.equal(cache.severity, "warn");
+    assert.equal(cache.severity, "unknown");
   });
 
   it("金額そのものは持たず、件数だけを返す", () => {
@@ -264,15 +264,15 @@ describe("家計簿明細のキャッシュの判定（aide#760）", () => {
     assert.equal(summarizeMoneyCache(null).severity, "unknown");
   });
 
-  it("読めなかった月があれば注意にし、月を出す", () => {
+  it("読めなかった月を情報として残す", () => {
     const view = summarizeMoneyCache(cached(10, [{ month: "202610", reason: "timeout" }]));
-    assert.equal(view.severity, "warn");
+    assert.equal(view.severity, "unknown");
     assert.deepEqual(view.failedMonths, ["202610"]);
   });
 
   it("新しく、全部読めていれば正常。旧キャッシュ（failedMonths なし）も正常", () => {
-    assert.equal(summarizeMoneyCache(cached(10, [])).severity, "ok");
-    assert.equal(summarizeMoneyCache(cached(10)).severity, "ok");
-    assert.equal(summarizeMoneyCache(cached(60 * 18 + 1)).severity, "warn");
+    assert.equal(summarizeMoneyCache(cached(10, [])).severity, "unknown");
+    assert.equal(summarizeMoneyCache(cached(10)).severity, "unknown");
+    assert.equal(summarizeMoneyCache(cached(60 * 18 + 1)).severity, "unknown");
   });
 });

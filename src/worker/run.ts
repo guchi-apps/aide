@@ -7,13 +7,8 @@ import { runGmailWatch } from "./jobs/gmail-watch.ts";
 import { runMfSync } from "./jobs/mf-sync.ts";
 import { runSelfUpdate } from "./jobs/self-update.ts";
 import { runWeatherSync } from "./jobs/weather-sync.ts";
-import { runZaimKeepAlive } from "./jobs/zaim-keep-alive.ts";
-import { runZaimMoneySync } from "./jobs/zaim-money-sync.ts";
-import { runZaimRefresh } from "./jobs/zaim-refresh.ts";
-import { runZaimSync } from "./jobs/zaim-sync.ts";
 import {
   clearJobFailure,
-  clearZaimSessionExpiry,
   notifyJobFailure,
   summarizeFailure,
 } from "./notify.ts";
@@ -39,30 +34,12 @@ const RUNNERS: Record<JobName, () => Promise<string>> = {
       ? `${returned}${result.before.slice(0, 7)} から ${result.after.slice(0, 7)} へ更新${result.dependenciesInstalled ? "し、依存を再導入" : ""}`
       : `${returned}origin/develop は最新です`;
   },
-  "zaim-refresh": runZaimRefresh,
-  "zaim-sync": runZaimSync,
-  "zaim-money-sync": runZaimMoneySync,
-  "zaim-keep-alive": runZaimKeepAlive,
   "weather-sync": runWeatherSync,
   "claude-sessions-sync": runClaudeSessionsSync,
   "gmail-watch": runGmailWatch,
   "mf-sync": () => runMfSync(),
   "etc-sync": () => runEtcSync(),
 };
-
-/**
- * Zaimのログインセッションを使うジョブ。
- *
- * **成功はセッションが有効であることの証拠**なので、他のZaimジョブに残っている失効の失敗は
- * その時点で解消している。ジョブ単位の消去（`clearJobFailure`）では、12時間ごとの
- * `zaim-refresh` の失効の記録が30分ごとの `zaim-keep-alive` に直されても残ってしまう（#191）。
- */
-const ZAIM_JOBS: readonly JobName[] = [
-  "zaim-refresh",
-  "zaim-sync",
-  "zaim-money-sync",
-  "zaim-keep-alive",
-];
 
 const name = process.argv[2];
 // ホストに残ったタイマーから廃止ジョブが呼ばれても、失敗にせず終わる（#1148）。
@@ -123,7 +100,6 @@ try {
   // 成功・復旧は通知しない（#702）。再発したとき改めて通知できるよう、失敗の記録だけ消す。
   await clearJobFailure(name);
   // Zaimのジョブが成功したなら、他のZaimジョブの失効も直っている（#191）。
-  if (ZAIM_JOBS.includes(name as JobName)) await clearZaimSessionExpiry(name);
   // 通知が流れて消えるのに対し、記録は残る。動作状況（/api/status → ops-dashboard）はこちらを読む。
   await recordJobRun({ job: name, ok: true, startedAt, seconds: elapsed(), message });
 } catch (cause) {
