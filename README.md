@@ -464,14 +464,15 @@ YoteiFlowの `/api/internal/activities/*`（yoteiflow#1792。契約の正本は�
    シークレットで守られたサーバー間APIで、ChatGPTから繋げるMCPサーバーではない。Research Desk は
    独立MCPを持っていたが、ChatGPT側のMCP認証運用と合わず、接続先を増やさないためにAIDEを共通窓口へ
    寄せた（`docs/chatgpt-mcp.md`）。今は他に届く経路が無い
-2. **読み取りとは別の資格情報。** Research Desk は、AIDEが**そこから何も読み取っていない**
-   （`AIDE_RESEARCH_DESK_*` は取り込みのコネクタからしか参照しない）。「取得用のトークンに
-   書き込み権限を足した」形にはならず、各シークレットはこの登録専用。サーバー側の値はAIDEの環境変数に
-   だけあり、MCPの引数・応答・ログへは出さない。
-   **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
-   AIDEは操作ごとの共有トークンで呼び分ける（#1169）。`GET` は `ASSET_MANAGER_AIDE_READ_SECRET`、
-   `POST`・`PATCH`（取り込みを含む）は `ASSET_MANAGER_AIDE_WRITE_SECRET`。どちらも issue-deck の
-   共有トークンAPIだけから取り、環境変数は持たない（#1205）。
+2. **読み取りとは別の資格情報。** 宛先ごとに満たし方が違う。どの値もMCPの引数・応答・ログへは出さない。
+   - **Research Desk** は、AIDEが**そこから何も読み取っていない**（`AIDE_RESEARCH_DESK_*` は取り込みの
+     コネクタからしか参照しない）。「取得用のトークンに書き込み権限を足した」形にはならない。
+     トークンは issue-deck の共有トークンAPIから取り、取れないときだけ `AIDE_RESEARCH_DESK_TOKEN` を使う（#513）
+   - **Asset Manager は取り込み・サブスクの読み取り・作成を持つ**（月額固定費の `get_fixed_costs` も同じ読み取り口を使う。`list_subscriptions`、`create_subscription`、`add_subscription_price`。#345、#346）。
+     AIDEは読み取りと書き込みで共有トークンを呼び分ける（#1169）。`GET` は `ASSET_MANAGER_AIDE_READ_SECRET`、
+     `POST`・`PATCH` は `ASSET_MANAGER_AIDE_WRITE_SECRET`。**書き込み用は取り込み専用ではなく**、
+     サブスクの登録・料金追加やふるさと納税の登録などと共用する。どちらも issue-deck の共有トークンAPIだけから取り、
+     環境変数は持たない（#1205）。
    受け口の対応表は asset-manager の `docs/automation-auth.md`
 
 条件3は宛先ごとに違うので、次に分ける。
@@ -3222,7 +3223,8 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 - Zaimのキャッシュが古い間は、Zaimの月（2026年11月以前）を `months` に載せない（明細は返す）。古い内容をもとに
   car-care が削除しないようにするため。全体の `stale` には含めない（含めると、Zaimの巡回が止まっている間ずっと
   ETCの新しい明細が届かなくなる）
-- 漏れなく読めた月が1つも無い回は、キャッシュを更新せず見送る（失敗にはしない）
+- 漏れなく読めた月が1つも無い回は、キャッシュを更新せず見送る。一度も公開していない間と、前回の公開から36時間以内は
+  成功。それを超えても読めた月が無ければジョブを失敗にして通知する（公開中の明細が古くなり、返らなくなるため。#1226）
 - 一度も取得していない間は、従来どおりZaimの明細だけを返す
 
 ##### 取得（worker の `etc-sync`）
