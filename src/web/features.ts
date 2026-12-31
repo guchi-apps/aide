@@ -201,7 +201,7 @@ export const ENDPOINTS: FeatureItem[] = [
     name: "/api/money/summary",
     meta: "GET",
     description:
-      "個人アプリ向けの読み取りAPI。get_balances と get_fixed_costs を合わせた内容（残高一覧・保有銘柄・連携口座のZaim側の最終更新・取得時刻・経過分数・月額固定費）をJSONで返す。読み取り専用の共有シークレットで認証する。",
+      "個人アプリ向けの読み取りAPI。Zaimの残高と get_fixed_costs を合わせた内容（残高一覧・保有銘柄・連携口座のZaim側の最終更新・取得時刻・経過分数・月額固定費）をJSONで返す。読み取り専用の共有シークレットで認証する。",
     detail: {
       request: "GET /api/money/summary\nAuthorization: Bearer <AIDE_READ_SECRET>",
       success: "200: 残高・保有銘柄・固定費・取得時刻を含むJSONオブジェクトを返す。",

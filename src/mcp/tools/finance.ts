@@ -48,7 +48,7 @@ export const assetManagerAccountBalancesTool: Tool = {
   name: "get_ledger_balances",
   description:
     "Asset Managerの家計簿にある口座ごとの現在の金額と、用途ごとの合計を返す。読み取り専用。" +
-    "「口座の残高は」「貯蓄はいくら」に答えるときに呼ぶ。get_balances（Zaimの残高）とは取得元も値も別物で、混ぜて足さない。" +
+    "「口座の残高は」「いくら持っているか」「貯蓄はいくら」に答えるときに呼ぶ。get_balances（金融機関から取得した残高）とは取得元も値も別物で、混ぜて足さない。" +
     "amountJpy は口座に出す金額（証券・投資の口座で中身の資産を結び付けていればその評価額、それ以外は家計簿の残高。カードの口座はマイナス）。" +
     "ledgerBalanceJpy は家計簿の残高、valuationRecordedOn は評価額の記録日、asOf は集計した日。非表示の口座は含まない。",
   inputSchema: {
