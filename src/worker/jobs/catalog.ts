@@ -113,6 +113,16 @@ export const JOB_CATALOG = [
     interval: "1日2回（10:10 / 22:10 JST）",
     staleAfterMinutes: 18 * 60,
   },
+  {
+    name: "etc-sync",
+    description:
+      "ETC利用照会サービスへログインし、利用区間付きの明細をCSVで読んでキャッシュを更新する。" +
+      "認証情報のファイルが置かれたホスト（DeskMini）だけがアクセスする。ログインの失敗・遮断・CAPTCHA・" +
+      "画面やCSVの変化を検知したら、認証情報のファイルが保存し直されるまで停止する。",
+    interval: "1日1回（11:40 JST）",
+    // 1日1回なので、1回飛んだら気づけるように36時間（ビューの「古い」の基準と同じ）。
+    staleAfterMinutes: 36 * 60,
+  },
 ] as const satisfies readonly JobInfo[];
 
 export type JobName = (typeof JOB_CATALOG)[number]["name"];

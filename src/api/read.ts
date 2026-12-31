@@ -267,7 +267,7 @@ export async function handleMfTransactions(req: IncomingMessage, res: ServerResp
 /**
  * `GET /api/money/etc-transactions`
  *
- * ETC利用照会の口座の利用明細（id・日付・金額・区間）だけを返す（aide#1068）。
+ * ETCの利用明細（id・日付・金額・区間）だけを返す（aide#1068。取得元は `core/views/etc-transactions.ts`）。
  * `?from=&to=` の挙動は `GET /api/money/transactions` と同じ。認証は専用の `AIDE_CARCARE_ETC_TOKEN`。
  */
 export async function handleEtcTransactions(req: IncomingMessage, res: ServerResponse): Promise<void> {

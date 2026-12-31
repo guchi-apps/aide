@@ -1,0 +1,10 @@
+[Unit]
+Description=AIDE: ETC利用照会サービスの明細の取得（1日1回・11:40 JST）
+
+[Timer]
+# subpc のシステムTZは UTC のため、JSTを明示する。
+OnCalendar=*-*-* 11:40:00 Asia/Tokyo
+# Persistent は置かない。止まっていた時間の分をまとめて取り直すためにアクセスを増やさない。
+
+[Install]
+WantedBy=timers.target

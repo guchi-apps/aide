@@ -1,0 +1,13 @@
+[Unit]
+# ETC利用照会サービスの明細を読んでキャッシュを更新する（aide#1206）。
+# 認証情報（~/.config/aide/etc-meisai.env）が無いホストと、停止中はアクセスしない。
+Description=AIDE: ETC利用照会サービスの明細の取得とキャッシュ更新
+Documentation=https://github.com/guchi-apps/aide
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 取得は数分で終わる（スクリプトの上限は5分）。
+TimeoutStartSec=15min
+ExecStart=/bin/bash -lc 'cd %h/apps/aide && node --env-file-if-exists=.env src/worker/run.ts etc-sync'
