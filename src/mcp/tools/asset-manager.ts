@@ -6,6 +6,7 @@ const REQUEST_TIMEOUT_MS = 8_000;
 
 const PAYMENT_FIELDS = [
   "gmailMessageId",
+  "lineKey",
   "threadId",
   "date",
   "amount",
@@ -28,6 +29,9 @@ const PAYMENT_FIELDS = [
 
 /** `items` の件数の上限。Asset Manager の `MAX_ITEMS`（asset-manager#1216）と同じ値。 */
 const MAX_IMPORT_ITEMS = 100;
+
+/** 1通のメールの明細を区別する `lineKey` の形。Asset Manager と取り決めた値（#1191）。 */
+const LINE_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,64}$/;
 
 /** 金額が不確かな理由の上限。Asset Manager の列（VarChar(191)）に収まる長さで、向こうの検証と同じ値（#341）。 */
 const MAX_AMOUNT_NOTE_LENGTH = 191;
@@ -212,6 +216,11 @@ function buildAddSubscriptionPricePayload(args: Record<string, unknown>): Record
 function buildPayload(args: Record<string, unknown>): Record<string, unknown> | string {
   const gmailMessageId = typeof args["gmailMessageId"] === "string" ? args["gmailMessageId"].trim() : "";
   if (!gmailMessageId) return "gmailMessageId は必須です";
+
+  const lineKey = args["lineKey"];
+  if (lineKey !== undefined && (typeof lineKey !== "string" || !LINE_KEY_PATTERN.test(lineKey))) {
+    return "lineKey は半角英数字と : . _ - だけの1〜64文字で指定してください";
+  }
 
   const confidence = args["confidence"];
   if (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
@@ -403,7 +412,9 @@ export const assetManagerImportPaymentTool: Tool = {
     "対象のメール1件を取り込むときだけ呼び、" +
     "gmailMessageId は必ず元メールの messageId を渡す。confidence も必ず指定し、曖昧な抽出結果は低くする。" +
     "status（imported / pendingReview / duplicate / ignored / error）、receiptId、reasonを含む" +
-    "Asset Managerの結果をそのまま返す。同じgmailMessageIdを再送してもduplicateになる。" +
+    "Asset Managerの結果をそのまま返す。同じgmailMessageId（lineKeyを付けた場合はgmailMessageIdとlineKeyの組）を再送してもduplicateになる。" +
+    "lineKey は、1通に別々の請求の明細が複数あるときだけ付け、明細ごとに1回ずつ呼ぶ。1つの支払いの品目を分けるだけなら items を使う。" +
+    "合計額で取り込み済みのメールには付けない（二重の支出になる）。再送のときは同じ値を渡す。" +
     "Asset Managerが2xx以外を返したときは、isError付きで status: error・reason・httpStatus を返す。" +
     "date は本文に購入時刻が印字されているときだけ時刻まで付け、読み取れないときは日付だけを送る。" +
     "ドル建てなど外貨建ての請求メールでは、originalAmount（外貨の元の金額）と originalCurrency（通貨コード）を必ず付け、" +
@@ -419,6 +430,13 @@ export const assetManagerImportPaymentTool: Tool = {
     type: "object",
     properties: {
       gmailMessageId: { type: "string", description: "Gmailの元メールのmessageId。再送・重複防止に使う。" },
+      lineKey: {
+        type: "string",
+        pattern: LINE_KEY_PATTERN.source,
+        description:
+          "1通のメールの中の明細を区別するキー（例: `JPY:590:1`）。別々の請求の明細が複数あるときだけ付ける。" +
+          "再送のときは同じ値を渡す。合計額で取り込み済みのメールには付けない。",
+      },
       threadId: { type: "string" },
       date: {
         type: "string",
@@ -509,7 +527,7 @@ export const assetManagerImportPaymentTool: Tool = {
     const { response } = await writeAssetManager(
       "/api/receipts/import",
       { method: "POST", body: payload },
-      "取り込めている可能性があります。再実行するときは同じ gmailMessageId のまま送り、duplicate なら取り込み済みです",
+      "取り込めている可能性があります。再実行するときは同じ gmailMessageId（lineKey を付けた場合は同じ lineKey も）のまま送り、duplicate なら取り込み済みです",
     );
     return response;
   },
