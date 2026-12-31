@@ -83,7 +83,7 @@ export const GROUPS: DestinationGroup[] = [
         name: "マネーフォワード ME",
         dir: "read",
         what: "残高・明細を読む（手でログインした状態を使う）",
-        uses: ["/api/money/mf/summary", "/api/money/mf/transactions"],
+        uses: ["get_balances", "/api/money/mf/summary", "/api/money/mf/transactions"],
       },
       {
         id: "asset-manager",

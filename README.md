@@ -1831,6 +1831,17 @@ src/core/views/money.ts      Zaimのキャッシュと合わせて畳む（summa
 ときに Asset Manager を叩かなくなり、固定費だけを尋ねられたときにZaimのキャッシュを
 読まなくなった。**読み取りAPI（`GET /api/money/summary`）は両方を合わせた1本のまま。**
 
+**`get_balances` は、Zaimの巡回が止まっているとMEの値を返す**（#1203。`buildCurrentBalances()`）。Zaimのキャッシュが
+空か18時間より古く、MEの方が新しいときだけ切り替わり、応答の `source`（`zaim` / `moneyforward`）で分かる。
+
+- MEの残高は預金の行ごとで、合算しない。口座名は「金融機関名＋名称」。同名の行と、一方が他方を含む行には、全部に
+  「（1/2）」を付ける（Morrowは部分一致がちょうど1件の口座を使うため）
+- MEの `balances` は証券口座の合計を含まず、負債をマイナスで含む
+- 廃止して `get_ledger_balances` へ寄せないのは、Morrowの引き落とし前の残高確認が口座ごとの最終更新
+  （`lastUpdatedAt`）を使うため。`get_ledger_balances` には無い
+- `GET /api/money/summary` は切り替えない。Asset ManagerはZaimの口座名で対応付けており、MEは
+  `GET /api/money/mf/summary` で読む。Zaimが止まっていても200と `stale: true` を返す
+
 通貨は `JPY` / `USD` の混在を許すため、**合計は通貨別**で返す。円換算値（`monthlyJpy`）は相手が
 Frankfurter のレートで計算した参考値で、取得できていなければ `null` になる。
 
@@ -3005,7 +3016,7 @@ Claudeアプリ等へMCPで出しているのと同じデータを、既存の�
 | | |
 |---|---|
 | エンドポイント | `GET /api/money/summary` |
-| 返す内容 | `get_balances` と `get_fixed_costs` を合わせたビュー（`buildMoneySummary()`）。**MCP層だけが2本に分かれており、この読み取りAPIは1本のまま**（#373） |
+| 返す内容 | Zaimの残高と `get_fixed_costs` を合わせたビュー（`buildMoneySummary()`）。`get_balances` と違い、MEへは切り替えない。**MCP層だけが2本に分かれており、この読み取りAPIは1本のまま**（#373） |
 | 認証 | `Authorization: Bearer $AIDE_READ_SECRET` |
 
 ```bash
@@ -3200,6 +3211,10 @@ car-care へ家計簿全体の読み取り権限（`AIDE_READ_SECRET`）を渡�
 
 **区間はZaimの「メモ」欄（明細一覧の `comment`）に入っている**ので、それを `section` としてそのまま返す。
 お店・品目の欄は返さない。
+
+**Zaimをやめたあとは、ETC利用照会サービスから直接取る**（#1203で決定。実装は#1206）。MEにはETC利用照会の口座を
+連携しておらず（2026-12-31に利用者が確認）、MEの対応一覧にも見当たらない。カードの明細からは区間を取れない。
+それまでは、Zaimの巡回が止まっていても最後に取れた明細を200と `stale: true` で返すので、呼び出しは失敗しない。
 
 #### 種別・口座id・子明細id・集計の設定（#759）と、読めなかった月（#760）
 
@@ -3753,7 +3768,7 @@ MCPの入力・出力・ログへは出さない。本番URLは `AIDE_ASSET_MANA
 
 認証・宛先は `list_subscriptions` と同じで、**新しい環境変数・secret は要らない**。
 
-- `get_ledger_balances`（家計簿の値）と `get_balances`（Zaimの残高）は別物。ツールの説明で混ぜないよう指示している
+- `get_ledger_balances`（家計簿の値）と `get_balances`（金融機関から取得した残高）は別物。ツールの説明で混ぜないよう指示している
 - `/api/finance/*` が無い版の Asset Manager は未知のパスをログイン画面へ転送し、HTMLが200で返る。
   JSONのオブジェクトでない応答は `isError` にして、HTMLをチャットへ流さない
 - **リリース順**: asset-manager の `main` 反映 → AIDE の本番反映の順にする
