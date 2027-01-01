@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { fetchSharedToken, getSharedToken, readSharedTokenApiConfig, resetSharedTokenCacheForTest } from "./shared-tokens.ts";
 
-const CONFIG = { baseUrl: "https://deck.example.test", secret: "shared-token-api-secret" };
+const CONFIG = { baseUrl: "https://deck.example.test", secret: "stk_example_client_key" };
 
 function fetchOk(value: string): typeof fetch {
   return (async () => new Response(JSON.stringify({ name: "X", value }), { status: 200 })) as typeof fetch;
@@ -35,7 +35,7 @@ describe("fetchSharedToken", () => {
     const req = captured as unknown as { url: string; init: RequestInit };
     assert.equal(req.url, "https://deck.example.test/api/shared-tokens?name=AIDE_STATUS_TOKEN");
     const headers = req.init.headers as Record<string, string>;
-    assert.equal(headers["Authorization"], "Bearer shared-token-api-secret");
+    assert.equal(headers["Authorization"], "Bearer stk_example_client_key");
     assert.equal(headers["X-Shared-Token-Consumer"], "aide");
   });
 
