@@ -103,8 +103,8 @@ export function buildSwitchPayload(notice: ClaimNotice, mode: string): DiscordPa
         title: `🔀 [AIDE] worker の担当を ${notice.from} → ${notice.to} へ切り替えました`,
         description:
           `${REASON_TEXT[notice.reason]}\n` +
-          "Zaim のログイン状態はホストごとに別なので、引き継いだ側で再ログインが要ることがあります" +
-          "（`zaim-keep-alive` の結果を確認してください）。",
+          "Zaim のログイン状態はホストごとに別なので、引き継いだ側で手動の登録・編集が失敗するときは" +
+          "再ログインが要ることがあります。",
         color: COLOR_WARNING,
         fields: [
           { name: "切り替え時刻", value: formatJst(new Date(notice.at)), inline: true },

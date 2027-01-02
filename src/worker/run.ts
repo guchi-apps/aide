@@ -99,7 +99,6 @@ try {
   console.log(`[${name}] ${message}（${elapsed()}秒）`);
   // 成功・復旧は通知しない（#702）。再発したとき改めて通知できるよう、失敗の記録だけ消す。
   await clearJobFailure(name);
-  // Zaimのジョブが成功したなら、他のZaimジョブの失効も直っている（#191）。
   // 通知が流れて消えるのに対し、記録は残る。動作状況（/api/status → ops-dashboard）はこちらを読む。
   await recordJobRun({ job: name, ok: true, startedAt, seconds: elapsed(), message });
 } catch (cause) {

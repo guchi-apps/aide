@@ -468,7 +468,7 @@ export async function buildBalances(now: Date = new Date()): Promise<BalancesVie
       points: [],
       onlineAccounts: [],
       staleAccounts: [],
-      note: "残高・保有銘柄はまだ一度も取得していない。worker の zaim-sync ジョブを実行する必要がある。",
+      note: "Zaimの残高・保有銘柄のキャッシュが無い。Zaimの定期巡回は廃止したため自動では取得されない。マネーフォワード MEの値は GET /api/money/mf/summary で読める。",
     };
   }
 
@@ -478,7 +478,7 @@ export async function buildBalances(now: Date = new Date()): Promise<BalancesVie
   ];
   if (stale) {
     notes.push(
-      `このデータは ${Math.round(cached.ageMinutes / 60)} 時間前のもので、現在の残高とは異なる可能性がある。`,
+      `このデータは ${Math.round(cached.ageMinutes / 60)} 時間前のもので、現在の残高とは異なる可能性がある。Zaimの定期巡回は廃止したため自動では更新されない。`,
     );
   }
 
