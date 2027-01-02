@@ -155,7 +155,7 @@ export async function buildMoneyTransactions(
       stale: true,
       ...(range ? { range } : {}),
       entries: [],
-      note: "まだ一度も取得していない。worker の zaim-money-sync ジョブを実行する必要がある。",
+      note: "Zaimの明細のキャッシュが無い。Zaimの定期巡回は廃止したため自動では取得されない。マネーフォワード MEの明細は GET /api/money/mf/transactions で読める。",
     };
   }
 
@@ -168,7 +168,7 @@ export async function buildMoneyTransactions(
   }
   if (stale) {
     notes.push(
-      `このデータは ${Math.round(cached.ageMinutes / 60)} 時間前のもので、最新の明細を反映していない可能性がある。`,
+      `このデータは ${Math.round(cached.ageMinutes / 60)} 時間前のもので、最新の明細を反映していない可能性がある。Zaimの定期巡回は廃止したため自動では更新されない。`,
     );
   }
 

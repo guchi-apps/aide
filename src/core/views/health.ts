@@ -350,7 +350,7 @@ export async function readConnectors(options: { supabase?: SupabaseAuthConfig | 
       side: "worker",
       configured: null,
       probeable: false,
-      note: "巡回は worker（DeskMini／Mac mini）が担当する。動いているかは定期ジョブの記録で分かる。",
+      note: "定期巡回は廃止した。worker のホスト（DeskMini／Mac mini）のログイン状態は、手動の登録・編集・取り直しだけが使う。",
     },
     {
       key: "zaim-web-upstream",

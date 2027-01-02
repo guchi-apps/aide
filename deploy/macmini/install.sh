@@ -168,6 +168,11 @@ done
 if [[ ${#requested[@]} -eq 0 || " ${requested[*]} " == *" $DAEMON_JOB "* ]]; then
   write_daemon_plist
   unload "$DAEMON_JOB"
-  launchctl bootstrap "$domain" "$agents/$prefix.$DAEMON_JOB.plist"
+  # 常駐は bootout の完了前に bootstrap すると "Bootstrap failed: 5" で失敗するため、待ってやり直す（#1232）。
+  for attempt in 1 2 3 4 5; do
+    launchctl bootstrap "$domain" "$agents/$prefix.$DAEMON_JOB.plist" && break
+    [[ $attempt -lt 5 ]] || { echo "$DAEMON_JOB を登録できませんでした" >&2; exit 1; }
+    sleep 3
+  done
   echo "- $DAEMON_JOB: 登録しました（常駐）"
 fi
