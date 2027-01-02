@@ -154,8 +154,6 @@ describe("送信が長引いても systemd に止められない", () => {
   // 止められると通知も記録も残らない。失敗時は本体の送信のあとに記録の送信が続くため、
   // その合計が上限の3/4に収まることを確かめる（残りは取得処理そのものの時間）。
   const cases: Array<[string, PublishOptions]> = [
-    ["aide-zaim-sync.service", {}],
-    ["aide-zaim-money-sync.service", {}],
     ["aide-mf-sync.service", {}],
     ["aide-etc-sync.service", {}],
     ["aide-weather-sync.service", WEATHER_PUBLISH],

@@ -1,6 +1,6 @@
 {
   "name": "aide",
-  "version": "10.16.1",
+  "version": "10.16.2",
   "private": true,
   "type": "module",
   "engines": {

@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 /** ETC利用照会サービスを取得元にする最初の月（`YYYYMM`）。これより前の月はZaimの明細を使う。 */
 export const ETC_FIRST_MONTH = "202612";
 
+/** ETC利用照会の取得がこれより古ければ古いとみなす。1日1回の取得に、1回分の遅れを見込む。 */
+export const ETC_STALE_AFTER_MINUTES = 36 * 60;
+
 export interface EtcUsage {
   id: number;
   /** 出口を通った日（`YYYY-MM-DD`）。 */

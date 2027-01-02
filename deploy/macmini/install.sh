@@ -29,17 +29,13 @@ JOBS=(
   "self-update|900|Calendar:*:0"
   "weather-sync|120|Calendar:*:0"
   "gmail-watch|120|Calendar:4:0"
-  "zaim-keep-alive|900|Calendar:*:0,*:30"
-  "zaim-refresh|3300|Calendar:9:30,21:30"
-  "zaim-sync|3300|Calendar:10:30,22:30"
-  "zaim-money-sync|3300|Calendar:10:30,22:30"
   "claude-sessions-sync|60|StartInterval:120"
 )
 # 既定の登録対象から外すジョブはここに書く（明示すれば登録できる）。
 # claude-sessions-sync は #879 で macOS 対応済みのため既定に含める。
 DEFAULT_EXCLUDE=()
 # 廃止したジョブ。以前登録した LaunchAgent が残るので、実行のたびに外す（#1118）。
-RETIRED_JOBS=("printer-watch")
+RETIRED_JOBS=("printer-watch" "zaim-keep-alive" "zaim-refresh" "zaim-sync" "zaim-money-sync")
 # 常駐の受け口（Zaimのログイン状態を持つ）。両ホストで常駐させ、VPS が担当ホストの受け口へ振り分ける（#891）。
 DAEMON_JOB="zaim-web"
 

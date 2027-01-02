@@ -8,13 +8,12 @@ import {
 import type { ZaimOnlineAccount } from "../../core/connectors/zaim/types.ts";
 import { notifyStaleAccounts } from "../notify.ts";
 import { publish } from "../sink.ts";
-import type { JobName } from "./catalog.ts";
 
 /** Zaimキャッシュのキー。参照側（ビュー・MCPツール）と共有する。 */
 export const ZAIM_CACHE_KEY = "zaim-snapshot";
 
 /** ジョブ名。通知の記録キーに使うため、カタログの名前とズレないよう型で縛る。 */
-const JOB_NAME: JobName = "zaim-sync";
+const JOB_NAME = "zaim-sync";
 
 /**
  * 口座の更新漏れを判定してよい巡回か（JSTの時刻で見る）。
